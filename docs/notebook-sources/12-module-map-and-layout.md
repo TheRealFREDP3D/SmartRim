@@ -53,7 +53,10 @@ memory/capabilities/
 - `docs/modules/*.md` — 31 pages, one per significant module, indexed by
   `FILE_LISTING.md`.
 - `docs/local_llm/RUN-PROTOCOL.md` — the evaluation protocol.
-- `PLAN.md` — the capability-registry plan, with per-phase status.
+- `docs/notebook-sources/13-roadmap-and-status.md` — the capability-registry
+  plan's outcome: per-phase status and what is next. (The working
+  `PLAN.md` lived at the repo root while the phases were in flight and has been
+  archived to `.DEV/`, which is untracked and local-only.)
 - `README.md` — install, launchers, layout, and the numbered "what this does"
   walkthrough.
 
