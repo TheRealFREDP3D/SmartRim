@@ -544,6 +544,7 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
         "storyteller": status.get("storyteller"),
         "biome": _run_meta_field(run_id, "biome"),
         "map_name": _run_meta_field(run_id, "map_name"),
+        "biome_source": "monitor" if _run_meta_field(run_id, "biome") else None,
         "ended_at": datetime.now().isoformat(),
         "snapshots_dir": snapshot_dir_for(run_id),
         "final_snapshot": path,

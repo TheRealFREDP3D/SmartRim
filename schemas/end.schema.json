@@ -26,6 +26,19 @@
     "reflex_snapshots": { "type": ["integer", "null"], "minimum": 0 },
     "difficulty": { "type": ["string", "null"] },
     "storyteller": { "type": ["string", "null"] },
+    "biome": {
+      "type": ["string", "null"],
+      "description": "The map's biome. Written by the monitor from runtime/<run>/meta.json when the run captured it; absent on runs that predate meta.json (2026-11-07)."
+    },
+    "map_name": {
+      "type": ["string", "null"],
+      "description": "The player-home map's name, same source as biome."
+    },
+    "biome_source": {
+      "type": ["string", "null"],
+      "enum": ["monitor", "operator", null],
+      "description": "Who supplied the biome. 'operator' means the value was added after the run because the run did not capture it - recorded so evaluation can tell captured data from recalled data."
+    },
     "protocol": {
       "type": ["object", "null"],
       "description": "Fingerprint of the evaluation protocol (storyteller, difficulty, run_days as reported by the game); evaluate compare refuses mismatched definitive markers.",
