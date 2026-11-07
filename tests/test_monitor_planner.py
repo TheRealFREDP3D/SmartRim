@@ -275,6 +275,52 @@ def _counselor_all_covered():
                  "power": {"grids": [{"id": 1}]}})})()
 
 
+def test_a_finished_task_teaches_a_lesson(monkeypatch):
+    """The loop's back half: a resolved+executed task reaches the advice log."""
+    _planner_on(monkeypatch)
+    config.write_active_run("run-planner-outcomes")
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+
+    import json
+
+    from smartrim import outcomes
+
+    # conftest already isolates outcomes.LESSONS_FILE into this test's runtime.
+    lesson_file = outcomes.LESSONS_FILE
+    with open(lesson_file, "w", encoding="utf-8") as f:
+        f.write(json.dumps({
+            "id": "L-0099", "title": "Build beds early", "confidence": 0.3,
+            "times_applied": 0, "times_helped": 0, "times_failed": 0,
+            "status": "active",
+        }) + "\n")
+
+    # A board whose gap task already ran and whose evidence has now cleared.
+    board = [tasks.make_task("Build beds", category="infrastructure",
+                             evidence="gap:no_beds", action="ensure-beds",
+                             lesson_ids=["L-0099"], days_passed=3)]
+    board[0].status = tasks.STATUS_RESOLVED
+    board[0].executed = True
+    tasks.save_board(board)
+
+    state = monitor.PollResult()
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=10)
+
+    from smartrim import advice_log
+
+    records = advice_log.read_advice(run_id="run-planner-outcomes")
+    planner_rows = [r for r in records if r["trigger"] == "planner"]
+    assert [r["status"] for r in planner_rows] == ["helped"]
+    assert planner_rows[0]["linked_lessons"] == ["L-0099"]
+    lesson = json.loads(open(lesson_file, encoding="utf-8").read().strip())
+    assert lesson["times_helped"] == 1
+
+    # And the board remembers it was written, so the next roll does not repeat it.
+    reloaded = {t.id: t for t in tasks.load_board()}
+    assert reloaded[board[0].id].outcome_logged is True
+
+
 def test_planner_inputs_carry_the_gap_evidence(monkeypatch):
     _planner_on(monkeypatch)
     config.write_active_run("run-planner-inputs")

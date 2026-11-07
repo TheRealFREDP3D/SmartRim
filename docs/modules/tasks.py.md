@@ -57,15 +57,35 @@ Pure compute: no board writes, no dispatch.
   (they share `situation.infra_gaps` with the reflex layer), then ranked
   advice, then live alerts. The caller never branches on "did the model work".
 
-## Applying and dispatching (monitor's half)
+## Applying, dispatching, and learning (monitor's half)
 ```python
 apply_plan(board, result, day=, days_passed=, known_actions=, gaps=) -> (board, stats)
 dispatch_plan(board, client=, registry=, budget=, audit_path=) -> list[dict]
+close_board_outcomes(board, run_id=, day=) -> list[dict]     # the board's back half
 ```
 `apply_plan` runs auto-resolution **before** merging, so a task the current turn
 just fixed is not re-proposed by that turn.
 
-`dispatch_plan` walks `rank(board)` and for each task with a known action:
+## The board teaches lessons
+
+`close_board_outcomes()` runs at the same call site that saves the board, so the
+loop stays one writer per artifact. Each finished task is judged **once**:
+
+| Situation | Verdict | Lesson effect |
+|---|---|---|
+| resolved **and** the sidecar executed its action | `helped` | `times_helped` +1, confidence +0.1 |
+| resolved but nothing ran (the human or the game fixed it) | `expired` | none — not evidence |
+| expired after `RETRY_CAP` attempts | `failed` | `times_failed` +1, confidence −0.15, `needs_review` after 3 |
+| expired by age | `expired` | none |
+
+The verdict is written to `advice.jsonl` as a `trigger: "planner"` record, so the
+debrief bundle keeps the lineage, and the counters move through
+`outcomes.apply_verdict()` — the same helper the existing day-roll
+`close_outcomes()` uses, so a lesson's confidence means the same thing whichever
+layer earned it. `Task.executed` and `Task.outcome_logged` carry the state; both
+default conservatively, so a board written before they existed cannot claim a win.
+
+`dispatch_plan()` walks `rank(board)` and for each task with a known action:
 | Gate | Record |
 |---|---|
 | policy `forbid` | `skipped_reason: policy_forbidden` |
@@ -98,6 +118,10 @@ task rather than every poll.
 ## Tests
 `tests/test_tasks.py` (72 tests) covers the merge rules, auto-resolution, retry
 cap, expiry, ranking, proposal validation, reflect's LLM/fallback paths, and
-every dispatch gate. `tests/test_monitor_planner.py` covers the wiring: reflect
-runs off the loop, the loop applies and writes, the plan say is throttled, a
-failed apply never kills the loop, and observe-only never dispatches.
+every dispatch gate. `tests/test_task_outcomes.py` (18 tests) covers the back
+half: verdict rules, the honesty rule (a gap nobody acted on teaches nothing),
+idempotency, and that `close_outcomes` cannot re-judge a decided record.
+`tests/test_monitor_planner.py` covers the wiring: reflect runs off the loop, the
+loop applies and writes, a finished task reaches the advice log and the lesson
+once, the plan say is throttled, a failed apply never kills the loop, and
+observe-only never dispatches.

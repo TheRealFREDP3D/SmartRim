@@ -19,8 +19,7 @@ src/smartrim/
   monitor.py                the poll loop and all of its hooks
   counselor.py              thin MCP primitive wrappers + build feasibility
   advice_log.py             append-only advice records + expiry sweep
-  outcomes.py               outcome matching, lesson confidence, action close-out
-  lesson_store.py           lessons.jsonl + derived SQLite FTS5
+  outcomes.py               outcome matching, lesson confidence, action close-out  lesson_store.py           lessons.jsonl + derived SQLite FTS5
   debrief.py                debrief persistence
   debrief_bundle.py         AI-ready bundle assembly (v3)
   debrief_llm.py            LLM debrief analysis + schema validation
@@ -63,12 +62,14 @@ memory/capabilities/
 
 ## Tests
 
-35 test modules, 510 tests, no external services required (the live server is
+35 test modules, 544 tests, no external services required (the live server is
 optional and used only for smoke checks):
 
 - `test_registry.py` — catalog fixtures, policy resolution, no stale names
 - `test_recipes.py` — engine, sources, validation, shipped recipes
-- `test_tasks.py` — board merge semantics, planner turn, dispatch gates
+- `test_tasks.py` - board merge semantics, planner turn, dispatch gates
+- `test_task_outcomes.py` - the board teaching lessons (verdict rules, honesty rule, idempotency)
+- `test_dashboard_capabilities.py` - the capability-surface loaders + review actions
 - `test_capability_store.py` — proposals, promote/reject, CLI
 - `test_monitor_planner.py` — the planner wiring in the poll loop
 - `test_reflex_actor.py`, `test_counselor_*.py`, `test_pipeline.py`,

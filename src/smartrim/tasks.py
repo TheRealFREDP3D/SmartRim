@@ -78,6 +78,11 @@ class Task:
     updated_at: str = ""
     days_passed: int | None = None
     retry_count: int = 0
+    # Did a sidecar action actually run for this task, and has its outcome been
+    # written to the advice log yet? Both are needed to judge it honestly: a gap
+    # that cleared because the *human* fixed it is not a win for the sidecar.
+    executed: bool = False
+    outcome_logged: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -681,6 +686,7 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
                 note = str(run.get("detail") or "dispatched")
             if record["executed"]:
                 record["skipped_reason"] = None
+                task.executed = True
             # Every attempt the loop actually made is an attempt: the retry cap
             # exists so a task the sidecar keeps working on stops consuming it.
             mark_attempted(board, task.id, note=note)
@@ -697,6 +703,66 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
         results.append(record)
         _audit(record, audit_path)
     return results
+
+
+def task_verdict(task: "Task") -> tuple[str | None, str]:
+    """Judge a finished task. Returns ``(verdict, note)``.
+
+    ``verdict`` is ``helped``/``failed``/``expired``, or ``None`` when the task
+    is still open. The honesty rule: a gap that cleared counts as a win only if
+    the sidecar actually did something — otherwise the human or the game fixed
+    it, and that is not evidence for a lesson.
+    """
+    if task.status == STATUS_OPEN:
+        return None, ""
+    if task.status == STATUS_RESOLVED:
+        if task.executed:
+            return "helped", f"gap cleared after the sidecar ran {task.action}"
+        return "expired", "resolved without a sidecar action (human or game fixed it)"
+    if task.retry_count >= RETRY_CAP:
+        return "failed", f"exhausted {task.retry_count} attempt(s) on {task.action}"
+    return "expired", "no outcome recorded before expiry"
+
+
+def close_board_outcomes(board, run_id=None, day=None, now=None) -> list[dict]:
+    """Write finished tasks into the advice log and teach the linked lessons.
+
+    Runs once per finished task, in the same place the board is saved, so a task
+    is never counted twice. Only ``helped``/``failed`` move lesson confidence —
+    that happens through ``outcomes.apply_verdict``, the one place the counters
+    live. Inconclusive verdicts are still recorded on the advice record, so the
+    debrief bundle keeps the lineage.
+    """
+    from smartrim import advice_log, outcomes
+
+    logged = []
+    for task in board:
+        if task.outcome_logged or task.status == STATUS_OPEN:
+            continue
+        verdict, note = task_verdict(task)
+        if verdict is None:  # pragma: no cover - defensive
+            continue
+        advice_id = advice_log.log_advice(
+            run_id=run_id,
+            snapshot_day=day or task.day or "unknown",
+            trigger="planner",
+            # severity describes the *risk*, and a failed plan is a warning; a
+            # resolved one is informational. The verdict itself lives in status.
+            severity="warning" if verdict == "failed" else "info",
+            situation=f"Task {task.title}",
+            actions=[{"action": task.action, "task_id": task.id,
+                      "lesson_id": lid} for lid in task.lesson_ids] or
+            [{"action": task.action, "task_id": task.id}],
+            linked_lessons=list(task.lesson_ids),
+            days_passed=task.days_passed,
+            event_cause="planner task",
+        )
+        advice_log.update_outcome(advice_id, verdict, note)
+        outcomes.apply_verdict(task.lesson_ids, verdict, run_id=run_id)
+        task.outcome_logged = True
+        logged.append({"task_id": task.id, "advice_id": advice_id,
+                       "verdict": verdict, "note": note})
+    return logged
 
 
 def _human_recent() -> bool:
@@ -751,6 +817,7 @@ __all__ = [
     "board_file",
     "board_summary",
     "build_prompt",
+    "close_board_outcomes",
     "close_cleared",
     "collect_gaps",
     "deterministic_candidates",

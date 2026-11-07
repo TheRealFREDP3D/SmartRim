@@ -122,6 +122,58 @@ def _days_passed(snapshot_summary) -> int | None:
         return None
 
 
+def _apply_lesson_verdict(lesson, verdict, run_id=None):
+    """Move one lesson's counters and confidence for a decided verdict.
+
+    The single place that math lives: ``close_outcomes`` (advice verdicts) and
+    ``tasks.close_board_outcomes`` (board verdicts) both come through here, so
+    a lesson's confidence means the same thing whichever layer earned it.
+    """
+    if verdict == "helped":
+        lesson["times_helped"] = lesson.get("times_helped", 0) + 1
+        lesson["confidence"] = round(min(1.0, lesson.get("confidence", 0.3) + 0.1), 2)
+    elif verdict == "failed":
+        lesson["times_failed"] = lesson.get("times_failed", 0) + 1
+        lesson["confidence"] = round(max(0.0, lesson.get("confidence", 0.3) - 0.15), 2)
+        if lesson.get("times_failed", 0) >= 3 and lesson.get(
+            "times_failed", 0
+        ) > lesson.get("times_helped", 0):
+            lesson["status"] = "needs_review"
+    else:
+        return
+    lesson["times_applied"] = lesson.get("times_applied", 0) + 1
+    lesson["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+    if run_id:
+        runs = lesson.get("source_runs") or []
+        if run_id not in runs:
+            runs.append(run_id)
+            lesson["source_runs"] = runs
+
+
+def apply_verdict(linked_lessons, verdict, run_id=None) -> bool:
+    """Apply one judged verdict to the lessons it came from.
+
+    Only ``helped``/``failed`` move counters; inconclusive verdicts ("expired",
+    "resolved without a sidecar action") are recorded on the advice or task
+    record and never touch a lesson, so ``times_applied`` counts judged advice
+    rather than retrieval frequency. Returns True when a lesson changed.
+    """
+    if verdict not in ("helped", "failed"):
+        return False
+    lessons = _read_lessons()
+    lesson_map = {lesson["id"]: lesson for lesson in lessons}
+    changed = False
+    for lid in linked_lessons or []:
+        lesson = lesson_map.get(lid)
+        if not lesson:
+            continue
+        _apply_lesson_verdict(lesson, verdict, run_id)
+        changed = True
+    if changed:
+        _write_lessons(list(lesson_map.values()))
+    return changed
+
+
 def close_outcomes(snapshot_summary, run_id=None):
     """Close open advice records and update lesson confidence. Idempotent.
 
@@ -160,35 +212,14 @@ def close_outcomes(snapshot_summary, run_id=None):
             continue
 
         # A lesson is applied as soon as a verdict is recorded. Record that
-        # touch so lineage is complete.
+        # touch so lineage is complete, and move the counters through the one
+        # helper every layer shares.
         effective_run_id = run_id or rec.get("run_id")
         for lid in rec.get("linked_lessons") or []:
             lesson = lesson_map.get(lid)
             if not lesson:
                 continue
-            source_runs = lesson.get("source_runs") or []
-            if effective_run_id and effective_run_id not in source_runs:
-                source_runs.append(effective_run_id)
-                lesson["source_runs"] = source_runs
-                lessons_changed = True
-
-        # Update linked lessons
-        for lid in rec.get("linked_lessons") or []:
-            lesson = lesson_map.get(lid)
-            if not lesson:
-                continue
-            if new_status == "helped":
-                lesson["times_helped"] = lesson.get("times_helped", 0) + 1
-                lesson["confidence"] = round(min(1.0, lesson.get("confidence", 0.3) + 0.1), 2)
-            elif new_status == "failed":
-                lesson["times_failed"] = lesson.get("times_failed", 0) + 1
-                lesson["confidence"] = round(max(0.0, lesson.get("confidence", 0.3) - 0.15), 2)
-                if lesson.get("times_failed", 0) >= 3 and lesson.get(
-                    "times_failed", 0
-                ) > lesson.get("times_helped", 0):
-                    lesson["status"] = "needs_review"
-            lesson["times_applied"] = lesson.get("times_applied", 0) + 1
-            lesson["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+            _apply_lesson_verdict(lesson, new_status, effective_run_id)
             lessons_changed = True
 
     # Judge everything decidable first; only then age out the undecidable —

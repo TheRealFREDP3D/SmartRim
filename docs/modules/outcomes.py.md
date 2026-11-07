@@ -1,49 +1,55 @@
 # outcomes.py — Outcome Tracking & Lesson Confidence Updates
 
 Closes open advice records at each daily snapshot and updates lesson confidence.
+Also the single place those confidence counters move — including verdicts judged
+elsewhere (see `tasks.close_board_outcomes`).
 
-## Function
+## Functions
 ```python
-def close_outcomes(snapshot_summary: dict, run_id: str) -> int:
-    # Returns number of advice records closed
+close_outcomes(snapshot_summary, run_id=None) -> bool     # did anything change
+apply_verdict(linked_lessons, verdict, run_id=None) -> bool
+_apply_lesson_verdict(lesson, verdict, run_id=None)       # the one place counters move
 ```
 
-## Logic
-1. Load all advice for `run_id` from `advice_log`
-2. For each open record (no outcome):
-   - Call `_close_advice(advice, snapshot_summary)`
-   - Heuristic: check if situation risks resolved in snapshot
-   - Update advice record with outcome + note
-3. For each linked lesson in closed advice:
-   - Update `times_applied`, `times_helped`, `times_failed`
-   - Recalculate `confidence` (Wilson score interval)
-   - Write back to `lessons.jsonl`
+## Logic (`close_outcomes`, idempotent)
+1. Load every advice record (via `advice_log`, the single owner of that file).
+2. For each record still `open`/`applied`, call `_close_advice()` — a heuristic
+   on the *risk wording* in the situation: food days, medicine + injuries, min
+   mood, and "does any live alert still mention this risk".
+3. Write the verdict (`helped` / `failed` / `expired`) and its note.
+4. For `helped`/`failed` only, move the linked lessons' counters.
+5. Then — and only then — age out records that could not be decided, reusing
+   `advice_log.expiry_thresholds` / `expiry_matches` so "stale" means the same
+   thing here, for advice, and for planner tasks.
 
-## `_close_advice(advice, snapshot_summary) → (outcome, note)`
-| Condition | Outcome | Note |
-|-----------|---------|------|
-| Downed colonist now healthy | `helped` | "Colonist recovered" |
-| Mood improved above threshold | `helped` | "Mood recovered" |
-| Food days > 5 | `helped` | "Food secured" |
-| Medicine > 5 | `helped` | "Medicine stocked" |
-| Raid alert gone | `helped` | "Threat passed" |
-| Fire alert gone | `helped` | "Fire extinguished" |
-| Still critical | `failed` | "Situation unchanged" |
-| No matching risk in snapshot | `obsolete` | "Situation resolved" |
+## Verdict → lesson effect
+| Verdict | Counters | Confidence | Notes |
+|---|---|---|---|
+| `helped` | `times_helped` +1, `times_applied` +1 | `+0.1`, clamped to 1.0 | `source_runs` gains the run |
+| `failed` | `times_failed` +1, `times_applied` +1 | `−0.15`, clamped to 0.0 | `status: needs_review` after 3 failures and no more helps |
+| `expired` | none | none | recorded on the advice record only |
 
-## Lesson Confidence Update
-```python
-# Wilson score interval for binomial proportion
-# times_helped / times_applied with 95% CI
-# confidence = lower_bound * 0.7 + upper_bound * 0.3
-```
+The arithmetic is deliberately simple and monotone — not a Wilson interval: a
+lesson's confidence is a running estimate of whether following it helped, and
+`times_helped`/`times_failed` are the auditable part. `times_applied` therefore
+counts *judged* advice, not retrieval frequency.
+
+## `apply_verdict` — the shared entry point
+The planner board judges its own tasks (a gap that cleared *after the sidecar
+acted* is a win; one that cleared because the human fixed it is not). Those
+verdicts come through `apply_verdict()` so the arithmetic, the clamps and the
+`needs_review` rule stay in one place. Only `helped`/`failed` move counters;
+inconclusive verdicts are recorded on the advice or task record and never touch
+a lesson.
 
 ## File Operations
-**BUG**: Non-atomic rewrites (2 locations):
-- `_write_advice()` line ~30
-- `_write_lessons()` line ~48
+Everything writes through the single owner of its file: `advice_log.save_atomic`
+(tmp write + `os.replace`) for advice, and `lesson_store` for lessons (with a
+plain-file fallback).
 
 ## Notes
-- 193 lines
-- Called by `monitor.poll_once()` on day roll
-- Also called by `reflex_actor.close_action_outcomes()` for reflex actions
+- Called by `monitor.poll_once()` on day roll, and by
+  `reflex_actor.close_action_outcomes()` for reflex actions.
+- Idempotent: a decided record is never re-judged, so a verdict written by the
+  planner survives later `close_outcomes` passes untouched.
+- `LESSONS_FILE` is a module constant so tests can point it at a private file.

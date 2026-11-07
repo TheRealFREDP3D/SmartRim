@@ -800,6 +800,11 @@ except ImportError:  # pragma: no cover - ships with the package
     _capability_store = None
 
 
+def _planner_run_id():
+    """The run the planner's artifacts belong to (never the sentinel)."""
+    return config.resolve_run_id() or RUN_ID
+
+
 def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
     """Everything ``reflect`` needs, gathered in the loop (the cheap part)."""
     summary, _situation_now, actions, _linked = _advice_context(
@@ -860,6 +865,14 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
         known_actions=vocabulary, gaps=gaps,
     )
     _tasks.expire_stale(board, current_days_passed=days_now)
+    # The board's back half: a finished task feeds the advice log once, and a
+    # helped/failed verdict moves the lessons it was ranked from. Same call site
+    # that saves the board, so this stays one writer per artifact.
+    logged = _tasks.close_board_outcomes(board, run_id=_planner_run_id(),
+                                        day=day_label)
+    for row in logged:
+        logger.info("Task outcome: %s -> %s (%s)", row["task_id"],
+                    row["verdict"], row["note"])
     _tasks.save_board(board)
     logger.info(
         "Planner board: %s (source=%s, errors=%s)",

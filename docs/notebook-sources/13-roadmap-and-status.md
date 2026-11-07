@@ -40,7 +40,16 @@ result on the next poll (one writer). Dispatch uses the same
 kill-switch/dry-run/human-window gates as reflex, audited with
 `actor= planner`. The plan say subsumes `SAY_THOUGHTS` rather than adding a
 second channel. Wiring this exposed that `submit_background()` was discarding
-its worker's return value — fixed, and covered by a test.
+its worker's return value - fixed, and covered by a test.
+
+**The board's back half** (follow-up): `tasks.close_board_outcomes()` judges a
+finished task at the same call site that saves the board - helped only when the
+sidecar actually executed the action, failed when the task exhausted its retry
+cap, inconclusive when someone else fixed it - and writes the verdict into
+`advice.jsonl` as a `trigger: planner` record. The lesson counters move through
+`outcomes.apply_verdict()`, the same helper the day-roll advice close uses, so
+confidence is layer-agnostic. `Task.executed` / `Task.outcome_logged` make it
+idempotent across restarts, and both default conservatively.
 
 ### Phase 5 — The tool-maker loop  ✅
 `capability_store.py` + `python -m smartrim.cli capability list|validate|promote|reject`.
@@ -52,7 +61,7 @@ idea is not proposed twice.
 
 ## Current test surface
 
-**510 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
+**544 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
 clean and `python -m pytest -q` green, and it held.
 
 ## What is next
@@ -60,9 +69,8 @@ clean and `python -m pytest -q` green, and it held.
 | Next | Why |
 |---|---|
 | `_delta` outcome signal | RimMolt responses embed change deltas (added/removed buildings); confirming the semantics gives recipes a direct outcome check, replacing the indirect auto-resolve |
-| Lesson write-back from the board | Completed/failed tasks should feed `lesson_store` through the existing day-roll outcome close, so the board teaches lessons |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
-| Monitor split | `monitor.py` at 1098 lines is the one recognised structural debt |
+| Monitor split | `monitor.py` at ~1100 lines is the one recognised structural debt |
 | Dead code | The unused `SIDECAR` test constant and the stale `sidecar_*` doc pages |
 | TUI capability view | `data.py` now exposes the same loaders the dashboard's Capability Surface tab uses, so the terminal UI can render the registry without new plumbing |
 

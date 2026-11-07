@@ -33,13 +33,18 @@ disposable.
 3. **Act.** The reflex layer (and, optionally, the planner) executes what the
    advice ranked — or refuses, and records why.
 4. **Debrief.** At run end, `debrief_bundle.py` assembles a compact AI-ready
-   bundle: the run's snapshots, advice, actions, alerts and the end marker.
-5. **Learn.** `debrief_llm.py` asks a local model to extract root-cause lessons
+   bundle: the run's snapshots, advice, actions, alerts and the end marker.5. **Learn.** `debrief_llm.py` asks a local model to extract root-cause lessons
    from that bundle; each candidate is schema-validated, then merged into
    `lessons.jsonl` with its source run recorded.
-6. **Update confidence.** `outcomes.py` matches advice records to what actually
-   happened next (`close_outcomes` on the day roll) and adjusts the lesson's
+6. **Update confidence.** `outcomes.close_outcomes()` matches advice records to
+   what actually happened next (on the day roll) and adjusts each lesson's
    helped/failed counters, which feed retrieval ranking.
+   `tasks.close_board_outcomes()` judges finished planner tasks at the same call
+   site — *helped* only when the sidecar actually ran the action, *failed* when
+   the task exhausted its attempts — and routes them through
+   `outcomes.apply_verdict()`, the same helper, so a lesson's confidence means
+   the same thing whichever layer earned it. A gap that cleared because the
+   human fixed it is recorded but teaches nothing.
 7. **Sweep.** `advice_log.expire_stale()` ages out records that can no longer be
    judged (in-game days preferred, then wall-clock) so stale advice stops
    polluting the next bundle. The planner's task expiry uses the *same*
