@@ -1,0 +1,30 @@
+version: 1
+id: ensure-cooking-bill
+description: Add a forever simple-meal bill to the first stove/campfire lacking one.
+policy: allow
+guard_failure: no campfire or stove found
+noop: meal bill already present
+tools: [list_things, list_bills, add_bill]
+# Two passes: the summary finds which defs are cooking stations at all (a live
+# colony has thousands of buildings, so paging through thing rows misses them),
+# then the per-def rows give the ids the bill tool needs.
+guards:
+  - count(things_summary(category="building", label~"(?i)stove|campfire|kitchen|oven|grill|brazier")) > 0
+steps:
+  - for_each: things_summary(category="building", label~"(?i)stove|campfire|kitchen|oven|grill|brazier")
+    as: kind
+    stop_on_success: true
+    on_error: continue
+    do:
+      - for_each: things(category="building", def=kind.def, limit=10)
+        as: stove
+        on_error: continue
+        do:
+          - if: count(filter(bills(id=stove.id), recipe~"(?i)meal")) == 0
+            then:
+              - call: add_bill
+                args:
+                  id: "${stove.id}"
+                  recipe: CookMealSimple
+                  repeatMode: forever
+                on_error: continue

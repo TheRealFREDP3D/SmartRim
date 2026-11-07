@@ -1,0 +1,24 @@
+version: 1
+id: ensure-walls
+description: Place a short outline wall choke line when the colony has no walls at all.
+policy: allow
+guard_failure: wall segments already present
+noop: wall segments already present
+tools: [list_things, list_zones, list_colonists, build]
+guards:
+  # Sum the per-def counts: 'Wall' alone misses sandbags and modded barriers.
+  - sum(things_summary(category="building", label~"(?i)^(wall|sandbag|barrier)"), key="count") == 0
+steps:
+  - set: c = center()
+  - if: c == null
+    then:
+      - fail: cannot locate the colony centre (no colonists, zones or beds)
+  - call: build
+    args:
+      def: Wall
+      minX: "${c.x - 6}"
+      minZ: "${c.z - 6}"
+      maxX: "${c.x + 6}"
+      maxZ: "${c.z + 6}"
+      fill: outline
+      stuff: WoodLog

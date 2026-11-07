@@ -106,8 +106,11 @@ and published in `runtime/control/active.json`. Every other process (TUI,
 dashboard, CLI) resolves the active run from that file instead of guessing.
 
 `memory/` keeps only durable knowledge: `lessons.jsonl`, `lessons.sqlite`
-(derived), `wiki/`, `phases.md`, rubrics and the `capabilities/` store
-(`reflex.yaml`, `capability_policy.yaml`).
+(derived), `wiki/`, `phases.md`, rubrics, and the `capabilities/` store —
+`reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
+`capability_policy.yaml` (allow/forbid overlay for the introspected game tools),
+and `recipes/*.yaml` (composed actions as data, dry-run unless promoted).
+See `docs/modules/registry.py.md` and `docs/modules/recipes.py.md`.
 
 Deleting `runtime/` is always safe; it rebuilds on the next monitor start.
 Archive a completed run with `python -m smartrim.debrief add-lessons <run-id>`,

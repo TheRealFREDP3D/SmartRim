@@ -1,0 +1,21 @@
+version: 1
+id: ensure-stockpile
+description: Designate a stockpile zone near the colony centre when none exists.
+policy: allow
+guard_failure: stockpile zone already present
+noop: stockpile zone already present
+tools: [list_zones, list_colonists, list_things, designate]
+guards:
+  - count(zones(kind="stockpile")) == 0
+steps:
+  - set: c = center()
+  - if: c == null
+    then:
+      - fail: cannot locate the colony centre (no colonists, zones or beds)
+  - call: designate
+    args:
+      designator: Designator_ZoneAddStockpile_Resources
+      minX: "${c.x - 8}"
+      minZ: "${c.z - 8}"
+      maxX: "${c.x + 8}"
+      maxZ: "${c.z + 8}"

@@ -1,7 +1,6 @@
 """SmartRim - Reusable tool library for game interaction via MCP."""
 
 import json
-import re
 
 import requests
 
@@ -183,7 +182,7 @@ def save(name=None):
 
 # === Building ===
 
-def _probe_construct(x, z):
+def _probe_construct(x, z, call=None):
     """Ask each colonist whether they could build the blueprint at (x, z).
 
     RimMolt's ``order_pawn`` lists the right-click float menu without executing
@@ -191,10 +190,11 @@ def _probe_construct(x, z):
     the blueprint can never be finished by that pawn. Returns ``(feasible,
     reasons)``: ``feasible`` is True if at least one colonist could build it.
     """
+    call = call or _call
     reasons = []
-    colonists = _call("list_colonists").get("colonists") or []
+    colonists = call("list_colonists").get("colonists") or []
     for colonist in colonists:
-        options = _call("order_pawn", {"id": colonist.get("id"), "x": x, "z": z})
+        options = call("order_pawn", {"id": colonist.get("id"), "x": x, "z": z})
         options = options.get("options") or []
         for option in options:
             if not option.get("disabled"):
@@ -205,7 +205,7 @@ def _probe_construct(x, z):
     return False, reasons
 
 
-def build(def_name, x, z, stuff=None, rotation=None, verify=True):
+def build(def_name, x, z, stuff=None, rotation=None, verify=True, call=None):
     """Build a thing at coordinates.
 
     With ``verify`` (the default) a placed blueprint is checked against every
@@ -213,20 +213,24 @@ def build(def_name, x, z, stuff=None, rotation=None, verify=True):
     usual cause is a construction-skill prerequisite above the colony's best
     builder - the blueprint is cancelled and the result reports ``ok: False``
     instead of leaving dead steel on the map.
+
+    ``call`` lets a recipe runner supply its own transport; the default is this
+    module's MCP client.
     """
+    call = call or _call
     args = {"def": def_name, "x": x, "z": z}
     if stuff:
         args["stuff"] = stuff
     if rotation is not None:
         args["rot"] = rotation
-    result = _call("build", args)
+    result = call("build", args)
     if not verify or not result.get("ok"):
         return result
 
     footprint = result.get("footprint") or {}
     center_x = (footprint.get("minX", x) + footprint.get("maxX", x)) // 2
     center_z = (footprint.get("minZ", z) + footprint.get("maxZ", z)) // 2
-    feasible, reasons = _probe_construct(center_x, center_z)
+    feasible, reasons = _probe_construct(center_x, center_z, call=call)
     if feasible:
         return result
 
@@ -234,10 +238,10 @@ def build(def_name, x, z, stuff=None, rotation=None, verify=True):
     permanent = any("skill" in reason.lower() for reason in reasons) and not any(
         "path" in reason.lower() or "reach" in reason.lower() for reason in reasons
     )
-    thing = _call("inspect_thing", {"x": center_x, "z": center_z})
+    thing = call("inspect_thing", {"x": center_x, "z": center_z})
     thing_id = thing.get("id")
     if permanent and thing_id:
-        _call("do_thing_action", {"id": thing_id, "label": "Cancel"})
+        call("do_thing_action", {"id": thing_id, "label": "Cancel"})
         result["ok"] = False
         result["cancelled"] = True
         result["reason"] = f"No colonist can construct this: {blockers}"
@@ -245,14 +249,6 @@ def build(def_name, x, z, stuff=None, rotation=None, verify=True):
 
     result["warning"] = f"No colonist can construct this right now: {blockers}"
     return result
-
-
-def build_wall(x1, z1, x2, z2, stuff="WoodLog"):
-    """Build walls in a rectangle."""
-    return _call("build", {
-        "def": "Wall", "minX": x1, "minZ": z1,
-        "maxX": x2, "maxZ": z2, "fill": "outline", "stuff": stuff,
-    })
 
 
 def inspect(x=None, z=None, thing_id=None):
@@ -311,151 +307,6 @@ def do_action(thing_id, label):
 def assign(colonist, building_id):
     """Assign a pawn to a building (bed, etc)."""
     return _call("assign_building", {"pawn": colonist, "building": building_id})
-
-
-# === Colony infrastructure (early-game reflex helpers) ===
-
-# Building defs the sidecar may place. Kept in one place so the whitelist and
-# the executor agree on what "a bed" or "a wall" means.
-BED_DEF = "Bed"
-WALL_DEF = "Wall"
-SAND_BAG_DEF = "Sandbag"
-STOCKPILE_DEF = "Designator_ZoneAddStockpile_Resources"
-
-# How many days of cooked food a new colony must aim for before it can relax.
-FOOD_DAYS_TARGET = 3
-
-
-def _beds():
-    """List existing bed buildings on the map. Tolerates every list_things shape."""
-    r = _call("list_things", {"category": "bed", "limit": 200})
-    if isinstance(r, dict):
-        return r.get("things") or r.get("beds") or r.get("items") or []
-    return r if isinstance(r, list) else []
-
-
-def _unassigned_colonists():
-    """Colonists with no bed assigned, excluding downed."""
-    out = []
-    for c in (colonists().get("colonists", []) if isinstance(colonists(), dict) else []):
-        if not isinstance(c, dict):
-            continue
-        if c.get("downed"):
-            continue
-        if c.get("bed_id") or c.get("bed"):
-            continue
-        out.append(c)
-    return out
-
-
-def _free_cells_near(center, radius=6, occupied=None):
-    """Yield (x, z) cells near center that are not already occupied.
-
-    Uses a cheap get_area summary when available; falls back to a plain ring.
-    """
-    occupied = occupied or set()
-    cx, cz = center
-    for dz in range(-radius, radius + 1):
-        for dx in range(-radius, radius + 1):
-            x, z = cx + dx, cz + dz
-            if (x, z) in occupied:
-                continue
-            yield x, z
-
-
-def _occupied_cells():
-    """Best-effort set of (x, z) cells already holding a building."""
-    cells = set()
-    for category in ("bed", "wall", "furniture", "building"):
-        r = _call("list_things", {"category": category, "limit": 500})
-        items = []
-        if isinstance(r, dict):
-            items = r.get("things") or r.get("items") or r.get("buildings") or []
-        elif isinstance(r, list):
-            items = r
-        for t in items:
-            if not isinstance(t, dict):
-                continue
-            x, z = t.get("x"), t.get("z")
-            if isinstance(x, int) and isinstance(z, int):
-                cells.add((x, z))
-    return cells
-
-
-def ensure_beds(count=None, stuff="WoodLog"):
-    """Build beds for every unassigned colonist near the colony center.
-
-    Returns (ok, detail). A bed is only placed when no bed building exists for
-    that colonist and a free, buildable cell is found. Never raises.
-    """
-    unassigned = _unassigned_colonists()
-    if not unassigned:
-        return True, "all colonists already assigned to beds"
-    need = count if count else len(unassigned)
-    existing = len(_beds())
-    if existing >= need:
-        return False, f"{existing} beds exist but {need} colonists are unassigned (assign manually)"
-    center = _colony_center()
-    if not center:
-        return False, "no colonists on map (cannot place beds)"
-    occupied = _occupied_cells()
-    placed = 0
-    reasons = []
-    for cell in _free_cells_near(center, radius=8, occupied=occupied):
-        if placed >= need - existing:
-            break
-        x, z = cell
-        r = build(BED_DEF, x, z, stuff=stuff, verify=True)
-        if isinstance(r, dict) and r.get("ok"):
-            placed += 1
-            occupied.add((x, z))
-        else:
-            detail = (r.get("reason") or r.get("warning") or "build failed") if isinstance(r, dict) else "build failed"
-            reasons.append(f"({x},{z}): {detail}")
-            if len(reasons) > 3:
-                break
-    if placed:
-        return True, f"placed {placed} bed(s)"
-    return False, "; ".join(reasons) or "no buildable cell found for beds"
-
-
-def ensure_walls(count=None, stuff="WoodLog"):
-    """Place a short sandbag/wall choke line near the colony center.
-
-    Returns (ok, detail). Defensive reflex: only fires when there is no wall
-    at all within the footprint, so it never rebuilds existing defenses.
-    """
-    center = _colony_center()
-    if not center:
-        return False, "no colonists on map (cannot place defenses)"
-    existing = _call("list_things", {"category": "wall", "limit": 50})
-    walls = (existing.get("things") or existing.get("items") or []) if isinstance(existing, dict) else (existing if isinstance(existing, list) else [])
-    if walls:
-        return False, f"{len(walls)} wall segment(s) already present"
-    cx, cz = center
-    length = 6
-    x1, z1 = cx - length, cz - length
-    x2, z2 = cx + length, cz + length
-    r = build_wall(x1, z1, x2, z2, stuff=stuff)
-    if isinstance(r, dict) and r.get("ok"):
-        return True, f"choke wall placed at ({x1},{z1})-({x2},{z2})"
-    return False, (r.get("error") or "wall build failed") if isinstance(r, dict) else "wall build failed"
-
-
-def ensure_stockpile(count=1):
-    """Designate a stockpile zone near the colony center if none exists."""
-    zones_result = zones()
-    existing = _zone_ids(zones_result, kind="stockpile")
-    if existing:
-        return False, "stockpile zone already present"
-    center = _colony_center()
-    if not center:
-        return False, "no colonists on map (cannot place stockpile)"
-    cx, cz = center
-    r = stockpile(cx - 8, cz - 8, cx + 8, cz + 8)
-    if _is_error(r):
-        return False, f"stockpile designate failed: {r.get('error')}"
-    return True, "stockpile zone designated"
 
 
 # === Research ===
@@ -630,64 +481,6 @@ def start_food_zone(center=None, plant=FOOD_PLANT, width=8, height=6):
         if ok:
             return True, detail
         last_detail = detail
-    return False, last_detail
-
-
-_COOKING_DEF_RE = re.compile(r"stove|campfire|kitchen|oven|grill|brazier|cook", re.I)
-
-
-def _cooking_building_defs():
-    """Find cooking-capable building defs via the cheap summary, then exact ids."""
-    summary = _call("list_things", {"category": "building", "summary": True})
-    if _is_error(summary):
-        return None, f"list_things failed: {summary.get('error')}"
-    defs = []
-    for group in summary.get("groups") or []:
-        def_name = str(group.get("def") or "")
-        if _COOKING_DEF_RE.search(def_name) and int(group.get("count") or 0) > 0:
-            defs.append(def_name)
-    if not defs:
-        return [], None
-    stoves = []
-    for def_name in defs:
-        result = _call("list_things", {"category": "building", "defName": def_name,
-                                       "limit": 20})
-        if _is_error(result):
-            continue
-        stoves.extend(t for t in (result.get("things") or []) if isinstance(t, dict))
-    return stoves, None
-
-
-def ensure_cooking_bill():
-    """Add a forever 'cook simple meal' bill to a stove/campfire that has none.
-
-    Returns (ok, detail): ok=True when a bill was added; otherwise detail says
-    why not (no cooking building, everything already billed, or the MCP error).
-    """
-    stoves, error = _cooking_building_defs()
-    if error:
-        return False, error
-    if stoves is None:
-        return False, "list_things failed"
-    if not stoves:
-        return False, "no campfire or stove found"
-
-    last_detail = "meal bill already present"
-    for thing in stoves:
-        bills = _call("list_bills", {"id": thing.get("id")})
-        if _is_error(bills):
-            last_detail = f"list_bills failed: {bills.get('error')}"
-            continue
-        bills = bills.get("bills") or []
-        if any("meal" in str(b.get("label") or b.get("recipe") or "").lower() for b in bills):
-            continue
-        added = _call("add_bill", {
-            "id": thing.get("id"), "recipe": MEAL_RECIPE, "repeatMode": "forever",
-        })
-        if _is_error(added):
-            last_detail = f"add_bill failed: {added.get('error')}"
-            continue
-        return True, f"cook-simple-meal bill added to {thing.get('def')} (id {thing.get('id')})"
     return False, last_detail
 
 

@@ -1,0 +1,41 @@
+version: 1
+id: ensure-beds
+description: Build a bed for every unassigned colonist near the colony centre.
+# Promoted: this recipe was live before the capability store existed (Phase 2
+# whitelist entry ensure-beds). New recipes default to dry-run until promoted.
+policy: allow
+guard_failure: all colonists already assigned to beds
+noop: all colonists already assigned to beds
+tools: [list_things, list_colonists, list_zones, build, order_pawn, inspect_thing, do_thing_action]
+guards:
+  - count(unassigned_colonists()) > 0
+steps:
+  - set: need = count(unassigned_colonists())
+  # Per-def counts, not thing rows: a live colony has thousands of buildings
+  # and only the summary mode guarantees the beds are all seen.
+  # Single-quoted YAML so the regex escape survives: in a double-quoted scalar
+  # YAML would read \b as a backspace character.
+  - set: existing = sum(things_summary(category="building", label~'(?i)\bbed'), key="count")
+  - if: existing >= need
+    then:
+      - fail: "${existing} beds for ${need} unassigned colonists (assign manually)"
+    else:
+      - set: deficit = need - existing
+      - set: c = center()
+      - if: c == null
+        then:
+          - fail: cannot locate the colony centre (no colonists, zones or beds)
+      # free_cells() is a registered callable: occupancy testing is not worth
+      # expressing as data, and it keeps the recipe readable.
+      - for_each: free_cells(radius=8)
+        as: cell
+        limit: "${deficit}"
+        on_error: continue
+        do:
+          - call: build
+            args:
+              def: Bed
+              x: "${cell.x}"
+              z: "${cell.z}"
+              stuff: WoodLog
+            on_error: continue

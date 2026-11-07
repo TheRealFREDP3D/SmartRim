@@ -101,18 +101,26 @@ uncommitted tree invites conflicts.
 - Parity gate: the same 11 actions fire on the same alert fixtures as before
   (reuse `test_reflex_actor.py` cases as the acceptance set).
 
-### Phase 3 — recipes; counselor shrinks to primitives
+### Phase 3 — recipes; counselor shrinks to primitives  ✅ done
 - New `src/smartrim/recipes.py`: a small interpreter for step lists (see
   format below), validated against MCP schemas at load time; every recipe is
   **born dry-run**.
-- Port `ensure_beds`, `ensure_walls`, `ensure_stockpile`, `ensure_cooking_bill`
-  as the first recipes into `memory/capabilities/`.
+- Ported `ensure_beds`, `ensure_walls`, `ensure_stockpile`, `ensure_cooking_bill`
+  as the first recipes into `memory/capabilities/recipes/` (they ship
+  `policy: allow` because they were already live).
 - `counselor.py` keeps only thin primitive wrappers for the tools monitor
-  calls directly; `ensure_*` and their private helpers are deleted
-  (911 → ~300 lines). Preconditions become guard expressions with a
-  registered-callable escape hatch for genuinely complex checks.
-- Acceptance: recipe dry-runs produce the same audit rows the counselor path
-  produced.
+  calls directly; `ensure_*`, `build_wall` and their private helpers are
+  deleted (911 → 705 lines). `build()` stays as the construction-feasibility
+  primitive with an injectable `call=` transport. Preconditions stay in
+  `reflex_preconditions.py`; recipe guards cover composition.
+- Acceptance: recipe dry-runs reproduce the counselor path's audit rows
+  (`tests/test_reflex_actor.py` pins the `(ok, detail)` contract).
+- Live dry-run against RimMolt (114 tools) found and fixed two real bugs the
+  port exposed: `list_things` silently ignores an out-of-enum `category`
+  (`category="bed"` matched the whole map), and `list_colonists` carries no
+  `x`/`z`, so the old colony-centre helper always returned `None`. Recipes now
+  count via `things_summary` (per-def groups), `center()` falls back to zone
+  centres then beds, and validation rejects out-of-enum literal arguments.
 
 ### Phase 4 — planner: the task board, retargeted onto the registry
 PLAN v1 scope, kept honest by the review of v1:
@@ -196,7 +204,7 @@ planner composes recipes instead of generating Python.
 |---|---|---|
 | 1 | `registry.py`, `memory/capability_policy.yaml`, `tests/test_registry.py` | `mcp_client.py` (delete `READ_ONLY_TOOLS`), `config.py` (paths) |
 | 2 | - | `reflex_actor.py`, `memory/capabilities/reflex.yaml` (migrates) |
-| 3 | `recipes.py`, `memory/capabilities/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink), `reflex_preconditions.py` (guards) |
+| 3 | `recipes.py`, `memory/capabilities/recipes/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink 911 → 705), `reflex_actor.py` (recipe executors) |
 | 4 | `tasks.py`, `tests/test_tasks.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
 | 5 | `memory/capabilities/pending/`, CLI subcommand | `cli.py`, `dashboard.py` |
 
@@ -204,7 +212,7 @@ planner composes recipes instead of generating Python.
 
 | Today | After |
 |---|---|
-| `counselor.py` 911 lines, grows ~40/capability | ~300 lines of primitives; capabilities are data |
+| `counselor.py` 911 lines, grows ~40/capability | primitives + the feasibility check (705 after Phase 3); capabilities are data |
 | `reflex_preconditions.py` 197 lines + copy-paste rot | guard table + expressions |
 | `READ_ONLY_TOOLS` hardcoded, already stale | deleted (introspected) |
 | `reflex_actions.yaml` + planner vocabulary (v1) | one capability store |
@@ -217,12 +225,12 @@ run protocol, kill switch, dry-run defaults.
 ## Verification
 
 - Gate for every phase: `python -m ruff check` clean; `python -m pytest -q`
-  green except the 4 `TestEnsureCookingBill` failures in `test_counselor_food`
-  (verified pre-existing at HEAD 333d080; they are out of scope until Phase 3
-  rewrites `ensure_cooking_bill` as a recipe and they get re-pinned).
+  green. (Phase 3 re-pinned the 4 pre-existing `TestEnsureCookingBill`
+  failures onto the cooking-bill recipe; the suite is fully green.)
 - Phase 1: catalog cached; behavior identical; stale names gone.
 - Phase 2: reflex parity on alert fixtures.
-- Phase 3: recipe dry-run audit rows match the counselor path.
+- Phase 3: recipe dry-run detail/audit rows match the counselor path; live
+  dry-run smoke against RimMolt produces intents and no writes.
 - Phase 4: board survives restart; no duplicate tasks; auto-resolve works;
   say throttled; planner falls back cleanly with `LLM_PROVIDER` unset.
 - Phase 5: propose → validate → dry-run → promote round trip; a promoted

@@ -21,6 +21,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 
 from smartrim import config, counselor
+from smartrim import recipes as capability_recipes
 from smartrim import registry as capability_registry
 from smartrim.config import UNSET_RUN_ID
 from smartrim.logging_config import get_logger
@@ -328,7 +329,7 @@ class ReflexActor:
     def __init__(self, run_id=None, actions_path=None,
                  actions_file=None, human_action_file=None,
                  lock_file=None, pause_file=None,
-                 counselor_mod=None):
+                 counselor_mod=None, recipe_runner=None):
         self.run_id = run_id or os.getenv("RUN_ID", UNSET_RUN_ID)
         self.actions_path = actions_path or REFLEX_ACTIONS_FILE
         self.actions_file = actions_file or _actions_file()
@@ -336,6 +337,9 @@ class ReflexActor:
         self.lock_file = lock_file or _lock_file()
         self.pause_file = pause_file or _pause_file()
         self.counselor = counselor_mod or counselor
+        # Resolves a recipe id to a run result dict; injectable for tests.
+        self.recipe_runner = recipe_runner or (
+            lambda rid: capability_recipes.run_recipe_id(rid, actor="reflex"))
         self.actions = load_reflex_actions(self.actions_path)
         # Why the last execute failed/no-op; recorded in the audit trail.
         self.last_error: str | None = None
@@ -587,23 +591,32 @@ class ReflexActor:
 
     # --- colony infrastructure -------------------------------------------
 
+    def _run_recipe_detail(self, recipe_id):
+        """Run a recipe and return (ok, detail) with the dry-run policy enforced."""
+        run = self.recipe_runner(recipe_id)
+        ok = bool(run.get("ok"))
+        detail = run.get("detail") or f"recipe {recipe_id} made no change"
+        if ok and not run.get("executed"):
+            return False, f"recipe {recipe_id} is dry-run by policy"
+        return ok, detail
+
     def _exec_ensure_beds(self, game_state):
         """Build beds for unassigned colonists near the colony center."""
-        ok, detail = self.counselor.ensure_beds()
+        ok, detail = self._run_recipe_detail("ensure-beds")
         if not ok:
             self.last_error = detail
         return ok
 
     def _exec_ensure_walls(self, game_state):
         """Place a choke wall/sandbag line when the colony has no defense at all."""
-        ok, detail = self.counselor.ensure_walls()
+        ok, detail = self._run_recipe_detail("ensure-walls")
         if not ok:
             self.last_error = detail
         return ok
 
     def _exec_ensure_stockpile(self, game_state):
         """Designate a stockpile zone when none exists yet."""
-        ok, detail = self.counselor.ensure_stockpile()
+        ok, detail = self._run_recipe_detail("ensure-stockpile")
         if not ok:
             self.last_error = detail
         return ok
@@ -695,7 +708,7 @@ class ReflexActor:
             acted = ok or acted
         else:
             reasons.append("food growing zone already present")
-        ok, detail = _as_ok_detail(self.counselor.ensure_cooking_bill())
+        ok, detail = self._run_recipe_detail("ensure-cooking-bill")
         reasons.append(detail)
         acted = ok or acted
 

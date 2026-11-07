@@ -69,12 +69,24 @@ Reusable tool library for game interaction via MCP. Thin wrappers around `McpCli
 ### Construction & Zoning
 | Function | MCP Tool |
 |----------|----------|
-| `build(def_name, x, y, stuff?)` | `build` |
-| `build_wall(x, y, stuff?)` | `build` (Wall) |
-| `designate(type, x1, y1, x2, y2)` | `designate` |
+| `build(def_name, x, z, stuff?, rotation?, verify?, call?)` | `build` |
+| `designate(designator, x1, z1, x2?, z2?)` | `designate` |
 | `growing_zone(x1, y1, x2, y2)` | `designate` (GrowingZone) |
 | `stockpile(x1, y1, x2, y2)` | `designate` (Stockpile) |
 | `set_research(project)` | `set_research` |
+
+`build()` is the one *primitive* here that is more than a wrapper: with
+`verify=True` it cancels blueprints no colonist could ever construct (skill or
+reachability) instead of leaving dead materials on the map. `call=` lets a
+recipe runner inject its own transport, so `build` stays usable as the
+construction-feasibility guard inside a declarative recipe.
+
+### Moved out: colony infrastructure
+`ensure_beds`, `ensure_walls`, `ensure_stockpile`, `ensure_cooking_bill`,
+`build_wall` and their private helpers are gone — they are recipes now
+(`memory/capabilities/recipes/*.yaml`, run through `recipes.run_recipe_id`).
+Composition belongs in data; this module keeps the MCP primitives and the
+construction-feasibility check.
 
 ### Utility
 | Function | MCP Tool |
@@ -88,6 +100,6 @@ Reusable tool library for game interaction via MCP. Thin wrappers around `McpCli
 | `scan_area(x1, y1, x2, y2)` | `scan_area` |
 
 ## Notes
-- 372 lines, ~35 functions — consider splitting by domain (game_state, colony_mgmt, construction, pawn_control)
+- 705 lines after the recipe port (was 911)
 - All functions return `dict` (parsed JSON) or `{"error": "..."}`
 - Used by CLI, monitor, reflex_actor, dashboard, debrief

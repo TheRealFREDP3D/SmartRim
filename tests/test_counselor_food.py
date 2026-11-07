@@ -1,6 +1,6 @@
-"""Counselor food-supply helpers: shape tolerance and honest (ok, reason)."""
+"""Food capability tests: the cooking-bill recipe plus the zone helpers."""
 
-from smartrim import counselor
+from smartrim import counselor, recipes
 
 
 def _patch_call(monkeypatch, handler):
@@ -9,6 +9,18 @@ def _patch_call(monkeypatch, handler):
 
 def _colonists(_name, _args=None):
     return {"colonists": [{"name": "Ana", "x": 10, "z": 10}]}
+
+
+class _FakeClient:
+    """Routes recipe tool calls to a handler instead of the MCP server."""
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.calls = []
+
+    def call_tool(self, name, arguments=None):
+        self.calls.append((name, arguments or {}))
+        return self.handler(name, arguments or {})
 
 
 class TestZoneListShapes:
@@ -25,10 +37,24 @@ class TestZoneListShapes:
 
 
 class TestEnsureCookingBill:
+    """The ported ensure-cooking-bill recipe (was counselor.ensure_cooking_bill)."""
+
     def _handler(self, buildings, bills_by_id, add_result=None):
         def handler(name, args=None):
             if name == "list_things":
-                return {"things": buildings}
+                if args.get("summary"):
+                    counts = {}
+                    labels = {}
+                    for item in buildings:
+                        counts[item["def"]] = counts.get(item["def"], 0) + 1
+                        labels[item["def"]] = str(item.get("label") or item["def"]).lower()
+                    return {"groups": [
+                        {"def": def_name, "label": labels[def_name], "count": count}
+                        for def_name, count in counts.items()
+                    ]}
+                wanted = args.get("defName")
+                return {"things": [b for b in buildings
+                                   if wanted is None or b.get("def") == wanted]}
             if name == "list_bills":
                 return {"bills": bills_by_id.get(args["id"], [])}
             if name == "add_bill":
@@ -36,44 +62,61 @@ class TestEnsureCookingBill:
             raise AssertionError(name)
         return handler
 
-    def test_no_stoves_or_campfires(self, monkeypatch):
-        _patch_call(monkeypatch, self._handler([{"def": "Table", "id": "t1"}], {}))
-        ok, detail = counselor.ensure_cooking_bill()
-        assert ok is False
-        assert "no campfire or stove" in detail
+    def _run(self, handler, **kwargs):
+        return recipes.run_recipe_id("ensure-cooking-bill",
+                                     client=_FakeClient(handler), **kwargs)
 
-    def test_lists_things_error(self, monkeypatch):
-        _patch_call(monkeypatch, lambda name, args=None: {"error": "mcp down"})
-        ok, detail = counselor.ensure_cooking_bill()
-        assert ok is False
-        assert "list_things failed" in detail
+    def test_no_stoves_or_campfires(self):
+        run = self._run(self._handler([{"def": "Table", "id": "t1"}], {}))
+        assert run["ok"] is False
+        assert "no campfire or stove" in run["detail"]
 
-    def test_adds_bill_to_stove_missing_one(self, monkeypatch):
-        _patch_call(monkeypatch, self._handler(
-            [{"def": "Stove_Fueled", "id": "s1"}], {}, add_result={"added": True}))
-        ok, detail = counselor.ensure_cooking_bill()
-        assert ok is True
-        assert "s1" in detail
+    def test_lists_things_error(self):
+        run = self._run(lambda name, args=None: {"error": "mcp down"})
+        assert run["ok"] is False
+        assert "list_things failed" in run["detail"]
 
-    def test_campfire_counts_as_stove(self, monkeypatch):
-        _patch_call(monkeypatch, self._handler(
+    def test_adds_bill_to_stove_missing_one(self):
+        run = self._run(self._handler(
+            [{"def": "Stove_Fueled", "id": "s1"}], {},
+            add_result={"added": True, "message": "bill added to s1"}))
+        assert run["ok"] is True
+        assert run["executed"] is True
+        assert "s1" in run["detail"]
+
+    def test_campfire_counts_as_stove(self):
+        run = self._run(self._handler(
             [{"def": "Campfire", "id": "c1"}], {}, add_result={"added": True}))
-        ok, _ = counselor.ensure_cooking_bill()
-        assert ok is True
+        assert run["ok"] is True
 
-    def test_existing_meal_bill_not_duplicated(self, monkeypatch):
-        _patch_call(monkeypatch, self._handler(
+    def test_existing_meal_bill_not_duplicated(self):
+        run = self._run(self._handler(
             [{"def": "Stove_Fueled", "id": "s1"}], {"s1": [{"label": "Cook simple meal"}]}))
-        ok, detail = counselor.ensure_cooking_bill()
-        assert ok is False
-        assert "already present" in detail
+        assert run["ok"] is False
+        assert "already present" in run["detail"]
 
-    def test_add_bill_error_is_reported(self, monkeypatch):
-        _patch_call(monkeypatch, self._handler(
+    def test_add_bill_error_is_reported(self):
+        run = self._run(self._handler(
             [{"def": "Stove_Fueled", "id": "s1"}], {}, add_result={"error": "no recipe"}))
-        ok, detail = counselor.ensure_cooking_bill()
-        assert ok is False
-        assert "add_bill failed: no recipe" in detail
+        assert run["ok"] is False
+        assert "add_bill failed: no recipe" in run["detail"]
+
+    def test_first_stove_with_a_bill_wins(self):
+        run = self._run(self._handler(
+            [{"def": "Stove_Fueled", "id": "s1"}, {"def": "Campfire", "id": "c1"}],
+            {"s1": [{"label": "Cook simple meal"}]}, add_result={"added": True}))
+        assert run["ok"] is True
+        bills = [call for call in run["calls"] if call["tool"] == "add_bill"]
+        assert bills == [{"tool": "add_bill",
+                          "arguments": {"id": "c1", "recipe": "CookMealSimple",
+                                        "repeatMode": "forever"}}]
+
+    def test_dry_run_records_intent_and_calls_no_write(self):
+        run = self._run(self._handler(
+            [{"def": "Stove_Fueled", "id": "s1"}], {}), dry_run=True)
+        assert run["dry_run"] is True
+        assert run["executed"] is False
+        assert [intent["tool"] for intent in run["intents"]] == ["add_bill"]
 
 
 class TestStartFoodZone:

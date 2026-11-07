@@ -55,9 +55,7 @@ class _FakeCounselor:
         self.zone_list = []
         self.zones_error = None          # set to a string to simulate list_zones failure
         self.food_zone_created = True
-        self.cooking_bill_added = True
         self.start_food_zone_result = None    # tuple override, e.g. (True, "growing zone created")
-        self.cooking_bill_result = None       # tuple override, e.g. (False, "no campfire or stove found")
         self.research_project_set = True
 
     def say(self, message):
@@ -95,12 +93,6 @@ class _FakeCounselor:
         if self.start_food_zone_result is not None:
             return self.start_food_zone_result
         return self.food_zone_created
-
-    def ensure_cooking_bill(self):
-        self.calls.append(("ensure_cooking_bill",))
-        if self.cooking_bill_result is not None:
-            return self.cooking_bill_result
-        return self.cooking_bill_added
 
     def ensure_research_project(self):
         self.calls.append(("ensure_research_project",))
@@ -690,26 +682,40 @@ class TestReflexActor(unittest.TestCase):
         counselor.zone_list = [
             {"id": 1, "kind": "growing", "plant": "Plant_Cotton"},
         ]
+        ran = []
+
+        def runner(recipe_id):
+            ran.append(recipe_id)
+            return {"ok": True, "executed": True, "detail": "bill added"}
+
         actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
                             human_action_file=self.human_file, lock_file=self.lock_file,
-                            pause_file=self.pause_file, counselor_mod=counselor)
+                            pause_file=self.pause_file, counselor_mod=counselor,
+                            recipe_runner=runner)
         self.assertTrue(actor._exec_ensure_food_supply({"colonists": []}))
         names = [call[0] for call in counselor.calls]
-        self.assertEqual(names, ["zones", "start_food_zone", "ensure_cooking_bill"])
+        self.assertEqual(names, ["zones", "start_food_zone"])
+        self.assertEqual(ran, ["ensure-cooking-bill"])
 
     def test_exec_ensure_food_supply_skips_farm_when_food_crop_exists(self):
         counselor = _FakeCounselor()
         counselor.zone_list = [
             {"id": 1, "kind": "growing", "plant": "Plant_Rice"},
         ]
-        counselor.cooking_bill_added = False
+        ran = []
+
+        def runner(recipe_id):
+            ran.append(recipe_id)
+            return {"ok": False, "executed": False, "detail": "meal bill already present"}
+
         actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
                             human_action_file=self.human_file, lock_file=self.lock_file,
-                            pause_file=self.pause_file, counselor_mod=counselor)
+                            pause_file=self.pause_file, counselor_mod=counselor,
+                            recipe_runner=runner)
         self.assertFalse(actor._exec_ensure_food_supply({"colonists": []}))
         names = [call[0] for call in counselor.calls]
         self.assertNotIn("start_food_zone", names)
-        self.assertIn("ensure_cooking_bill", names)
+        self.assertEqual(ran, ["ensure-cooking-bill"])
 
     def test_exec_prioritize_treatment_picks_best_medic(self):
         counselor = _FakeCounselor()
@@ -775,15 +781,22 @@ class TestEnsureFoodSupply(unittest.TestCase):
         self.pause_file = os.path.join(self.tmp, "pause.json")
         self.env = _Env()
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
+        self.ran = []
+        self.cooking_run = {"ok": True, "executed": True, "detail": "bill added"}
 
     def tearDown(self):
         self.env.restore()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def _runner(self, recipe_id):
+        self.ran.append(recipe_id)
+        return dict(self.cooking_run)
+
     def _actor(self, counselor):
         return ReflexActor(run_id="run-food", actions_file=self.actions_file,
                            human_action_file=self.human_file, lock_file=self.lock_file,
-                           pause_file=self.pause_file, counselor_mod=counselor)
+                           pause_file=self.pause_file, counselor_mod=counselor,
+                           recipe_runner=self._runner)
 
     def _run_food(self, counselor):
         alerts = [{"type": "warning", "category": "food_low",
@@ -801,7 +814,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
     def test_existing_zone_and_bill_executes_true(self):
         counselor = _FakeCounselor()
         counselor.zone_list = list(self.FOOD_ZONE)
-        counselor.cooking_bill_result = (True, "cook-simple-meal bill added to Stove_Fueled (id 3)")
+        self.cooking_run = {"ok": True, "executed": True,
+                            "detail": "cook-simple-meal bill added to Stove_Fueled (id 3)"}
         results = self._run_food(counselor)
         self.assertTrue(results[0]["executed"])
         self.assertNotIn("reason", self._audit()[-1])
@@ -809,7 +823,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
     def test_existing_zone_bill_already_present_records_reason(self):
         counselor = _FakeCounselor()
         counselor.zone_list = list(self.FOOD_ZONE)
-        counselor.cooking_bill_result = (False, "meal bill already present")
+        self.cooking_run = {"ok": False, "executed": False,
+                            "detail": "meal bill already present"}
         results = self._run_food(counselor)
         self.assertFalse(results[0]["executed"])
         record = self._audit()[-1]
@@ -818,7 +833,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
     def test_missing_zone_is_created_and_executes_true(self):
         counselor = _FakeCounselor()
         counselor.start_food_zone_result = (True, "growing zone created")
-        counselor.cooking_bill_result = (True, "cook-simple-meal bill added")
+        self.cooking_run = {"ok": True, "executed": True,
+                            "detail": "cook-simple-meal bill added"}
         results = self._run_food(counselor)
         self.assertTrue(results[0]["executed"])
         self.assertIn(("start_food_zone",), counselor.calls)
@@ -826,7 +842,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
     def test_no_stove_or_campfire_records_reason(self):
         counselor = _FakeCounselor()
         counselor.zone_list = list(self.FOOD_ZONE)
-        counselor.cooking_bill_result = (False, "no campfire or stove found")
+        self.cooking_run = {"ok": False, "executed": False,
+                            "detail": "no campfire or stove found"}
         results = self._run_food(counselor)
         self.assertFalse(results[0]["executed"])
         self.assertEqual(self._audit()[-1]["reason"],
@@ -839,13 +856,13 @@ class TestEnsureFoodSupply(unittest.TestCase):
         self.assertFalse(results[0]["executed"])
         self.assertEqual(self._audit()[-1]["reason"], "list_zones failed: boom")
         self.assertNotIn(("start_food_zone",), counselor.calls)
-        self.assertNotIn(("ensure_cooking_bill",), counselor.calls)
+        self.assertEqual(self.ran, [])
 
     def test_reason_absent_when_executed(self):
         counselor = _FakeCounselor()
         counselor.zone_list = []
         counselor.start_food_zone_result = (True, "growing zone created")
-        counselor.cooking_bill_result = (True, "bill added")
+        self.cooking_run = {"ok": True, "executed": True, "detail": "bill added"}
         self._run_food(counselor)
         self.assertNotIn("reason", self._audit()[-1])
 

@@ -75,10 +75,19 @@ by `_synth_infra_alerts()` from game state — the game never fires them.
 | `prioritize_treatment` | `_exec_prioritize_treatment()` |
 | `ensure_food_supply` | `_exec_ensure_food_supply()` |
 | `set_research_project` | `counselor.ensure_research_project()` |
-| `ensure_beds` | `_exec_ensure_beds()` |
-| `ensure_walls` | `_exec_ensure_walls()` |
-| `ensure_stockpile` | `_exec_ensure_stockpile()` |
+| `ensure_beds` | `_exec_ensure_beds()` (recipe `ensure-beds`) |
+| `ensure_walls` | `_exec_ensure_walls()` (recipe `ensure-walls`) |
+| `ensure_stockpile` | `_exec_ensure_stockpile()` (recipe `ensure-stockpile`) |
+| `ensure_food_supply` | `_exec_ensure_food_supply()` (farm zone + recipe `ensure-cooking-bill`) |
 | `ensure_power` | `_exec_ensure_power()` (says a reminder; needs research + layout) |
+
+### Recipes
+The infrastructure executors do not build anything themselves: they resolve a
+recipe id through `self.recipe_runner` (default
+`lambda rid: recipes.run_recipe_id(rid, actor="reflex")`, injectable in tests) and
+turn the run result into `(ok, detail)` via `_run_recipe_detail()`. A recipe that
+is dry-run by policy reports `recipe <id> is dry-run by policy` and is treated as
+a skipped action, not an execution.
 
 ### Entry Point
 ```python

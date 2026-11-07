@@ -23,6 +23,10 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `LESSONS_DB` | `memory/lessons.sqlite` | Derived FTS index |
 | `WIKI_DIR` | `memory/wiki` | Durable wiki cache |
 | `REFLEX_ACTIONS_FILE` | `memory/capabilities/reflex.yaml` | Reflex whitelist config |
+| `CAPABILITIES_DIR` | `memory/capabilities` | Committed declarative capability store |
+| `RECIPES_DIR` | `memory/capabilities/recipes` | Declarative recipes (`*.yaml`) |
+| `CAPABILITY_POLICY_FILE` | `memory/capability_policy.yaml` | Allow/forbid overlay for game tools |
+| `CATALOG_CACHE_FILE` | `runtime/control/catalog.json` | Derived `tools/list` cache (offline fallback) |
 | `HEALTH_THRESHOLD` | `50` | Health % for urgent alert |
 | `MOOD_MINOR_THRESHOLD` | `35` | Mood % for minor break risk |
 | `MOOD_MAJOR_THRESHOLD` | `20` | Mood % for major break risk |

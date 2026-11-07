@@ -12,6 +12,8 @@ Done. Created 26 documentation files in `.docs/`:
 | `lesson_store.py.md` | 55 | Lesson persistence (JSONL + SQLite FTS5) |
 | `monitor.py.md` | 120 | Colony monitoring loop (god module) |
 | `reflex_actor.py.md` | 135 | Layer 2 reflex actor |
+| `registry.py.md` | 60 | Introspected capability registry + policy |
+| `recipes.py.md` | 120 | Declarative capabilities (recipe interpreter) |
 | `reflex_preconditions.py.md` | 45 | Precondition predicates |
 | `llm.py.md` | 55 | LLM integration (Ollama/OpenAI/Anthropic) |
 | `debrief.py.md` | 25 | Debrief generation |
