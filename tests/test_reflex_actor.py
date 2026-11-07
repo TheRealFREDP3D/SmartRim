@@ -154,6 +154,31 @@ class TestReflexWhitelist(unittest.TestCase):
         self.assertFalse(actions["draft-and-focus-fire"].matches(sys_alert))
         self.assertTrue(actions["ensure-food-supply"].matches(food))
 
+    def test_actions_declare_the_tools_they_use(self):
+        actions = {a.id: a for a in load_reflex_actions()}
+        expected = {
+            "draft-and-focus-fire": ["draft", "order_pawn"],
+            "designate-firefighting": ["designate"],
+            "assign-beds-to-unassigned": ["assign_building"],
+            "ensure-beds": ["build"],
+            "ensure-walls": ["build"],
+            "ensure-stockpile": ["designate"],
+            "ensure-power": [],
+            "rescue-downed": ["order_pawn"],
+            "prioritize-treatment": ["set_work_priority"],
+            "ensure-food-supply": ["designate", "set_growing_zone", "add_bill"],
+            "set-research-project": ["set_research"],
+        }
+        self.assertEqual({aid: action.tools for aid, action in actions.items()}, expected)
+
+    def test_declared_tools_are_allowed_by_shipped_policy(self):
+        from smartrim.registry import load_policy
+
+        allow = set(load_policy()["allow"])
+        for action in load_reflex_actions():
+            for name in action.tools:
+                self.assertIn(name, allow, f"{action.id} declares {name}")
+
 
 class TestAlertPreconditionWiring(unittest.TestCase):
     """Preconditions must see the alert that triggered the action."""
@@ -460,6 +485,67 @@ class TestReflexActor(unittest.TestCase):
         self.assertEqual(len(recs), 1)
         self.assertEqual(recs[0]["executed"], True)
         self.assertEqual(recs[0]["dry_run"], False)
+
+    def _live_actor(self, counselor):
+        return ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                           human_action_file=self.human_file, lock_file=self.lock_file,
+                           pause_file=self.pause_file, counselor_mod=counselor)
+
+    def test_policy_forbidden_tool_skips_action(self):
+        from smartrim import registry
+
+        registry._set_default(registry.CapabilityRegistry(policy={"forbid": ["designate"]}))
+        try:
+            self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
+            counselor = _FakeCounselor()
+            actor = self._live_actor(counselor)
+            gs = {"colonists": [], **_INFRA_PRESENT,
+                  "alerts": [{"label": "Food stock low (5 units)",
+                              "category": "food_low", "message": "Food stock low"}]}
+            results = [r for r in actor.evaluate(gs["alerts"], {}, gs)
+                       if r["action_id"] == "ensure-food-supply"]
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["skipped_reason"], "policy_forbidden")
+            self.assertIn("designate", results[0]["reason"])
+            self.assertEqual(counselor.calls, [])
+            recs = self._read_actions()
+            self.assertEqual(recs[-1]["skipped_reason"], "policy_forbidden")
+            self.assertFalse(recs[-1]["executed"])
+        finally:
+            registry._set_default(None)
+
+    def test_policy_dry_run_demotes_live_action(self):
+        from smartrim import registry
+
+        # No allow list: every write tool is dry-run by policy.
+        registry._set_default(registry.CapabilityRegistry(policy={"allow": []}))
+        try:
+            self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
+            counselor = _FakeCounselor()
+            actor = self._live_actor(counselor)
+            gs = {"colonists": []}  # no beds -> ensure-beds matches, dry_run false
+            results = [r for r in actor.evaluate([], {}, gs)
+                       if r["action_id"] == "ensure-beds"]
+            self.assertEqual(len(results), 1)
+            self.assertTrue(results[0]["dry_run"])
+            self.assertFalse(results[0]["executed"])
+            self.assertNotIn("build", [c[0] for c in counselor.calls])
+        finally:
+            registry._set_default(None)
+
+    def test_action_dry_run_flag_holds_when_env_is_live(self):
+        self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
+        counselor = _FakeCounselor()
+        actor = self._live_actor(counselor)
+        gs = {"colonists": [], **_INFRA_PRESENT,
+              "alerts": [{"label": "Fire!", "category": "game_alert",
+                          "message": "A fire has broken out"}]}
+        results = [r for r in actor.evaluate(gs["alerts"], {}, gs)
+                   if r["action_id"] == "designate-firefighting"]
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0]["dry_run"])
+        self.assertFalse(results[0]["executed"])
+        self.assertNotIn("firefighting", [c[0] for c in counselor.calls])
 
     def test_human_action_window_defers(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")

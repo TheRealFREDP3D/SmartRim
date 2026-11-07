@@ -52,7 +52,10 @@ LESSONS_FILE: str = os.path.join(BASE_DIR, "memory", "lessons.jsonl")
 LESSONS_DB: str = os.path.join(BASE_DIR, "memory", "lessons.sqlite")
 WIKI_DIR: str = os.path.join(BASE_DIR, "memory", "wiki")
 WIKI_FACTS_FILE: str = os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
-REFLEX_ACTIONS_FILE: str = os.path.join(BASE_DIR, "memory", "reflex_actions.yaml")
+# Declarative capability store (committed): the reflex whitelist and, later,
+# recipes and proposed capabilities.
+CAPABILITIES_DIR: str = os.path.join(BASE_DIR, "memory", "capabilities")
+REFLEX_ACTIONS_FILE: str = os.path.join(CAPABILITIES_DIR, "reflex.yaml")
 # Tool-policy overlay for the introspected capability catalog (committed).
 CAPABILITY_POLICY_FILE: str = os.path.join(BASE_DIR, "memory", "capability_policy.yaml")
 # Derived catalog cache (runtime/, disposable): offline fallback for the registry.

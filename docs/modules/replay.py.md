@@ -32,7 +32,7 @@ class MockCounselor:
 ## CLI
 ```bash
 python -m smartrim.replay runtime/<run>/snapshots/run-005
-python -m smartrim.replay --actions memory/reflex_actions.yaml runtime/<run>/snapshots/run-005
+python -m smartrim.replay --actions memory/capabilities/reflex.yaml runtime/<run>/snapshots/run-005
 ```
 
 ## Output

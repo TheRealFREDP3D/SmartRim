@@ -22,7 +22,7 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `LESSONS_FILE` | `memory/lessons.jsonl` | Durable lesson source of truth |
 | `LESSONS_DB` | `memory/lessons.sqlite` | Derived FTS index |
 | `WIKI_DIR` | `memory/wiki` | Durable wiki cache |
-| `REFLEX_ACTIONS_FILE` | `memory/reflex_actions.yaml` | Reflex whitelist config |
+| `REFLEX_ACTIONS_FILE` | `memory/capabilities/reflex.yaml` | Reflex whitelist config |
 | `HEALTH_THRESHOLD` | `50` | Health % for urgent alert |
 | `MOOD_MINOR_THRESHOLD` | `35` | Mood % for minor break risk |
 | `MOOD_MAJOR_THRESHOLD` | `20` | Mood % for major break risk |

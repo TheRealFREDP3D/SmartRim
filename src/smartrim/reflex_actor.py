@@ -8,9 +8,10 @@ issues whitelisted state changes via ``counselor``. Ships in
 
 Safety order per action:
 REFLEX_KILL -> REFLEX_PAUSE (one in-game day) -> REFLEX_LOCK (PID file) ->
-human-action window (60s) -> preconditions -> dry-run -> say intent -> execute
--> audit record. The monitor's ``advice_log`` and ``auto_pauses`` counters are
-never touched; outcomes are closed by reusing ``outcomes._close_advice``.
+human-action window (60s) -> capability policy (forbid/dry-run) -> preconditions
+-> dry-run -> say intent -> execute -> audit record. The monitor's ``advice_log``
+and ``auto_pauses`` counters are never touched; outcomes are closed by reusing
+``outcomes._close_advice``.
 """
 
 import json
@@ -20,6 +21,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 
 from smartrim import config, counselor
+from smartrim import registry as capability_registry
 from smartrim.config import UNSET_RUN_ID
 from smartrim.logging_config import get_logger
 from smartrim.reflex_preconditions import PRECONDITIONS
@@ -104,7 +106,7 @@ def _load_yaml_file(path):
 
 
 def _parse_simple_yaml(text):
-    """Minimal indentation-based parser for the reflex_actions.yaml subset.
+    """Minimal indentation-based parser for the reflex capability subset.
 
     Handles scalar mappings, inline lists ([a, b]), and block lists (- item)
     with nested mappings. Enough for the v1 whitelist schema.
@@ -200,10 +202,11 @@ def _parse_simple_yaml(text):
 
 
 class ReflexAction:
-    """One whitelisted reflex action loaded from memory/reflex_actions.yaml."""
+    """One whitelisted reflex action loaded from memory/capabilities/reflex.yaml."""
 
     def __init__(self, aid, action_type, label_contains=None, category=None,
-                 dry_run=True, kill_switch_env=ENV_KILL, preconditions=None):
+                 dry_run=True, kill_switch_env=ENV_KILL, preconditions=None,
+                 tools=None):
         self.id = aid
         self.action_type = action_type
         self.label_contains = list(label_contains or [])
@@ -211,6 +214,8 @@ class ReflexAction:
         self.dry_run = bool(dry_run)
         self.kill_switch_env = kill_switch_env
         self.preconditions = list(preconditions or [])
+        # Game tools this action reaches for; checked against the registry policy.
+        self.tools = list(tools or [])
 
     def matches(self, alert):
         """True if this action's alert_match matches the alert (label/category)."""
@@ -252,6 +257,7 @@ def load_reflex_actions(path=REFLEX_ACTIONS_FILE):
                 dry_run=bool(item.get("dry_run", True)),
                 kill_switch_env=item.get("kill_switch_env", ENV_KILL),
                 preconditions=list(item.get("preconditions") or []),
+                tools=list(item.get("tools") or []),
             )
         )
     return actions
@@ -416,7 +422,34 @@ class ReflexActor:
         return (datetime.now() - ts).total_seconds() < HUMAN_WINDOW_SECONDS
 
     def _dry_run(self, action):
-        return _env_flag(ENV_DRY_RUN, "1")
+        """True when this action must not touch the game.
+
+        The env flag is a global override (default on); the per-action flag from
+        the whitelist is the second, independent gate. Honoring ``action.dry_run``
+        is what makes "this one ships dry" mean something when the operator has
+        set REFLEX_DRY_RUN=0 for the live actions.
+        """
+        return _env_flag(ENV_DRY_RUN, "1") or bool(action.dry_run)
+
+    def _policy_decision(self, action):
+        """Check the action's declared tools against the capability policy.
+
+        Returns ``(policy, tool)`` for the strictest verdict, or ``(None, None)``
+        when every declared tool may run live. With no registry loaded (tests,
+        offline runs) the action's own ``dry_run`` flag remains authoritative.
+        """
+        reg = capability_registry.get_default()
+        if reg is None or not action.tools:
+            return None, None
+        verdict = None
+        verdict_tool = None
+        for name in action.tools:
+            policy = reg.policy_for(name)
+            if policy == capability_registry.POLICY_FORBID:
+                return policy, name
+            if policy == capability_registry.POLICY_DRY:
+                verdict, verdict_tool = policy, name
+        return verdict, verdict_tool
 
     def _preconditions_pass(self, action, game_state):
         return all(fn(game_state) for fn in action.precondition_fns())
@@ -777,6 +810,16 @@ class ReflexActor:
                 if self._human_recent():
                     results.append({**base, "skipped_reason": "human_window"})
                     continue
+                policy, policy_tool = self._policy_decision(action)
+                if policy == capability_registry.POLICY_FORBID:
+                    reason = f"tool forbidden by policy: {policy_tool}"
+                    self._write_audit({**base, "precondition_result": None,
+                                       "dry_run": True, "executed": False,
+                                       "outcome_check_at": None, "outcome_status": None,
+                                       "skipped_reason": "policy_forbidden", "reason": reason})
+                    results.append({**base, "skipped_reason": "policy_forbidden",
+                                    "reason": reason})
+                    continue
                 if self._already_acted(alert_id, action.action_type):
                     results.append({**base, "precondition_result": None, "skipped_reason": "duplicate"})
                     continue
@@ -784,7 +827,7 @@ class ReflexActor:
                     results.append({**base, "precondition_result": None, "skipped_reason": "cooldown"})
                     continue
                 pre = self._preconditions_pass(action, _with_alert(game_state, alert))
-                dry = self._dry_run(action)
+                dry = self._dry_run(action) or policy == capability_registry.POLICY_DRY
                 if not pre:
                     self._write_audit({**base, "precondition_result": False,
                                        "dry_run": dry, "executed": False,
@@ -894,4 +937,5 @@ if __name__ == "__main__":  # pragma: no cover
 
     print("actions:", len(load_reflex_actions()))
     for action in load_reflex_actions():
-        print(" ", action.id, action.action_type, "dry_run:", action.dry_run)
+        print(" ", action.id, action.action_type, "dry_run:", action.dry_run,
+              "tools:", ",".join(action.tools) or "-")

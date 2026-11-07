@@ -1,4 +1,11 @@
 version: 1
+# Reflex whitelist: the actions the sidecar may take without asking.
+#
+# `tools:` declares which game tools an action is allowed to reach for. The
+# registry checks that declaration against memory/capability_policy.yaml before
+# the action runs: a forbidden tool skips the action outright, and a tool that
+# is only dry-run in policy demotes the action to a dry run even when the
+# action itself says dry_run: false.
 reflex_actions:
   - id: draft-and-focus-fire
     alert_match:
@@ -6,6 +13,7 @@ reflex_actions:
     action_type: draft_and_focus_fire
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [draft, order_pawn]
     preconditions:
       - has_raid_alert
       - has_shooter_above_5
@@ -16,6 +24,7 @@ reflex_actions:
     action_type: designate_firefighting
     dry_run: true
     kill_switch_env: REFLEX_KILL
+    tools: [designate]
     preconditions:
       - has_fire_alert
   - id: assign-beds-to-unassigned
@@ -24,6 +33,7 @@ reflex_actions:
     action_type: assign_beds
     dry_run: true
     kill_switch_env: REFLEX_KILL
+    tools: [assign_building]
     preconditions:
       - has_unassigned_colonist
   - id: ensure-beds
@@ -32,6 +42,7 @@ reflex_actions:
     action_type: ensure_beds
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [build]
     preconditions:
       - has_no_beds
   - id: ensure-walls
@@ -40,6 +51,7 @@ reflex_actions:
     action_type: ensure_walls
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [build]
     preconditions:
       - has_no_walls
   - id: ensure-stockpile
@@ -48,6 +60,7 @@ reflex_actions:
     action_type: ensure_stockpile
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [designate]
     preconditions:
       - has_no_stockpile
   - id: ensure-power
@@ -56,6 +69,7 @@ reflex_actions:
     action_type: ensure_power
     dry_run: true
     kill_switch_env: REFLEX_KILL
+    tools: []
     preconditions:
       - has_no_power
   - id: rescue-downed
@@ -64,6 +78,7 @@ reflex_actions:
     action_type: rescue_downed
     dry_run: true
     kill_switch_env: REFLEX_KILL
+    tools: [order_pawn]
     preconditions:
       - has_downed_colonist
   - id: prioritize-treatment
@@ -72,6 +87,7 @@ reflex_actions:
     action_type: prioritize_treatment
     dry_run: true
     kill_switch_env: REFLEX_KILL
+    tools: [set_work_priority]
     preconditions:
       - has_wounded_colonist
   - id: ensure-food-supply
@@ -80,6 +96,7 @@ reflex_actions:
     action_type: ensure_food_supply
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [designate, set_growing_zone, add_bill]
     preconditions:
       - has_food_alert
   - id: set-research-project
@@ -88,5 +105,6 @@ reflex_actions:
     action_type: set_research_project
     dry_run: false
     kill_switch_env: REFLEX_KILL
+    tools: [set_research]
     preconditions:
       - has_research_idle_alert

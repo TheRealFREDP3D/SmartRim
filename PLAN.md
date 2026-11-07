@@ -195,7 +195,7 @@ planner composes recipes instead of generating Python.
 | Phase | New | Changed |
 |---|---|---|
 | 1 | `registry.py`, `memory/capability_policy.yaml`, `tests/test_registry.py` | `mcp_client.py` (delete `READ_ONLY_TOOLS`), `config.py` (paths) |
-| 2 | — | `reflex_actor.py`, `memory/reflex_actions.yaml` (migrates) |
+| 2 | - | `reflex_actor.py`, `memory/capabilities/reflex.yaml` (migrates) |
 | 3 | `recipes.py`, `memory/capabilities/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink), `reflex_preconditions.py` (guards) |
 | 4 | `tasks.py`, `tests/test_tasks.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
 | 5 | `memory/capabilities/pending/`, CLI subcommand | `cli.py`, `dashboard.py` |
