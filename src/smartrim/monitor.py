@@ -542,6 +542,8 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
         "reflex_snapshots": reflex_snapshots,
         "difficulty": status.get("difficulty"),
         "storyteller": status.get("storyteller"),
+        "biome": _run_meta_field(run_id, "biome"),
+        "map_name": _run_meta_field(run_id, "map_name"),
         "ended_at": datetime.now().isoformat(),
         "snapshots_dir": snapshot_dir_for(run_id),
         "final_snapshot": path,
@@ -1220,6 +1222,50 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
     return state
 
 
+def _run_meta_field(run_id: str, field: str):
+    """One field from the run's meta.json, or None when it was never written."""
+    path = config.run_file("meta.json", run_id)
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return meta.get(field) if isinstance(meta, dict) else None
+
+
+def _write_run_meta(client: McpClient, run_id: str) -> str | None:
+    """Record the run's map at startup: biome, name and size.
+
+    Without this, ``summary.biome`` is ``None`` in every snapshot and biome-scoped
+    lessons can never match — and the debrief bundle reports ``biome: unknown``
+    for a run whose map it could have read in one call. Read-only, and written
+    atomically next to the run's other metadata.
+    """
+    info: dict[str, Any] = {}
+    with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError,
+                             AttributeError):
+        info = client.call_tool("get_map", {}) or {}
+    size = info.get("sizeX"), info.get("sizeZ")
+    payload = {
+        "run_id": run_id,
+        "created_by": "smartrim.monitor",
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "biome": info.get("biome"),
+        "map_name": info.get("name"),
+        "map_size": [size[0], size[1]] if all(size) else None,
+    }
+    path = config.run_file("meta.json", run_id, create=True)
+    if not path:
+        return None
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=1)
+    os.replace(tmp, path)
+    return path
+
+
 def main() -> None:
     global OBSERVE_ONLY, RUN_ID
     # Configure the root logger before anything else, otherwise every logger.info()
@@ -1265,6 +1311,17 @@ def main() -> None:
         capability_registry.bootstrap(client)
     except Exception as e:  # never block the monitor on catalog discovery
         logger.warning(f"capability registry bootstrap failed: {e}")
+
+    # Record the map the run is playing on, so every snapshot's `summary.biome`
+    # is populated (biome-scoped lessons can match) and the end marker carries it.
+    # One read-only call; a failure degrades lesson scoping, never the run.
+    try:
+        meta = _write_run_meta(client, RUN_ID)
+        if meta:
+            logger.info(f"Run meta written: {meta}")
+    except (McpError, OSError, ValueError, TypeError, KeyError,
+            AttributeError, json.JSONDecodeError) as e:
+        logger.debug(f"run meta not written: {e}")
 
     logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
                 f"run={RUN_ID} observe_only={OBSERVE_ONLY}")

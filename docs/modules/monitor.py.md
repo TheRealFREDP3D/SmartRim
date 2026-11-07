@@ -68,9 +68,19 @@ last_plan_say_day: str | None
 | `_advice_context(client, ...)` | Build situation + ranked actions + linked lessons |
 | `_planner_inputs / _submit_planner / _apply_planner` | Phase 4 planner halves: gather in the loop, compute off it, apply on the next poll |
 | `write_run_end(client, ...)` | Final snapshot + run marker |
+| `_write_run_meta(client, run_id)` / `_run_meta_field(run_id, field)` | `meta.json`: the run's map (biome, name, size), written once at startup |
 | `run_length_reached(days_passed)` | Check if RUN_DAYS reached |
 | `adviser_acts(observe_only)` | True if adviser mode (not observe-only) |
 | `configure_observe_only(argv)` | Parse CLI --observe-only / --advise |
+
+## Run metadata
+At startup the monitor writes `runtime/<run>/meta.json` — the map it is playing
+on (biome, name, size), read from one `get_map` call. `normalize_snapshot` already
+falls back to it, so `summary.biome` is populated in **every** snapshot of a run,
+and `write_run_end` copies it into the end marker. Before this,
+`summary.biome` was hardcoded `None`: biome-scoped lessons could never match and
+the debrief bundle reported `biome: unknown` for a run whose map was one call
+away. A failed `get_map` degrades lesson scoping; it never blocks the run.
 
 ## Locking
 - PID file: `runtime/control/monitor.pid`
