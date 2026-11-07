@@ -294,6 +294,44 @@ def load_task_board() -> dict[str, Any]:
     }
 
 
+# ---------- Surveys (the agent's spatial model) ----------
+
+
+def load_latest_survey() -> dict[str, Any]:
+    """The newest colony survey, or an empty payload when there is none."""
+    from smartrim import survey as _survey
+
+    survey = _survey.latest_survey()
+    if not survey:
+        return {"available": False, "reason": "no survey yet", "sections": {}}
+    return survey
+
+
+def load_surveys(limit: int = 20) -> list[dict[str, Any]]:
+    from smartrim import survey as _survey
+
+    try:
+        return _survey.load_surveys(limit=limit)
+    except (OSError, ValueError):
+        return []
+
+
+def load_survey_text(survey: dict[str, Any]) -> str:
+    """The ASCII companion of a survey (also derivable from the JSON alone)."""
+    from smartrim import survey as _survey
+
+    if not isinstance(survey, dict):
+        return ""
+    path = survey.get("ascii_path")
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            pass
+    return _survey.ascii_text_from(survey)
+
+
 def load_reflex_whitelist() -> list[dict[str, Any]]:
     """The reflex whitelist with the registry's verdict for each declared tool."""
     from smartrim import registry as _registry

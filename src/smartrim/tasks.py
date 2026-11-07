@@ -349,10 +349,13 @@ def board_summary(board) -> dict:
 # proposals
 # ---------------------------------------------------------------------------
 
-def collect_gaps(summary, game_state) -> list[dict]:
-    """Current infrastructure gaps as task-shaped evidence.
+def collect_gaps(summary, game_state, survey=None) -> list[dict]:
+    """Current gaps as task-shaped evidence: infrastructure, thresholds, survey.
 
-    Shares ``situation.infra_gaps`` with the reflex layer's synthesized alerts.
+    Infrastructure gaps share ``situation.infra_gaps`` with the reflex layer's
+    synthesized alerts. ``survey`` adds the *spatial* findings from the latest
+    colony survey (see ``survey.spatial_gaps``), which is what makes
+    construction recipes able to declare ``needs: {survey: fresh}``.
     """
     gaps = []
     for gap in situation.infra_gaps(game_state):
@@ -388,6 +391,10 @@ def collect_gaps(summary, game_state) -> list[dict]:
                 "rationale": "An untreated injury can become permanent.",
                 "kind": "gap",
             })
+    if survey:
+        from smartrim import survey as _survey
+
+        gaps.extend(_survey.spatial_gaps(survey))
     return gaps
 
 

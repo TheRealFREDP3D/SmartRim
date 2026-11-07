@@ -30,6 +30,7 @@ src/smartrim/
   cli.py                    human command interface (incl. capability + reflex)
   dashboard.py              Streamlit monitoring dashboard (incl. Capability Surface)
   data.py                   UI-framework-free loaders shared by dashboard + TUI
+  survey.py                 colony surveys: ASCII artifact + spatial findings
   wiki.py                   offline wiki cache fetch/convert
   quests.py / replay.py / timelapse_run.py / notify.py
   logging_config.py         logging setup
@@ -70,7 +71,8 @@ optional and used only for smoke checks):
 - `test_tasks.py` - board merge semantics, planner turn, dispatch gates
 - `test_task_outcomes.py` - the board teaching lessons (verdict rules, honesty rule, idempotency)
 - `test_dashboard_capabilities.py` - the capability-surface loaders + review actions
-- `test_capability_store.py` — proposals, promote/reject, CLI
+- `test_capability_store.py` - proposals, promote/reject, CLI
+- `test_survey.py` - the survey artifact, spatial findings, the needs gate
 - `test_monitor_planner.py` — the planner wiring in the poll loop
 - `test_reflex_actor.py`, `test_counselor_*.py`, `test_pipeline.py`,
   `test_bundle_v3.py`, `test_advice_maintenance.py`, … — the existing surface

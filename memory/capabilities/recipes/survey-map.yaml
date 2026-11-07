@@ -1,0 +1,26 @@
+version: 1
+id: survey-map
+description: >-
+  Survey the colony: an ASCII map per layer plus section summaries (rooms,
+  defense, freezer, resources, power, tasks), written to
+  runtime/<run>/surveys/day-*.json with a .txt ASCII companion.
+policy: allow
+# The survey is the capability that makes construction recipes honest: they can
+# declare `needs: {survey: fresh}` and be deferred instead of guessing.
+tools:
+  - get_area
+  - get_map
+  - room_graph
+  - list_zones
+  - list_things
+  - list_power_grids
+  - get_resource_readout
+guards:
+  - count(colonists()) > 0
+steps:
+  # survey() collects the layers and sections and (unless the run is a dry run)
+  # persists the artifact. Returns null when no colony is loaded.
+  - set: s = survey()
+  - if: s == null
+    then:
+      - fail: no colony loaded - nothing to survey

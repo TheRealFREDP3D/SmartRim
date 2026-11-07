@@ -232,6 +232,83 @@ def _capability_registry(args, capability_registry):
         return registry
 
 
+def run_survey(args):
+    """survey [--ascii] [--json] [--day N] [--save] | x1 y1 x2 y2
+
+    Two things live behind one name, dispatching on the argument shape so no
+    existing command breaks:
+
+    * four integers — the legacy area scan (terrain/tree/razor-wire counts for
+      a rectangle, via ``counselor.survey``);
+    * flags — the colony survey: layers + sections, printed and optionally
+      persisted to ``runtime/<run>/surveys/``.
+    """
+    if len(args) == 4 and all(_is_int(a) for a in args):
+        return _legacy_area_scan(args)
+    return _colony_survey(args)
+
+
+def _is_int(text):
+    try:
+        int(text)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _legacy_area_scan(args):
+    x1, y1, x2, y2 = (int(a) for a in args)
+    return c.survey(x1, y1, x2, y2)
+
+
+def _colony_survey(args):
+    """Read-only: collect the layers and sections from the game and print them.
+
+    Without ``--save`` nothing is written; with it, the artifact lands in
+    ``runtime/<run>/surveys/``.
+    """
+    from smartrim import survey as _survey
+
+    save = "--save" in args
+    show_ascii = "--ascii" in args
+    as_json = "--json" in args
+    day = None
+    if "--day" in args:
+        i = args.index("--day")
+        if i + 1 < len(args):
+            day = args[i + 1]
+
+    payload = _survey.build_survey(day=day)
+    if not payload.get("available"):
+        print(f"No survey: {payload.get('reason') or 'no data'}")
+        return 1
+    if save:
+        path = _survey.save_survey(payload, day=day)
+        print(f"Survey artifact: {path}")
+    if as_json:
+        import json as _json
+
+        _print(_json.dumps(payload, indent=1, default=str))
+        return 0
+    _print(_survey.survey_summary(payload))
+    for name, section in (payload.get("sections") or {}).items():
+        _print(f"  {name}: {section}")
+    if show_ascii:
+        _print("")
+        _print(_survey.ascii_text_from(payload))
+    return 0
+
+
+def _print(text):
+    """Print text that may contain the game's glyphs on a cp1252 console."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding or "ascii"
+        safe = text.encode(encoding, errors="replace").decode(encoding, errors="replace")
+        print(safe)
+
+
 COMMANDS = {
     "ping": run_ping,
     "status": lambda args: c.game_state(),
@@ -256,6 +333,7 @@ COMMANDS = {
     "designate": _designate,
     "reflex": run_reflex,
     "capability": run_capability,
+    "survey": run_survey,
     "save": lambda args: c.save(args[0] if args else None),
     "screenshot": lambda args: c.screenshot(),
     "map": lambda args: c.get_map(),
@@ -263,7 +341,6 @@ COMMANDS = {
     "world": lambda args: c.world(),
     "wildlife": lambda args: c.wildlife(),
     "unforbid_all": lambda args: c.unforbid_all(),
-    "survey": lambda args: c.survey(int(args[0]), int(args[1]), int(args[2]), int(args[3])),
     "raid_status": lambda args: c.raid_status(),
     "equip": lambda args: c.equip(args[0], args[1] if len(args) > 1 else None, args[2] if len(args) > 2 else None),
 }

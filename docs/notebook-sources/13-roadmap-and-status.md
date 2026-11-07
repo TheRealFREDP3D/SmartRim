@@ -61,18 +61,19 @@ idea is not proposed twice.
 
 ## Current test surface
 
-**544 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
+**597 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
 clean and `python -m pytest -q` green, and it held.
 
 ## What is next
 
 | Next | Why |
 |---|---|
-| `_delta` outcome signal | RimMolt responses embed change deltas (added/removed buildings); confirming the semantics gives recipes a direct outcome check, replacing the indirect auto-resolve |
+| Blueprint memory | Promote good survey layouts into `memory/blueprints/` with outcome counters (helped/failed), and let the tool-maker propose recipes that reference them |
+| `_delta` outcome signal | RimMolt documents `_delta` on `wait_for_event` (newBuildings/removedBuildings/pawnDamage): a direct outcome check for a recipe's `verify:` step, replacing the indirect auto-resolve |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
-| Monitor split | `monitor.py` at ~1100 lines is the one recognised structural debt |
+| Monitor split | `monitor.py` at ~1160 lines is the one recognised structural debt |
 | Dead code | The unused `SIDECAR` test constant and the stale `sidecar_*` doc pages |
-| TUI capability view | `data.py` now exposes the same loaders the dashboard's Capability Surface tab uses, so the terminal UI can render the registry without new plumbing |
+| TUI capability + survey view | `data.py` exposes the same loaders the dashboard uses, so the terminal UI can render both surfaces without new plumbing |
 
 ## The honest summary
 

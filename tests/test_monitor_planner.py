@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-from smartrim import capability_store, config, monitor, tasks
+from smartrim import capability_store, config, monitor, survey, tasks
 from smartrim import registry as capability_registry
 from smartrim.registry import CapabilityRegistry
 from tests.test_phase1 import FakeClient
@@ -319,6 +319,78 @@ def test_a_finished_task_teaches_a_lesson(monkeypatch):
     # And the board remembers it was written, so the next roll does not repeat it.
     reloaded = {t.id: t for t in tasks.load_board()}
     assert reloaded[board[0].id].outcome_logged is True
+
+
+def test_a_day_roll_writes_one_survey(monkeypatch):
+    """Phase A: the loop surveys once per day, off the poll loop."""
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    config.write_active_run("run-survey-monitor")
+    monkeypatch.setattr(config, "RUN_ID", "run-survey-monitor")
+    monkeypatch.setattr(tasks, "board_file", lambda *a, **kw: None)
+    monkeypatch.setattr(survey, "build_survey",
+                        lambda client=None, day=None: {
+                            "available": True, "day": 3, "sections": {},
+                            "gaps": [], "timestamp": "2026-11-07T00:00:00"})
+
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+
+    assert survey.latest_survey()["day"] == 3
+    # A second poll on the same day must not survey again.
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+    assert len(survey.load_surveys()) == 1
+
+
+def test_a_day_roll_survey_failure_never_kills_the_loop(monkeypatch):
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    config.write_active_run("run-survey-fail")
+    monkeypatch.setattr(config, "RUN_ID", "run-survey-fail")
+    monkeypatch.setattr(tasks, "board_file", lambda *a, **kw: None)
+
+    def boom(client=None, day=None):
+        raise OSError("game closed")
+
+    monkeypatch.setattr(survey, "build_survey", boom)
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+    assert state.poll_count >= 1
+    assert survey.load_surveys() == []
+
+
+def test_survey_findings_reach_the_planner_gaps(monkeypatch):
+    """Phase B: a spatial finding becomes task evidence on the next turn."""
+    _planner_on(monkeypatch)
+    config.write_active_run("run-survey-gaps")
+    monkeypatch.setattr(config, "RUN_ID", "run-survey-gaps")
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    monkeypatch.setattr(capability_registry, "get_default", lambda: _Registry())
+    monkeypatch.setattr(survey, "latest_survey", lambda run_id=None: {
+        "available": True, "day": 2, "sections": {
+            "freezer": {"has_freezer": False, "available": True},
+        },
+        "gaps": [{"title": "No cooler on map - no way to keep food from spoiling",
+                  "category": "food", "tier": "high",
+                  "evidence": "survey:no_freezer", "action": "survey-map",
+                  "rationale": "From the 2 survey.", "kind": "gap"}],
+    })
+
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+
+    evidence = {g["evidence"] for g in state.planner_inputs["gaps"]}
+    assert "survey:no_freezer" in evidence
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+
+    board = tasks.load_board()
+    assert any(t.evidence == "survey:no_freezer" for t in board), \
+        "a survey finding must land on the board"
 
 
 def test_planner_inputs_carry_the_gap_evidence(monkeypatch):

@@ -49,6 +49,11 @@ except ImportError:  # pragma: no cover - tasks is part of the package
     _tasks = None
 
 try:
+    from smartrim import survey as _survey
+except ImportError:  # pragma: no cover - survey is part of the package
+    _survey = None
+
+try:
     from smartrim import quests as _quests
 except ImportError:
     _quests = None
@@ -812,7 +817,8 @@ def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label
     game_state = _counselor.game_state() if _counselor is not None else {}
     lessons = _situation.load_lessons() if _situation else []
     vocabulary = _tasks.action_vocabulary(capability_registry.get_default())
-    gaps = _tasks.collect_gaps(summary, game_state)
+    survey = _survey.latest_survey() if _survey is not None else None
+    gaps = _tasks.collect_gaps(summary, game_state, survey=survey)
     board = _tasks.load_board()
     return {
         "summary": summary,
@@ -823,6 +829,7 @@ def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label
         "actions": actions,
         "vocabulary": vocabulary,
         "day": day_label,
+        "survey": survey,
     }
 
 
@@ -899,6 +906,29 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
         _say_visible(client, _tasks.plan_text(board))
     state.last_plan_top = top_id
     state.last_plan_say_day = day_label
+
+
+def _run_survey(client: McpClient) -> dict | None:
+    """Collect and persist one colony survey. Never raises.
+
+    The survey belongs to observation, so it runs in every mode - including
+    observe-only, the arm that exists to watch rather than act. A survey reads
+    the game and writes only to ``runtime/``, which is not an intervention.
+    """
+    if _survey is None:
+        return None
+    try:
+        survey = _survey.build_survey(client)
+        if not survey.get("available"):
+            logger.info("Survey skipped: %s", survey.get("reason") or "no data")
+            return None
+        path = _survey.save_survey(survey)
+        logger.info("Survey written: %s (%s)", path, _survey.survey_summary(survey))
+        return survey
+    except (McpError, OSError, ValueError, TypeError, KeyError,
+            AttributeError, json.JSONDecodeError) as e:
+        logger.error("survey failed: %s", e)
+        return None
 
 
 def _log_scheduled(client, status_now, conditions, alerts, day_label):
@@ -1100,6 +1130,11 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         if day_rolled and adviser_acts(OBSERVE_ONLY):
             submit_background(_log_scheduled, client, status_now, conditions, alerts, current_day)
+        if day_rolled and _survey is not None:
+            # One survey per day: read-heavy, so off the loop; observation, so
+            # every mode - the day roll is when the base is most likely to have
+            # changed and when an operator most wants to see what it believes.
+            submit_background(_run_survey, client)
 
         # Planner, half two: gather the inputs in the loop and queue the LLM turn
         # off it. Cadence rather than every poll: the board is durable, so the

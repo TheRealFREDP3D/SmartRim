@@ -942,6 +942,70 @@ def _reject_proposal(proposal_id: str, reason: str) -> tuple[bool, str]:
         return False, f"reject failed: {e}"
 
 
+def survey_tab():
+    """What the agent believes the base looks like: ASCII layers + sections."""
+    st.header("🗺 Colony Survey")
+    survey = _data.load_latest_survey()
+    if not survey.get("available"):
+        st.info("No survey yet. The monitor writes one per day (or run "
+                "`python -m smartrim.cli survey --save`).")
+        return
+
+    st.caption(f"run {survey.get('run_id')} · day {survey.get('day')} · "
+               f"{survey.get('timestamp')}")
+    summary = _survey_summary_line(survey)
+    st.markdown(f"**{summary}**")
+
+    layers = survey.get("ascii_layers") or {}
+    if layers:
+        names = [n for n in ("overview", "terrain") if layers.get(n)]
+        choice = st.radio("Layer", names, horizontal=True)
+        layer = layers.get(choice) or {}
+        bounds = (survey.get("ascii_bounds") or {}).get(choice)
+        if bounds:
+            st.caption(f"bounds x {bounds[0]}..{bounds[2]}, z {bounds[1]}..{bounds[3]}"
+                       f" · 1 char ≈ {layer.get('scale', 1)} cell(s)")
+        st.code(layer.get("ascii") or "", language=None)
+        legend = layer.get("legend")
+        if legend:
+            with st.expander("Legend"):
+                st.code(legend, language=None)
+        orientation = layer.get("orientation")
+        if orientation:
+            st.caption(orientation)
+    else:
+        st.warning("No ASCII layer in this survey (the map call failed or was "
+                   "skipped). Sections below are still usable.")
+
+    st.subheader("Sections")
+    sections = survey.get("sections") or {}
+    for name, section in sections.items():
+        with st.expander(f"{name.title()} ({'ok' if section.get('available') else 'n/a'})"):
+            st.json(section)
+
+    gaps = survey.get("gaps") or []
+    st.subheader("Findings")
+    if gaps:
+        for gap in gaps:
+            st.markdown(f"- **{gap.get('title')}** "
+                        f"<small>(evidence `{gap.get('evidence')}`, "
+                        f"action `{gap.get('action') or 'none'}`)</small>",
+                        unsafe_allow_html=True)
+    else:
+        st.info("No spatial findings in this survey.")
+
+    history = _data.load_surveys(limit=6)
+    if len(history) > 1:
+        st.caption("Survey history: " + ", ".join(
+            f"day {s.get('day')}" for s in history))
+
+
+def _survey_summary_line(survey) -> str:
+    from smartrim import survey as _survey
+
+    return _survey.survey_summary(survey)
+
+
 def debrief_viewer_tab():
     st.header("📝 Debrief Viewer")
     debriefs = load_debriefs()
@@ -1005,8 +1069,9 @@ def main():
         st.markdown("### Navigation")
         mode = st.radio(
             "View",
-            ["🎯 Command Center", "📡 Live Monitor", "🧩 Capability Surface", "🎞 Timelapse",
-             "📚 Advice Browser", "📖 Lesson Explorer", "📈 Run History", "📝 Debrief Viewer"],
+            ["🎯 Command Center", "📡 Live Monitor", "🧩 Capability Surface",
+             "🗺 Survey", "🎞 Timelapse", "📚 Advice Browser", "📖 Lesson Explorer",
+             "📈 Run History", "📝 Debrief Viewer"],
             index=0,
         )
         st.divider()
@@ -1059,6 +1124,8 @@ def main():
         live_monitor_tab()
     elif mode == "🧩 Capability Surface":
         capabilities_tab()
+    elif mode == "🗺 Survey":
+        survey_tab()
     elif mode == "🎞 Timelapse":
         timelapse_tab()
     elif mode == "📚 Advice Browser":

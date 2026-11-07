@@ -29,12 +29,17 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
    - First install dashboard dependencies: `pip install -e ".[dashboard]"`
    - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py`
    - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py`
-   - 8 views: Command Center, Live Monitor, **Capability Surface**, Timelapse, Advice
+   - 8 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, Timelapse, Advice
      Browser, Lesson Explorer, Run History, Debrief Viewer.
    - The **Capability Surface** tab is the registry as a review surface: the introspected
      tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
      each action's per-tool gate, the pending capability proposals (promote/reject with a
      confirm step), and the planner's task board.
+   - The **Survey** tab shows what the agent believes the base looks like: the ASCII layers
+     it captured (coarse overview + a fine rectangle), the legend, and the rooms / defense /
+     freezer / resources / power / task sections — plus the spatial findings those sections
+     produced. A colony survey can also be taken by hand with
+     `python -m smartrim.cli survey --ascii` (add `--save` to persist the artifact).
 
 12. (Optional) Start the terminal UI (TUI):
    - First install TUI dependencies: `pip install -e ".[tui]"` (or `pip install textual`)
@@ -84,7 +89,7 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
 
 ## Layout
 
-- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks)
+- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks, survey)
 - `schemas/` - JSON schemas for lessons, advice, snapshots
 - `docs/local_llm/ollama/` - Modelfiles for the tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`)
 - `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics); runtime state lives in `runtime/`

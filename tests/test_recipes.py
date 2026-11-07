@@ -55,6 +55,13 @@ def _catalog_registry():
         {"name": "order_pawn", "inputSchema": schema("id", "x", "z")},
         {"name": "inspect_thing", "inputSchema": schema("x", "z", "id")},
         {"name": "do_thing_action", "inputSchema": schema("id", "label")},
+        # The survey capability's read tools.
+        {"name": "get_area", "inputSchema": schema(
+            "minX", "minZ", "maxX", "maxZ", "render", "layer", "scale")},
+        {"name": "get_map", "inputSchema": schema()},
+        {"name": "room_graph", "inputSchema": schema("stats")},
+        {"name": "list_power_grids", "inputSchema": schema()},
+        {"name": "get_resource_readout", "inputSchema": schema()},
     ]
     return CapabilityRegistry(tools=tools, policy={"allow": ["build", "designate", "add_bill"]})
 
@@ -323,7 +330,7 @@ class TestLoadingAndValidation:
     def test_load_directory(self):
         loaded = recipes.load_recipes()
         assert set(loaded) == {"ensure-beds", "ensure-walls", "ensure-stockpile",
-                               "ensure-cooking-bill"}
+                               "ensure-cooking-bill", "survey-map"}
 
     def test_shipped_recipes_validate_against_catalog(self):
         registry = _catalog_registry()

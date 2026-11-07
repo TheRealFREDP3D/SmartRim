@@ -406,6 +406,26 @@ def _source_free_cells(ctx, radius=6):
     return cells
 
 
+def _source_survey(ctx, save=None, layers=True):
+    """Collect a colony survey, and persist it unless the run is a dry run.
+
+    The artifact is written to ``runtime/<run>/surveys/`` — never to the game.
+    A dry-run survey still collects (reads always happen, which is what makes a
+    survey dry-run informative) but does not persist, so ``policy: allow`` is
+    what actually produces the artifact.
+    """
+    from smartrim import survey as _survey
+
+    payload = _survey.build_survey(ctx.client, run_id=ctx.run_id, layers=layers,
+                                   with_tasks=False)
+    if not payload.get("available"):
+        return None
+    if save is None:
+        save = not ctx.dry_run
+    path = _survey.save_survey(payload, ctx.run_id) if save else None
+    return dict(payload, saved_to=path)
+
+
 SOURCES = {
     "things": _source_things,
     "things_summary": _source_things_summary,
@@ -415,6 +435,7 @@ SOURCES = {
     "center": _source_center,
     "unassigned_colonists": _source_unassigned_colonists,
     "free_cells": _source_free_cells,
+    "survey": _source_survey,
 }
 
 # Literal arguments a source hands to a tool: reject values the tool's own
@@ -574,7 +595,8 @@ class Recipe:
     """One declarative capability: guards, steps, and the policy it runs under."""
 
     def __init__(self, rid, steps, description="", policy=RECIPE_POLICY_DRY,
-                 guards=None, tools=None, guard_failure=None, noop=None, path=None):
+                 guards=None, tools=None, guard_failure=None, noop=None, path=None,
+                 needs=None):
         self.id = rid
         self.description = description
         self.policy = policy
@@ -584,6 +606,7 @@ class Recipe:
         self.guard_failure = guard_failure
         self.noop = noop
         self.path = path
+        self.needs = dict(needs or {})
 
     def __repr__(self):  # pragma: no cover - debugging aid
         return f"Recipe({self.id!r}, policy={self.policy!r})"
@@ -634,6 +657,7 @@ def parse_recipe(text, origin="recipe"):
         guard_failure=data.get("guard_failure"),
         noop=data.get("noop"),
         path=origin,
+        needs=data.get("needs") or {},
     )
 
 
@@ -817,7 +841,91 @@ def validate_recipe(recipe, registry=None):
                 errors.append(f"{recipe.id}: unknown tool {tool!r}")
             elif registry.policy_for(tool) == capability_registry.POLICY_FORBID:
                 errors.append(f"{recipe.id}: tool {tool!r} is forbidden by policy")
+    _validate_needs(recipe, errors)
     return errors
+
+
+def _validate_needs(recipe, errors):
+    """``needs:`` declares what must be true before the recipe may run."""
+    needs = recipe.needs or {}
+    if not isinstance(needs, dict):
+        errors.append(f"{recipe.id}: needs must be a mapping")
+        return
+    for key, value in needs.items():
+        if key not in NEEDS_SATISFIERS:
+            errors.append(f"{recipe.id}: unknown need {key!r} "
+                          f"(known: {sorted(NEEDS_SATISFIERS)})")
+            continue
+        problem = NEEDS_VALUE_CHECKS.get(key)
+        if problem is not None:
+            try:
+                problem(value)
+            except ValueError as e:
+                errors.append(f"{recipe.id}: needs.{key}: {e}")
+                continue
+        try:
+            NEEDS_SATISFIERS[key](value, None, None)
+        except (TypeError, ValueError) as e:
+            errors.append(f"{recipe.id}: needs.{key}: {e}")
+
+
+def _check_survey_value(value) -> None:
+    """``survey`` takes ``fresh``, ``any``, or a number of hours."""
+    if value in (True, False, None, "fresh", "any", ""):
+        return
+    try:
+        float(value)
+    except (TypeError, ValueError) as e:
+        raise ValueError("expected fresh, any, or a number of hours, "
+                         f"not {value!r}") from e
+
+
+# Value checks run at load time, when no survey exists to consult.
+NEEDS_VALUE_CHECKS = {"survey": _check_survey_value}
+
+
+def _needs_survey(value, run_id=None, day=None) -> bool:
+    """``needs: {survey: fresh}`` — a recent survey artifact exists.
+
+    ``fresh`` (or ``true``) requires one inside ``SURVEY_FRESH_HOURS`` or the
+    same in-game day; a number is an explicit hour budget; ``any`` only requires
+    that one exists.
+    """
+    from smartrim import survey as _survey
+
+    survey = _survey.latest_survey(run_id)
+    if survey is None:
+        return False
+    mode = "fresh" if value in (True, None, "fresh") else str(value)
+    if mode in ("any", ""):
+        return bool(survey.get("available"))
+    if mode == "fresh":
+        return _survey.survey_is_fresh(survey, day=day)
+    try:
+        return _survey.survey_is_fresh(survey, max_age_hours=float(mode), day=day)
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"expected fresh, any, or hours, not {value!r}") from e
+
+
+# A need name maps to a satisfier(value, run_id, day) -> bool.
+NEEDS_SATISFIERS = {"survey": _needs_survey}
+
+
+def _needs_blocking(recipe, run_id=None, day=None):
+    """The first unmet need, or None when the recipe may run."""
+    needs = recipe.needs or {}
+    if not needs:
+        return None
+    for key, value in needs.items():
+        satisfier = NEEDS_SATISFIERS.get(key)
+        if satisfier is None:
+            return f"unknown need {key!r}"
+        try:
+            if not satisfier(value, run_id, day):
+                return f"{key}={value!r}"
+        except (TypeError, ValueError):
+            return f"{key}={value!r} (invalid)"
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -827,11 +935,12 @@ def validate_recipe(recipe, registry=None):
 class _Context:
     """Read/write transport plus the intent ledger for one recipe run."""
 
-    def __init__(self, client, actor, registry, dry_run):
+    def __init__(self, client, actor, registry, dry_run, run_id=None):
         self.client = client
         self.actor = actor
         self.registry = registry
         self.dry_run = dry_run
+        self.run_id = run_id
         self.reads = 0
         self.writes = 0
         self.calls = []
@@ -990,18 +1099,26 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
     # Policy can only make a run drier: an explicit dry_run=True always wins,
     # and a recipe whose policy is dry-run never executes a write.
     dry = (recipe.policy != RECIPE_POLICY_ALLOW) or bool(dry_run)
-    ctx = _Context(client or _default_client(), actor, reg, dry)
+    ctx = _Context(client or _default_client(), actor, reg, dry,
+                   run_id=config.resolve_run_id())
     scope = {}
     ok = False
     detail = None
+    blocked = None
+    # A need is a precondition on *evidence*, not on the game: it defers the
+    # run instead of failing it, so "no survey yet" is not an error.
+    blocked = _needs_blocking(recipe, run_id=ctx.run_id)
     try:
-        for guard in recipe.guards:
-            if not _truth(_eval(_parse(guard), scope, ctx)):
-                detail = recipe.guard_failure or f"guard failed: {guard}"
-                break
+        if blocked is not None:
+            detail = f"waiting on needs: {blocked}"
         else:
-            _run_steps(recipe.steps, scope, ctx)
-            ok = True
+            for guard in recipe.guards:
+                if not _truth(_eval(_parse(guard), scope, ctx)):
+                    detail = recipe.guard_failure or f"guard failed: {guard}"
+                    break
+            else:
+                _run_steps(recipe.steps, scope, ctx)
+                ok = True
     except (RecipeError, McpError) as e:
         detail = str(e)
     executed = ctx.writes > 0
@@ -1013,7 +1130,7 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
         else:
             detail = ctx.last_error or recipe.noop or f"{recipe.id}: nothing to do"
     ok = bool(ok and (executed or ctx.intents or not _has_writes(recipe)))
-    return {
+    result = {
         "recipe": recipe.id,
         "ok": ok,
         "executed": executed,
@@ -1023,6 +1140,9 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
         "intents": ctx.intents,
         "reads": ctx.reads,
     }
+    if blocked is not None:
+        result["blocked"] = blocked
+    return result
 
 
 def _has_writes(recipe):

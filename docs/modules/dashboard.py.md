@@ -9,6 +9,7 @@ capability surface.
 | Command Center | `command_center_body()` | Live MCP + `runtime/<run>/` |
 | Live Monitor | `live_monitor_tab()` | MCP `get_status`, `get_alerts`, `runtime/<run>/alerts/current.json` |
 | Capability Surface | `capabilities_tab()` | `tools/list` + policy overlay, recipe store, `capabilities/pending/`, `tasks.json` |
+| Survey | `survey_tab()` | `runtime/<run>/surveys/day-*.json` (+ `.txt` ASCII) |
 | Advice Browser | `advice_browser_tab()` | `runtime/<run>/advice.jsonl` |
 | Lesson Explorer | `lesson_explorer_tab()` | `memory/lessons.jsonl` |
 | Run History | `run_history_tab()` | `runtime/*/end.json` |
@@ -30,6 +31,7 @@ capability surface.
 | `load_capability_proposals()` | — | `memory/capabilities/pending/*.yaml` |
 | `load_reflex_whitelist()` | — | `memory/capabilities/reflex.yaml` |
 | `load_task_board()` | — | `runtime/<run>/tasks.json` |
+| `load_latest_survey()` / `load_surveys()` / `load_survey_text()` | — | `runtime/<run>/surveys/day-*.json` / `.txt` |
 | `get_live_game_state()` | — | MCP `get_status` |
 
 ## Live Monitor Tab
