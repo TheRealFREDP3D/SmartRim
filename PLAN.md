@@ -1,0 +1,229 @@
+# PLAN: Capability registry — data-driven game tools for SmartRim
+
+Supersedes the task-board plan (v1). The task board and LLM reflexion are not
+dropped — they become **Phase 4**, the planner layer on top of the registry.
+Chosen direction: **recipes + direct dispatch** — declarative recipes for the
+fast reflex path, and the planner may call registry tools directly at runtime,
+gated by dry-run + kill switch.
+
+## Goal
+
+The sidecar interacts with the game through a hand-rotted subset of primitives
+and a per-capability code pyramid. Meanwhile the game server exposes a large,
+self-describing, safety-gated tool surface that the code never looks at. Make
+the game tool surface **data**: one introspected capability registry with a
+policy overlay, declarative recipes for composed actions, and an LLM planner
+that both consumes the registry and proposes new capabilities on the fly —
+while the codebase gets *smaller*, not bigger.
+
+## Verified starting facts (2026-11-06, RimMolt live, HEAD 333d080 + WIP tree)
+
+- RimMolt answers `tools/list` with **114 tools across 20 categories**, each
+  with a JSON schema and an LLM-facing description. A built-in `help` tool
+  returns the categorized catalog with one-line summaries.
+- `src/smartrim` references **45** tool names; **~69 are never touched** —
+  whole categories: policies (11), health (`add_surgery`), trade (3),
+  prisoners, anomaly (4), royalty (4), world/caravans (7), bills (partial).
+- RimMolt already enforces agent-facing safety server-side: two-phase
+  `confirm` for destructive ops (abandon colony, load over unsaved progress),
+  review gates in setup flows, overwrite refusals, paced on-screen dialogs.
+- `mcp_client.READ_ONLY_TOOLS` is a hardcoded 10-name set; one entry
+  (`get_map_info`) **does not exist** in the server catalog and ~30 genuinely
+  read-only tools are missing from it. Hand lists rot; the server's list is
+  authoritative and self-updating.
+- Adding one capability today touches up to six places: a counselor wrapper
+  (`counselor.py`, 911 lines), a `reflex_actions.yaml` entry (11 entries), a
+  precondition function (`reflex_preconditions.py`, already rotting: 2 F811
+  duplicate defs in the WIP), monitor/reflex_actor wiring, tests — plus a
+  tasks-synth entry had PLAN v1 landed.
+- `monitor.py` is a 1043-line god module; every feature bolts onto `poll_once`.
+
+## Architecture
+
+```
+                ┌─────────────────────────────────────────────┐
+                │  CAPABILITY REGISTRY  (src/smartrim/        │
+                │  registry.py — data, introspected)          │
+                │  tools/list (114) × memory/capability_      │
+                │  policy.yaml  (read | forbid | dry | allow) │
+                └──────┬────────────────────┬─────────────────┘
+                       │                    │
+          ┌────────────▼─────────┐  ┌───────▼──────────────────┐
+          │ RECIPES (data)       │  │ EXECUTOR (reflex_actor)  │
+          │ memory/capabilities/ │  │ same gates as today:     │
+          │ *.yaml step lists +  │  │ kill switch, dry-run,    │
+          │ guard expressions    │  │ human window, audit      │
+          └────────────▲─────────┘  └──────────▲───────────────┘
+                       │ propose               │ run
+          ┌────────────┴───────────────────────┴──────────────┐
+          │ PLANNER (tasks.py — PLAN v1, retargeted)          │
+          │ task board + LLM reflexion; may ALSO dispatch     │
+          │ registry tools directly (reads free; writes       │
+          │ through the same policy gate, else dry-run)       │
+          └────────────┬──────────────────────────────────────┘
+                       │ pending proposals
+          memory/capabilities/pending/ → validate → dry-run →
+          human promote via `python -m smartrim.cli capability …`
+```
+
+One source of truth for "what can be done and whether it is allowed". Engines
+stay small and fixed; growth happens in data files the player can read, diff,
+and veto.
+
+## Phases
+
+### Phase 0 — prerequisite: land the WIP
+Commit the in-flight beds/walls/stockpile reflex + `SAY_THOUGHTS` work and fix
+its two F811s (duplicate `has_unassigned_colonist` / `has_food_alert` in
+`reflex_preconditions.py`). Phases 2–3 rewrite the same files; building on an
+uncommitted tree invites conflicts.
+
+### Phase 1 — registry + policy (no behavior change)
+- New `src/smartrim/registry.py`:
+  - `load_catalog(client)` → `tools/list`, merged with
+    `memory/capability_policy.yaml`, cached to `runtime/control/catalog.json`
+    (derived, gitignored) so dashboard/tests work offline.
+  - Tool record: `name, summary, description, schema, category, policy`.
+  - `dispatch(name, args, actor)` — the single choke point every caller
+    migrates to. `mcp_client` stays a dumb transport.
+- Policy defaults: **read tools allowed; unlisted write tools default
+  dry-run; explicit forbid list** for session-level ops (`save_game`,
+  `load_game`, `return_to_title`, `main_menu`).
+- Delete `READ_ONLY_TOOLS`; retry classification comes from the registry.
+- LLM context pattern (used by later phases): `help`-style one-line summaries
+  in context (~2k tokens), lazy-load one schema when a tool is selected.
+- Tests: catalog from a fixture, policy resolution, no stale names.
+
+### Phase 2 — reflex parity on the registry
+- `reflex_actor` resolves capabilities from the registry; `alert_match` and
+  precondition names stay data; `dry_run` / `kill_switch_env` fold into the
+  policy overlay. The 11 current `reflex_actions.yaml` entries migrate.
+- Parity gate: the same 11 actions fire on the same alert fixtures as before
+  (reuse `test_reflex_actor.py` cases as the acceptance set).
+
+### Phase 3 — recipes; counselor shrinks to primitives
+- New `src/smartrim/recipes.py`: a small interpreter for step lists (see
+  format below), validated against MCP schemas at load time; every recipe is
+  **born dry-run**.
+- Port `ensure_beds`, `ensure_walls`, `ensure_stockpile`, `ensure_cooking_bill`
+  as the first recipes into `memory/capabilities/`.
+- `counselor.py` keeps only thin primitive wrappers for the tools monitor
+  calls directly; `ensure_*` and their private helpers are deleted
+  (911 → ~300 lines). Preconditions become guard expressions with a
+  registered-callable escape hatch for genuinely complex checks.
+- Acceptance: recipe dry-runs produce the same audit rows the counselor path
+  produced.
+
+### Phase 4 — planner: the task board, retargeted onto the registry
+PLAN v1 scope, kept honest by the review of v1:
+- New `src/smartrim/tasks.py`: `Task` dataclass (id, title, category, tier,
+  status, day, evidence, action, rationale, lesson_ids, timestamps,
+  retry_count), `load_board`/`save_board` → `runtime/<run>/tasks.json`
+  (atomic, via `config.run_file`, never the sentinel run id).
+  `task.action` references a **registry capability or recipe id** — no
+  parallel action vocabulary.
+- Board merge semantics (v1's biggest gap — must be specified, not implied):
+  stable dedupe key (category + evidence hash); **auto-resolve when evidence
+  clears** (beds exist → the no-beds task closes); retry cap; expiry mirroring
+  `advice_log.expire_stale`. Gap detection is shared with the reflex layer's
+  synth alerts (one function, two consumers).
+- `reflect(summary, alerts, lessons, board)` runs off the poll loop via
+  `submit_background` (note: the pool is `max_workers=1` — serialized with
+  daily-say work). The background job **only computes**; the main loop applies
+  results next poll — no second writer to `tasks.json`.
+- LLM output is schema-validated before touching board or `say`; malformed
+  output falls back to the deterministic ranker silently. Context: open +
+  recently-resolved tasks only (cap N) to fit the 8192 ctx.
+- Direct dispatch (the chosen trust model): during its background turn the
+  planner may call registry tools directly — reads freely; writes through
+  `registry.dispatch`, executed only when policy=allow **and** kill switch off
+  **and** no human window, else recorded as a dry-run intent in
+  `actions.jsonl` with `actor=planner`. Budget: ≤8 dispatches per turn.
+- `plan_text` said in-game at most once per day-roll or top-task change — and
+  it **subsumes `SAY_THOUGHTS`** (one per-poll say channel, not two).
+- llm.py: add the `"reflexion"` task-registry entry following the existing
+  pattern (`MODEL_REGISTRY` + `_TASK_MODEL_ENV` + `LLM_MODEL_REFLEXION` env).
+- `TASK_BOARD=1` flag, default 0 (opt-in rollout, like `REFLEX_KILL`).
+- Reflexion's back half: completed/failed tasks feed `lesson_store` via the
+  existing day-roll outcome close, so the board teaches lessons.
+
+### Phase 5 — tool-maker loop (on-the-fly capabilities)
+- The planner proposes new recipes to `memory/capabilities/pending/*.yaml`.
+  Proposals are schema-validated, then **dry-run only** until a human
+  promotes them: `python -m smartrim.cli capability list|promote|reject`
+  (mirrors `promote.py` for lessons and the `reflex pause|resume` CLI).
+- Knowledge sources for proposals: RimSage (defNames, mechanics, C#) +
+  RimMolt's own catalogs (`list_recipes`, `list_architect`, `get_info_card`).
+  No defNames hardcoded in Python (deletes `BED_DEF`-style constants).
+- RimMolt responses embed change deltas (`_delta`: added/removed buildings) —
+  confirm semantics and use as an outcome-check signal for recipes.
+- Dashboard renders the registry (capability states, pending proposals)
+  instead of bespoke views.
+
+## Recipe format (illustrative; expression vocabulary is small and fixed)
+
+```yaml
+id: ensure-cooking-bill
+description: Add a simple-meal bill to the first stove/campfire lacking one
+policy: dry-run                     # promoted to allow explicitly
+guards:
+  - count(things, category=building, def~"Stove|Campfire") > 0
+steps:
+  - set: stove = first(things, category=building, def~"Stove|Campfire")
+  - set: bills = call(list_bills, id=stove.id)
+  - if: none(bills, recipe~"meal")
+    call: add_bill
+    args: { id: "${stove.id}", recipe: CookMealSimple, count: 10 }
+    verify: count(bills, recipe~"meal") > 0
+```
+
+Expressions are data (count/any/none/first + comparisons), not Python; complex
+checks register a named callable in the guard table (the Phase 3 escape
+hatch). Recipes are diffable, testable, and auditable — which is why the
+planner composes recipes instead of generating Python.
+
+## Safety model (unchanged in strength, inherited from two layers)
+
+- Sidecar: kill switch, dry-run default, human-action window, audit log,
+  policy overlay, promotion gate for anything new.
+- Game server: RimMolt's own confirm/review/refusal gates on destructive ops.
+- The LLM never generates executing code. Writes it initiates go through the
+  same `registry.dispatch` gate as reflex actions.
+
+## Files
+
+| Phase | New | Changed |
+|---|---|---|
+| 1 | `registry.py`, `memory/capability_policy.yaml`, `tests/test_registry.py` | `mcp_client.py` (delete `READ_ONLY_TOOLS`), `config.py` (paths) |
+| 2 | — | `reflex_actor.py`, `memory/reflex_actions.yaml` (migrates) |
+| 3 | `recipes.py`, `memory/capabilities/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink), `reflex_preconditions.py` (guards) |
+| 4 | `tasks.py`, `tests/test_tasks.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
+| 5 | `memory/capabilities/pending/`, CLI subcommand | `cli.py`, `dashboard.py` |
+
+## Complexity accounting
+
+| Today | After |
+|---|---|
+| `counselor.py` 911 lines, grows ~40/capability | ~300 lines of primitives; capabilities are data |
+| `reflex_preconditions.py` 197 lines + copy-paste rot | guard table + expressions |
+| `READ_ONLY_TOOLS` hardcoded, already stale | deleted (introspected) |
+| `reflex_actions.yaml` + planner vocabulary (v1) | one capability store |
+| 6 touchpoints per capability | 1 data file (or 0 — planner proposes) |
+| `monitor.py` 1043 lines, every feature bolts on | one planner hook |
+
+Essential complexity stays: the learning loop (advice → outcomes → lessons),
+run protocol, kill switch, dry-run defaults.
+
+## Verification
+
+- Gate for every phase: `python -m ruff check` clean; `python -m pytest -q`
+  green except the 4 `TestEnsureCookingBill` failures in `test_counselor_food`
+  (verified pre-existing at HEAD 333d080; they are out of scope until Phase 3
+  rewrites `ensure_cooking_bill` as a recipe and they get re-pinned).
+- Phase 1: catalog cached; behavior identical; stale names gone.
+- Phase 2: reflex parity on alert fixtures.
+- Phase 3: recipe dry-run audit rows match the counselor path.
+- Phase 4: board survives restart; no duplicate tasks; auto-resolve works;
+  say throttled; planner falls back cleanly with `LLM_PROVIDER` unset.
+- Phase 5: propose → validate → dry-run → promote round trip; a promoted
+  recipe still does nothing live until its policy is flipped to allow.
