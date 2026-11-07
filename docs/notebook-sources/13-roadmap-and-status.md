@@ -59,12 +59,12 @@ clean and `python -m pytest -q` green, and it held.
 
 | Next | Why |
 |---|---|
-| Dashboard registry view | Render capability states and pending proposals instead of bespoke views (the CLI is the review surface today) |
 | `_delta` outcome signal | RimMolt responses embed change deltas (added/removed buildings); confirming the semantics gives recipes a direct outcome check, replacing the indirect auto-resolve |
 | Lesson write-back from the board | Completed/failed tasks should feed `lesson_store` through the existing day-roll outcome close, so the board teaches lessons |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
 | Monitor split | `monitor.py` at 1098 lines is the one recognised structural debt |
 | Dead code | The unused `SIDECAR` test constant and the stale `sidecar_*` doc pages |
+| TUI capability view | `data.py` now exposes the same loaders the dashboard's Capability Surface tab uses, so the terminal UI can render the registry without new plumbing |
 
 ## The honest summary
 

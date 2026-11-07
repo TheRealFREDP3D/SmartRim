@@ -784,6 +784,164 @@ def run_history_tab():
                     st.json(snap.get('summary', {}))
 
 
+def capabilities_tab():
+    """The capability surface as data: registry, skills, proposals, board."""
+    st.header("🧩 Capability Surface")
+
+    registry = _data.load_capability_registry()
+    recipes = _data.load_capability_recipes()
+    proposals = _data.load_capability_proposals()
+    whitelist = _data.load_reflex_whitelist()
+    board = _data.load_task_board()
+
+    # --- top line: what the sidecar can do ---------------------------------
+    c1, c2, c3, c4 = st.columns(4)
+    counts = registry.get("counts") or {}
+    with c1:
+        st.metric("Tools visible", len(registry.get("tools") or []),
+                  help=None if registry.get("available") else
+                  "No live server and no cached catalog")
+    with c2:
+        st.metric("May write live", counts.get("allow", 0),
+                  help="Explicitly allow-listed in capability_policy.yaml")
+    with c3:
+        st.metric("Dry-run only", counts.get("dry-run", 0),
+                  help="Writable in principle, never executed without an opt-in")
+    with c4:
+        st.metric("Forbidden", counts.get("forbid", 0),
+                  help="Session-level operations: save/load/return to title")
+    if not registry.get("available"):
+        st.warning("No tool catalog available. Start the monitor (or RimMolt) once "
+                   "to populate the cache at runtime/control/catalog.json.")
+
+    st.divider()
+
+    # --- the registry table ------------------------------------------------
+    with st.expander(f"Tool catalog ({len(registry.get('tools') or [])})", expanded=False):
+        tools = registry.get("tools") or []
+        if not tools:
+            st.info("No catalog loaded.")
+        else:
+            filter_col, search_col = st.columns(2)
+            with filter_col:
+                policy_filter = st.multiselect(
+                    "Policy", ["read", "allow", "dry-run", "forbid"],
+                    default=["allow", "dry-run", "forbid"])
+            with search_col:
+                query = st.text_input("Search tool name")
+            rows = []
+            for spec in tools:
+                policy = spec.get("policy") or "read"
+                if policy not in policy_filter:
+                    continue
+                if query and query.lower() not in spec.get("name", "").lower():
+                    continue
+                rows.append({
+                    "tool": spec.get("name"),
+                    "policy": policy,
+                    "summary": (spec.get("summary") or "")[:90],
+                })
+            if rows:
+                st.dataframe(pd.DataFrame(rows), width='stretch', height=320)
+            else:
+                st.info("No tool matches that filter.")
+
+    st.divider()
+
+    # --- skills: shipped recipes + reflex whitelist ------------------------
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Declarative capabilities")
+        if not recipes:
+            st.info("No recipes in memory/capabilities/recipes/.")
+        else:
+            for recipe in recipes:
+                badge = "🟢 allow" if recipe["policy"] == "allow" else "🟡 dry-run"
+                lines = ", ".join(recipe["tools"]) if recipe["tools"] else "no call steps"
+                st.markdown(
+                    f"**{recipe['id']}** {badge}<br><small>{recipe['description']}"
+                    f"<br>{recipe['steps']} step(s) · {lines}</small>",
+                    unsafe_allow_html=True)
+    with right:
+        st.subheader("Reflex whitelist")
+        if not whitelist:
+            st.info("No reflex actions in memory/capabilities/reflex.yaml.")
+        else:
+            for action in whitelist:
+                state = "⛔ gated" if action["gated"] else "▶ runnable"
+                runs = "dry-run" if action["dry_run"] else "live"
+                st.markdown(
+                    f"**{action['id']}** — {state} <small>({runs})</small><br>"
+                    f"<small>alerts: {', '.join(action['alerts']) or 'any'}</small>",
+                    unsafe_allow_html=True)
+
+    st.divider()
+
+    # --- pending proposals: the review queue -------------------------------
+    st.subheader("Pending capability proposals")
+    if not proposals:
+        st.caption("Nothing waiting. The tool-maker loop parks proposals here, "
+                   "inert, until a human promotes them.")
+    else:
+        for proposal in proposals:
+            valid = proposal.get("ok") and not proposal.get("errors")
+            title = f"{'✅' if valid else '⚠️'} {proposal['id']}"
+            with st.expander(title, expanded=not valid):
+                st.markdown(f"**Rationale:** {proposal.get('rationale') or '—'}")
+                st.markdown(f"**Evidence:** `{proposal.get('evidence') or '—'}`")
+                st.markdown(f"**Proposed by:** {proposal.get('proposed_by') or '—'}"
+                            f" · *{proposal.get('proposed_at') or '—'}*")
+                for error in proposal.get("errors") or []:
+                    st.error(error)
+                key = proposal["id"]
+                if st.checkbox(f"Promote {key} (lands as dry-run)", key=f"promote-{key}") \
+                        and st.button(f"Promote {key}", key=f"promote-btn-{key}"):
+                    ok, detail = _promote_proposal(key)
+                    (st.success if ok else st.error)(detail)
+                    st.cache_data.clear()
+                if st.checkbox(f"Reject {key}", key=f"reject-{key}"):
+                    reason = st.text_input("Reason", key=f"reason-{key}")
+                    if st.button(f"Reject {key}", key=f"reject-btn-{key}"):
+                        ok, detail = _reject_proposal(key, reason)
+                        (st.success if ok else st.error)(detail)
+                        st.cache_data.clear()
+
+    st.divider()
+
+    # --- the planner board -------------------------------------------------
+    st.subheader("Task board")
+    summary = board.get("summary") or {}
+    if not board.get("tasks"):
+        st.info("No tasks. The board fills when TASK_BOARD=1 and a planner turn "
+                "has been applied.")
+    else:
+        counts = " · ".join(f"{status}: {count}" for status, count in summary.items())
+        st.caption(counts)
+        st.dataframe(pd.DataFrame(board["tasks"])[
+            ["title", "category", "tier", "status", "action", "retry_count"]],
+            width='stretch', height=260)
+
+
+def _promote_proposal(proposal_id: str) -> tuple[bool, str]:
+    from smartrim import capability_store
+    from smartrim import registry as capability_registry
+
+    try:
+        return capability_store.promote(
+            proposal_id, registry=capability_registry.get_default())
+    except Exception as e:  # a review action must never break the dashboard
+        return False, f"promote failed: {e}"
+
+
+def _reject_proposal(proposal_id: str, reason: str) -> tuple[bool, str]:
+    from smartrim import capability_store
+
+    try:
+        return capability_store.reject(proposal_id, reason=reason)
+    except Exception as e:
+        return False, f"reject failed: {e}"
+
+
 def debrief_viewer_tab():
     st.header("📝 Debrief Viewer")
     debriefs = load_debriefs()
@@ -847,8 +1005,8 @@ def main():
         st.markdown("### Navigation")
         mode = st.radio(
             "View",
-            ["🎯 Command Center", "📡 Live Monitor", "🎞 Timelapse", "📚 Advice Browser",
-             "📖 Lesson Explorer", "📈 Run History", "📝 Debrief Viewer"],
+            ["🎯 Command Center", "📡 Live Monitor", "🧩 Capability Surface", "🎞 Timelapse",
+             "📚 Advice Browser", "📖 Lesson Explorer", "📈 Run History", "📝 Debrief Viewer"],
             index=0,
         )
         st.divider()
@@ -899,6 +1057,8 @@ def main():
         _cc()
     elif mode == "📡 Live Monitor":
         live_monitor_tab()
+    elif mode == "🧩 Capability Surface":
+        capabilities_tab()
     elif mode == "🎞 Timelapse":
         timelapse_tab()
     elif mode == "📚 Advice Browser":

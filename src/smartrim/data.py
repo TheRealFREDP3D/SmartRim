@@ -196,6 +196,159 @@ def load_reflex_actions(limit: int = 8) -> list[dict[str, Any]]:
     return out[:limit]
 
 
+# ---------- Capability surface (registry, recipes, proposals, board) ----------
+
+
+def load_capability_registry() -> dict[str, Any]:
+    """The introspected catalog with its policy overlay.
+
+    Prefers the live server (what the monitor would see right now), falls back
+    to the derived cache, and degrades to an empty registry — the caller shows
+    "not available" rather than an error, because a dashboard with no game
+    running is the normal case.
+    """
+    from smartrim import registry as _registry
+
+    reg = None
+    if McpClient is not None:
+        try:
+            client = McpClient(MCP_URL, delay=MCP_DELAY)
+            reg = _registry.bootstrap(client)
+        except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError):
+            reg = None
+    if reg is None or len(reg) == 0:
+        try:
+            reg = _registry.CapabilityRegistry.load_cache()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            reg = None
+    if reg is None:
+        return {"available": False, "tools": [], "counts": {}, "source": "none"}
+    counts = _policy_counts(reg)
+    tools = []
+    for spec in reg.tools():
+        policy = reg.policy_for(spec.name)
+        tools.append(dict(spec.to_dict(), policy=policy))
+    return {
+        "available": True,
+        "tools": tools,
+        "counts": counts,
+        "source": "live" if McpClient is not None else "cache",
+    }
+
+
+def _policy_counts(reg) -> dict[str, int]:
+    counts = {"read": 0, "allow": 0, "dry-run": 0, "forbid": 0}
+    for spec in reg.tools():
+        policy = reg.policy_for(spec.name)
+        counts[policy] = counts.get(policy, 0) + 1
+    return counts
+
+
+def load_capability_recipes() -> list[dict[str, Any]]:
+    """Shipped declarative capabilities with their policy."""
+    from smartrim import recipes as _recipes
+
+    try:
+        loaded = _recipes.load_recipes()
+    except (ValueError, OSError):
+        return []
+    return [{
+        "id": recipe.id,
+        "description": recipe.description,
+        "policy": recipe.policy,
+        "tools": list(recipe.tools),
+        "guards": len(recipe.guards),
+        "steps": len(recipe.steps),
+        "path": recipe.path,
+    } for recipe in loaded.values()]
+
+
+def load_capability_proposals() -> list[dict[str, Any]]:
+    """Pending capability proposals, with their validation verdict."""
+    from smartrim import capability_store
+
+    try:
+        proposals = capability_store.list_proposals()
+    except (ValueError, OSError):
+        return []
+    out = []
+    for proposal in proposals:
+        row = proposal.to_dict()
+        row["errors"] = capability_store.validate(proposal)
+        out.append(row)
+    return out
+
+
+def load_task_board() -> dict[str, Any]:
+    """The planner's board: status counts plus the ranked open tasks."""
+    from smartrim import tasks as _tasks
+
+    board = _tasks.load_board()
+    if not board:
+        return {"available": True, "tasks": [], "summary": {}, "plan": "Plan: nothing open."}
+    return {
+        "available": True,
+        "tasks": [task.to_dict() for task in _tasks.rank(board, limit=12)],
+        "summary": _tasks.board_summary(board),
+        "plan": _tasks.plan_text(board),
+    }
+
+
+def load_reflex_whitelist() -> list[dict[str, Any]]:
+    """The reflex whitelist with the registry's verdict for each declared tool."""
+    from smartrim import registry as _registry
+
+    try:
+        with open(config.REFLEX_ACTIONS_FILE, encoding="utf-8") as f:
+            payload = yaml_safe_load(f) or {}
+    except (OSError, ValueError):
+        return []
+    if isinstance(payload, dict):
+        actions = payload.get("reflex_actions") or payload.get("actions") or []
+    else:
+        actions = payload
+    reg = _registry.get_default() or _registry.CapabilityRegistry.load_cache()
+    out = []
+    for action in actions if isinstance(actions, list) else []:
+        if not isinstance(action, dict):
+            continue
+        tools = [str(t) for t in (action.get("tools") or [])]
+        verdicts = []
+        blocked = False
+        if reg is not None:
+            for tool in tools:
+                policy = reg.policy_for(tool) if reg.knows(tool) else "unknown"
+                verdicts.append(f"{tool}:{policy}")
+                if policy in ("forbid", "unknown"):
+                    blocked = True
+        alerts = []
+        match = action.get("alert_match")
+        if isinstance(match, dict):
+            alerts = [str(x) for x in (match.get("label_contains") or [])]
+        out.append({
+            "id": action.get("id") or action.get("action_type") or "?",
+            "action": action.get("action_type") or "",
+            "alerts": alerts,
+            "tools": tools,
+            "verdicts": verdicts,
+            "dry_run": bool(action.get("dry_run", False)),
+            "gated": blocked,
+        })
+    return out
+
+
+def yaml_safe_load(text: str):
+    """Parse YAML text, tolerating a missing PyYAML (returns None)."""
+    try:
+        import yaml
+    except ImportError:  # pragma: no cover - pyyaml is a dependency
+        return None
+    try:
+        return yaml.safe_load(text)
+    except ValueError:
+        return None
+
+
 # ---------- Live MCP ----------
 
 

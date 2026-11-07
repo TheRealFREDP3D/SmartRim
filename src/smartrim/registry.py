@@ -65,6 +65,16 @@ class ToolSpec:
     summary: str = ""
     category: str | None = None
 
+    def to_dict(self) -> dict:
+        """JSON-ready view (schema omitted: it is large and rarely shown)."""
+        return {
+            "name": self.name,
+            "summary": self.summary,
+            "description": self.description,
+            "category": self.category,
+            "has_schema": bool(self.schema),
+        }
+
 
 class CapabilityRegistry:
     """The introspected tool catalog plus the policy overlay."""

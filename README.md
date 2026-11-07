@@ -29,6 +29,12 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
    - First install dashboard dependencies: `pip install -e ".[dashboard]"`
    - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py`
    - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py`
+   - 8 views: Command Center, Live Monitor, **Capability Surface**, Timelapse, Advice
+     Browser, Lesson Explorer, Run History, Debrief Viewer.
+   - The **Capability Surface** tab is the registry as a review surface: the introspected
+     tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
+     each action's per-tool gate, the pending capability proposals (promote/reject with a
+     confirm step), and the planner's task board.
 
 12. (Optional) Start the terminal UI (TUI):
    - First install TUI dependencies: `pip install -e ".[tui]"` (or `pip install textual`)

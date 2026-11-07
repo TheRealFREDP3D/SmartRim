@@ -29,7 +29,8 @@ src/smartrim/
   say_daily.py              daily in-game status + advice message
   chat.py                   interactive chat surface
   cli.py                    human command interface (incl. capability + reflex)
-  dashboard.py              Streamlit monitoring dashboard
+  dashboard.py              Streamlit monitoring dashboard (incl. Capability Surface)
+  data.py                   UI-framework-free loaders shared by dashboard + TUI
   wiki.py                   offline wiki cache fetch/convert
   quests.py / replay.py / timelapse_run.py / notify.py
   logging_config.py         logging setup
