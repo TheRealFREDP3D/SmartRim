@@ -53,6 +53,10 @@ LESSONS_DB: str = os.path.join(BASE_DIR, "memory", "lessons.sqlite")
 WIKI_DIR: str = os.path.join(BASE_DIR, "memory", "wiki")
 WIKI_FACTS_FILE: str = os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
 REFLEX_ACTIONS_FILE: str = os.path.join(BASE_DIR, "memory", "reflex_actions.yaml")
+# Tool-policy overlay for the introspected capability catalog (committed).
+CAPABILITY_POLICY_FILE: str = os.path.join(BASE_DIR, "memory", "capability_policy.yaml")
+# Derived catalog cache (runtime/, disposable): offline fallback for the registry.
+CATALOG_CACHE_FILE: str = os.path.join(CONTROL_DIR, "catalog.json")
 
 HEALTH_THRESHOLD: int = int(os.getenv("HEALTH_THRESHOLD", "50"))
 # Wiki base values for a normal colonist: minor break 35%, major 20%, extreme 5% (Mental_break page).

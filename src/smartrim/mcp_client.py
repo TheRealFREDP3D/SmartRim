@@ -4,23 +4,11 @@ from typing import Any
 
 import requests
 
+from smartrim import registry
+
 
 class McpError(Exception):
     """Base exception for MCP client errors."""
-
-
-READ_ONLY_TOOLS: set[str] = {
-    "get_status",
-    "get_conditions",
-    "list_colonists",
-    "get_resources",
-    "get_research",
-    "get_alerts",
-    "list_things",
-    "get_map",
-    "get_map_info",
-    "get_quest",
-}
 
 
 class McpClient:
@@ -49,6 +37,25 @@ class McpClient:
         except requests.RequestException as e:
             return False, str(e)
 
+    def list_tools(self, timeout: float = 5.0) -> list[dict[str, Any]]:
+        """Fetch the server's tool catalog (MCP tools/list).
+
+        The registry is the single consumer; every tool arrives with its full
+        description and input schema, so no hand-maintained list is needed.
+        """
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "tools/list",
+            "params": {},
+        }
+        resp = requests.post(self.url, json=payload, timeout=timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        if "error" in data:
+            raise McpError(f"tools/list error: {data['error']}")
+        return data.get("result", {}).get("tools") or []
+
     def _throttle(self) -> None:
         now = time.time()
         elapsed = now - self._last_call
@@ -65,7 +72,7 @@ class McpClient:
             "params": {"name": name, "arguments": arguments or {}},
         }
         last_err = None
-        max_attempts = self.max_retries if name in READ_ONLY_TOOLS else 1
+        max_attempts = self.max_retries if registry.is_read_only(name) else 1
         for attempt in range(max_attempts):
             self._throttle()
             try:

@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from smartrim import config
+from smartrim import registry as capability_registry
 from smartrim.config import (
     HEALTH_THRESHOLD,
     MCP_DELAY,
@@ -1015,6 +1016,12 @@ def main() -> None:
         except Exception as e:  # the sweep must never block the monitor
             logger.error(f"abandoned-run closeout failed: {e}")
     client = McpClient(MCP_URL, delay=MCP_DELAY)
+    # Introspect the game's tool catalog once at startup. Read-only and
+    # harmless: it feeds retry classification and the write-policy gate.
+    try:
+        capability_registry.bootstrap(client)
+    except Exception as e:  # never block the monitor on catalog discovery
+        logger.warning(f"capability registry bootstrap failed: {e}")
 
     logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
                 f"run={RUN_ID} observe_only={OBSERVE_ONLY}")

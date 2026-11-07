@@ -1,0 +1,36 @@
+# Capability policy overlay for the introspected RimMolt tool catalog.
+#
+# The catalog itself is fetched from the server (MCP tools/list) at startup —
+# never listed here. This file only says what the sidecar MAY DO with tools.
+#
+# Effective policy per tool (see smartrim/registry.py):
+#   read    — read-only naming convention (get_/list_/read_/inspect_/search_/
+#             find_ plus help/learning_helper/entity_codex/room_graph/
+#             screenshot): always allowed.
+#   allow   — write tools that may execute live (listed below).
+#   dry-run — the default for every other write: the intent is recorded, the
+#             game is not touched. Promote a tool by moving it into `allow`.
+#   forbid  — never callable from the sidecar, whatever else says otherwise.
+
+allow:
+  - say
+  - set_speed
+  - draft
+  - order_pawn
+  - designate
+  - build
+  - assign_building
+  - set_work_priority
+  - set_research
+  - add_bill
+  - set_growing_zone
+  - wait_for_event
+
+forbid:
+  # Session-level operations stay human-controlled.
+  - save_game
+  - load_game
+  - return_to_title
+  - main_menu
+  # Can abandon a colony (destructive even with confirm=true).
+  - world_object_action
