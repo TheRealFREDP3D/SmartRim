@@ -592,27 +592,38 @@ class Recipe:
 def load_recipe_file(path):
     """Read one recipe YAML file. Raises RecipeError when the shape is wrong."""
     try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        raise RecipeError(f"{path}: {e}") from e
+    return parse_recipe(text, origin=path)
+
+
+def parse_recipe(text, origin="recipe"):
+    """Parse recipe YAML text into a ``Recipe``. Raises RecipeError on bad shape.
+
+    Shared by the on-disk loader and the capability-proposal path, so a proposed
+    recipe is held to exactly the same shape rules as a shipped one.
+    """
+    try:
         import yaml
     except ImportError as e:  # pragma: no cover - pyyaml is a dependency
         raise RecipeError("pyyaml is required to load recipes") from e
     try:
-        with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-    except OSError as e:
-        raise RecipeError(f"{path}: {e}") from e
+        data = yaml.safe_load(text) or {}
     except yaml.YAMLError as e:
-        raise RecipeError(f"{path}: invalid YAML: {e}") from e
+        raise RecipeError(f"{origin}: invalid YAML: {e}") from e
     if not isinstance(data, dict):
-        raise RecipeError(f"{path}: recipe must be a mapping")
+        raise RecipeError(f"{origin}: recipe must be a mapping")
     rid = str(data.get("id") or "").strip()
     if not rid:
-        raise RecipeError(f"{path}: missing id")
+        raise RecipeError(f"{origin}: missing id")
     policy = str(data.get("policy") or RECIPE_POLICY_DRY)
     if policy not in (RECIPE_POLICY_ALLOW, RECIPE_POLICY_DRY):
-        raise RecipeError(f"{path}: policy must be 'allow' or 'dry-run', not {policy!r}")
+        raise RecipeError(f"{origin}: policy must be 'allow' or 'dry-run', not {policy!r}")
     steps = data.get("steps")
     if not isinstance(steps, list) or not steps:
-        raise RecipeError(f"{path}: steps must be a non-empty list")
+        raise RecipeError(f"{origin}: steps must be a non-empty list")
     return Recipe(
         rid=rid,
         description=str(data.get("description") or ""),
@@ -622,7 +633,7 @@ def load_recipe_file(path):
         tools=list(data.get("tools") or []),
         guard_failure=data.get("guard_failure"),
         noop=data.get("noop"),
-        path=path,
+        path=origin,
     )
 
 

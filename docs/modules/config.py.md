@@ -27,6 +27,8 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `RECIPES_DIR` | `memory/capabilities/recipes` | Declarative recipes (`*.yaml`) |
 | `CAPABILITY_POLICY_FILE` | `memory/capability_policy.yaml` | Allow/forbid overlay for game tools |
 | `CATALOG_CACHE_FILE` | `runtime/control/catalog.json` | Derived `tools/list` cache (offline fallback) |
+| `CAPABILITY_PENDING_DIR` | `memory/capabilities/pending` | Proposed recipes awaiting a human |
+| `CAPABILITY_REJECTED_DIR` | `memory/capabilities/rejected` | Rejected proposals, kept with reasons |
 | `HEALTH_THRESHOLD` | `50` | Health % for urgent alert |
 | `MOOD_MINOR_THRESHOLD` | `35` | Mood % for minor break risk |
 | `MOOD_MAJOR_THRESHOLD` | `20` | Mood % for major break risk |

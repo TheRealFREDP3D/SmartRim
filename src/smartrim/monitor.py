@@ -682,6 +682,41 @@ def _run_arm():
     return "reflex" if REFLEX_ENABLED else "on"
 
 
+def _submit_proposals(state: "PollResult", gaps) -> None:
+    """Queue a capability proposal for every gap the board cannot act on."""
+    if _capability_store is None:
+        return
+    if getattr(state, "proposed_evidence", None) is None:
+        state.proposed_evidence = set()
+    pending = _capability_store.list_proposals()
+    proposed = {p.evidence for p in pending} | \
+        set(getattr(state, "proposed_evidence", ()) or ())
+    for gap in gaps or []:
+        if gap.get("action"):
+            continue                      # a capability already covers it
+        evidence = str(gap.get("evidence") or "")
+        if not evidence or evidence in proposed:
+            continue
+        state.proposed_evidence.add(evidence)
+        submit_background(_propose_capability, gap)
+
+
+def _propose_capability(gap) -> None:
+    """Ask the LLM for one recipe and park it in capabilities/pending/."""
+    ok, detail, _path = _capability_store.propose(
+        gap,
+        registry=capability_registry.get_default(),
+        # False (not None) means "no LLM": None would build the configured one
+        # here, which is not what a test or an offline deploy wants.
+        generate=_tasks._default_generate() or False,
+    )
+    if ok:
+        logger.info("Capability proposed: %s", detail)
+    else:
+        logger.debug("No capability proposed for %s: %s",
+                     gap.get("evidence"), detail)
+
+
 def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
     """Send an in-game 'say' message, ensuring it actually renders.
 
@@ -754,6 +789,15 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
 #   computes; it never touches the board.
 # * applying the result runs **in** the loop on the next poll, so the main loop
 #   stays the single writer to ``tasks.json``.
+#
+# The Phase 5 tail of the loop hangs off the same split: a gap the board cannot
+# fix (no recipe, no tool) is turned into a *proposal* off the loop, parked in
+# ``memory/capabilities/pending/`` for a human. Proposing never runs anything.
+
+try:
+    from smartrim import capability_store as _capability_store
+except ImportError:  # pragma: no cover - ships with the package
+    _capability_store = None
 
 
 def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
@@ -827,6 +871,14 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
     if adviser_acts(OBSERVE_ONLY):
         _tasks.dispatch_plan(board, client=client,
                             registry=capability_registry.get_default())
+    # Phase 5: a gap with no action has no capability, so ask for one - off the
+    # loop, once per gap, and never for a gap we already have a proposal for.
+    if _capability_store is not None:
+        try:
+            _submit_proposals(state, gaps)
+        except (OSError, ValueError, TypeError, KeyError,
+                json.JSONDecodeError, RuntimeError) as e:
+            logger.debug(f"capability proposal error: {e}")
     # Say the plan on a day-roll or when the top task changes — never per poll.
     top = _tasks.top_task(board)
     top_id = top.id if top is not None else None
@@ -918,6 +970,9 @@ class PollResult:
     planner_inputs: Any | None = None
     last_plan_top: str | None = None
     last_plan_say_day: str | None = None
+    # Phase 5: gap evidence keys this process already asked for a capability
+    # proposal about (the pending/ directory is the durable half of that).
+    proposed_evidence: set | None = None
 
 
 def poll_once(client: McpClient, state: PollResult) -> PollResult:

@@ -70,6 +70,11 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
     `REFLEX_KILL=0` and `REFLEX_DRY_RUN=0`, capped at `PLANNER_DISPATCH_BUDGET` per turn, and
     never when the human acted in the last 60s. With no LLM available the planner falls back to
     the deterministic gap ranker, so the board works offline. See `docs/modules/tasks.py.md`.
+13. (Optional) Phase 5 tool-maker loop: when a gap has no capability, the planner *proposes* a
+    recipe into `memory/capabilities/pending/` — schema-validated against the live catalog and
+    inert until a human promotes it with
+    `python -m smartrim.cli capability list|validate|promote|reject`. See
+    `docs/modules/capability_store.py.md`.
 
 ## Layout
 
@@ -117,8 +122,10 @@ dashboard, CLI) resolves the active run from that file instead of guessing.
 (derived), `wiki/`, `phases.md`, rubrics, and the `capabilities/` store —
 `reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
 `capability_policy.yaml` (allow/forbid overlay for the introspected game tools),
-and `recipes/*.yaml` (composed actions as data, dry-run unless promoted).
-See `docs/modules/registry.py.md` and `docs/modules/recipes.py.md`.
+`recipes/*.yaml` (composed actions as data, dry-run unless promoted), and
+`pending/`/`rejected/` (capability proposals a human has not judged yet).
+See `docs/modules/registry.py.md`, `docs/modules/recipes.py.md` and
+`docs/modules/capability_store.py.md`.
 
 Deleting `runtime/` is always safe; it rebuilds on the next monitor start.
 Archive a completed run with `python -m smartrim.debrief add-lessons <run-id>`,

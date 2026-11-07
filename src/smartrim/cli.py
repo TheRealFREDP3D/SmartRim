@@ -147,6 +147,91 @@ def run_reflex(args):
         return 1
 
 
+def run_capability(args):
+    """capability list | validate | promote | reject [--allow] [--reason ...]"""
+    from smartrim import capability_store
+    from smartrim import registry as capability_registry
+
+    if not args:
+        print("Usage: smartrim capability <list|validate|promote|reject> [id] "
+              "[--allow] [--reason TEXT]", file=sys.stderr)
+        return 1
+    sub = args[0].lower()
+    rest = args[1:]
+    allow = "--allow" in rest
+    reason = ""
+    if "--reason" in rest:
+        i = rest.index("--reason")
+        reason = " ".join(rest[i + 1:]).strip()
+        rest = rest[:i]
+    rest = [a for a in rest if a != "--allow"]
+
+    if sub == "list":
+        registry = _capability_registry(rest, capability_registry)
+        proposals = capability_store.list_proposals()
+        if not proposals:
+            print("No pending capability proposals.")
+            return 0
+        for proposal in proposals:
+            status = "ok" if not capability_store.validate(proposal, registry) \
+                else "invalid"
+            print(f"{proposal.id:28s} {status:8s} {proposal.path}")
+            if proposal.rationale:
+                print(f"{'':28s} why: {proposal.rationale}")
+            for error in capability_store.validate(proposal, registry):
+                print(f"{'':28s}  ! {error}")
+        return 0
+
+    if sub == "validate":
+        registry = _capability_registry(rest, capability_registry)
+        proposals = capability_store.list_proposals()
+        bad = 0
+        for proposal in proposals:
+            errors = capability_store.validate(proposal, registry)
+            if errors:
+                bad += 1
+                print(f"{proposal.id}: {len(errors)} error(s)")
+                for error in errors:
+                    print(f"  ! {error}")
+            else:
+                print(f"{proposal.id}: valid")
+        return 1 if bad else 0
+
+    if sub in ("promote", "reject"):
+        if not rest:
+            print(f"Usage: smartrim capability {sub} <id> "
+                  f"{'[--allow] ' if sub == 'promote' else ''}[--reason TEXT]",
+                  file=sys.stderr)
+            return 1
+        registry = None
+        if sub == "promote":
+            registry = capability_registry.get_default()
+        ok, detail = (capability_store.promote(rest[0], registry=registry, allow=allow)
+                      if sub == "promote" else
+                      capability_store.reject(rest[0], reason=reason))
+        print(detail)
+        return 0 if ok else 1
+
+    print(f"Unknown capability subcommand: {sub}", file=sys.stderr)
+    print("Usage: smartrim capability <list|validate|promote|reject> [id]", file=sys.stderr)
+    return 1
+
+
+def _capability_registry(args, capability_registry):
+    """Build a registry for validation: offline cache first, live server second."""
+    from smartrim import config, mcp_client
+
+    registry = capability_registry.CapabilityRegistry.load_cache()
+    if registry is not None or "--offline" in args:
+        return registry
+    try:
+        client = mcp_client.McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+        return capability_registry.bootstrap(client)
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        print(f"(no live server, validating against the cached catalog: {e})")
+        return registry
+
+
 COMMANDS = {
     "ping": run_ping,
     "status": lambda args: c.game_state(),
@@ -170,6 +255,7 @@ COMMANDS = {
     "order": _order,
     "designate": _designate,
     "reflex": run_reflex,
+    "capability": run_capability,
     "save": lambda args: c.save(args[0] if args else None),
     "screenshot": lambda args: c.screenshot(),
     "map": lambda args: c.get_map(),

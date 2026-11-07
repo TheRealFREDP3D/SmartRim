@@ -163,18 +163,25 @@ PLAN v1 scope, kept honest by the review of v1:
   future work: the auto-resolve + audit rows are in place; the lesson write-back
   is not.)
 
-### Phase 5 — tool-maker loop (on-the-fly capabilities)
-- The planner proposes new recipes to `memory/capabilities/pending/*.yaml`.
-  Proposals are schema-validated, then **dry-run only** until a human
-  promotes them: `python -m smartrim.cli capability list|promote|reject`
+### Phase 5 — tool-maker loop (on-the-fly capabilities)  ✅ done (proposals + CLI)
+- The planner proposes new recipes to `memory/capabilities/pending/*.yaml` via
+  `capability_store.propose()`. Proposals are parsed with
+  `recipes.parse_recipe` and schema-validated with `recipes.validate_recipe`
+  against the **live** catalog, then **dry-run only** until a human promotes
+  them: `python -m smartrim.cli capability list|validate|promote|reject`
   (mirrors `promote.py` for lessons and the `reflex pause|resume` CLI).
-- Knowledge sources for proposals: RimSage (defNames, mechanics, C#) +
-  RimMolt's own catalogs (`list_recipes`, `list_architect`, `get_info_card`).
-  No defNames hardcoded in Python (deletes `BED_DEF`-style constants).
+  `promote` writes `policy: dry-run` unless `--allow` is passed — promotion
+  makes a capability runnable, not live — and `reject` keeps the file with its
+  reason so the next proposer does not repeat it.
+- Knowledge sources for proposals: the LLM reads RimMolt's own catalog
+  (`tools/list` summaries, plus `list_recipes`/`list_architect`/`get_info_card`
+  in the game) and no defNames are hardcoded in the proposing path. (Direct
+  RimSage lookups from the loop remain future work.)
 - RimMolt responses embed change deltas (`_delta`: added/removed buildings) —
-  confirm semantics and use as an outcome-check signal for recipes.
-- Dashboard renders the registry (capability states, pending proposals)
-  instead of bespoke views.
+  confirm semantics and use as an outcome-check signal for recipes. (Still open:
+  the auto-resolve in `tasks.close_cleared` is the current outcome signal.)
+- Dashboard renders the registry (capability states, pending proposals) instead
+  of bespoke views. (Still open — the CLI is the review surface for now.)
 
 ## Recipe format (illustrative; expression vocabulary is small and fixed)
 
@@ -214,7 +221,7 @@ planner composes recipes instead of generating Python.
 | 2 | - | `reflex_actor.py`, `memory/capabilities/reflex.yaml` (migrates) |
 | 3 | `recipes.py`, `memory/capabilities/recipes/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink 911 → 705), `reflex_actor.py` (recipe executors) |
 | 4 | `tasks.py`, `tests/test_tasks.py`, `tests/test_monitor_planner.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
-| 5 | `memory/capabilities/pending/`, CLI subcommand | `cli.py`, `dashboard.py` |
+| 5 | `capability_store.py`, `memory/capabilities/pending/`, `tests/test_capability_store.py` | `cli.py` (capability subcommand), `recipes.py` (`parse_recipe`), `monitor.py` (proposal hook) |
 
 ## Complexity accounting
 

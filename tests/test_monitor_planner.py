@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-from smartrim import config, monitor, tasks
+from smartrim import capability_store, config, monitor, tasks
 from smartrim import registry as capability_registry
 from smartrim.registry import CapabilityRegistry
 from tests.test_phase1 import FakeClient
@@ -36,6 +36,22 @@ class _Registry(CapabilityRegistry):
     def dispatch(self, name, arguments=None, actor="monitor", client=None):
         self.dispatched.append((name, actor))
         return {"ok": True}
+
+
+def _proposal_registry():
+    """A catalog that can actually validate a build-a-spot recipe."""
+    tools = [
+        {"name": "list_things", "inputSchema": {"type": "object", "properties": {
+            "category": {"type": "string", "enum": ["all", "building"]}}}},
+        {"name": "list_colonists", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "list_zones", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "add_bill", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "build", "inputSchema": {"type": "object", "properties": {
+            "def": {}, "x": {}, "z": {}, "stuff": {}}}},
+        {"name": "save_game", "inputSchema": {"type": "object", "properties": {}}},
+    ]
+    return CapabilityRegistry(tools=tools, policy={"allow": ["build", "add_bill"],
+                                                   "forbid": ["save_game"]})
 
 
 def _planner_on(monkeypatch, **flags):
@@ -179,6 +195,84 @@ def test_planner_dispatches_through_the_registry_gate(monkeypatch):
     planner_rows = [r for r in rows if r["actor"] == "planner"]
     assert planner_rows and all(r["kind"] == "recipe" for r in planner_rows)
     assert tasks.load_board()
+
+
+GOOD_RECIPE = """version: 1
+id: ensure-meditation-spot
+description: Build a meditation spot when a colonist has none.
+policy: dry-run
+tools: [list_things, list_colonists, list_zones, build]
+guards:
+  - count(colonists()) > 0
+steps:
+  - set: c = center()
+  - if: c == null
+    then:
+      - fail: cannot locate the colony centre
+  - call: build
+    args:
+      def: MeditationSpot
+      x: "${c.x + 1}"
+      z: "${c.z + 1}"
+      stuff: WoodLog
+"""
+
+
+def test_a_gap_with_no_capability_becomes_a_proposal(monkeypatch, tmp_path):
+    """Phase 5 tail: the loop asks for a capability instead of giving up."""
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(config, "CAPABILITY_PENDING_DIR", str(tmp_path / "pending"))
+    monkeypatch.setattr(config, "RECIPES_DIR", str(tmp_path / "recipes"))
+    monkeypatch.setattr(capability_registry, "get_default", lambda: _proposal_registry())
+    monkeypatch.setattr(tasks, "_default_generate",
+                        lambda: (lambda prompt: GOOD_RECIPE))
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    config.write_active_run("run-planner-propose")
+    state = monitor.PollResult()
+
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=10)
+
+    parked = capability_store.list_proposals()
+    # no_power and food/health gaps have no recipe; the ones that do must not
+    # produce a proposal.
+    assert {p.id for p in parked} == {"ensure-meditation-spot"}
+    assert all(p.ok for p in parked)
+    assert parked[0].proposed_by == "planner"
+
+    # A second turn must not re-ask for the same gap.
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=10)
+    assert len(capability_store.list_proposals()) == 1
+
+
+def test_a_gap_with_a_capability_is_not_proposed(monkeypatch, tmp_path):
+    """no_beds already has a recipe: proposing another one would be noise."""
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(config, "CAPABILITY_PENDING_DIR", str(tmp_path / "pending"))
+    monkeypatch.setattr(config, "RECIPES_DIR", str(tmp_path / "recipes"))
+    monkeypatch.setattr(capability_registry, "get_default", lambda: _Registry())
+    monkeypatch.setattr(tasks, "_default_generate",
+                        lambda: (lambda prompt: GOOD_RECIPE))
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    monkeypatch.setattr(monitor, "_counselor", _counselor_all_covered())
+    config.write_active_run("run-planner-no-gaps")
+    state = monitor.PollResult()
+
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=10)
+
+    assert capability_store.list_proposals() == []
+
+
+def _counselor_all_covered():
+    """A counselor whose game state has no infrastructure gaps at all."""
+    return type("Counselor", (), {"game_state": staticmethod(
+        lambda: {"beds": [{"id": 1}], "walls": [{"id": 1}],
+                 "zones": [{"kind": "stockpile", "id": 1}],
+                 "power": {"grids": [{"id": 1}]}})})()
 
 
 def test_planner_inputs_carry_the_gap_evidence(monkeypatch):

@@ -57,6 +57,10 @@ WIKI_FACTS_FILE: str = os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
 CAPABILITIES_DIR: str = os.path.join(BASE_DIR, "memory", "capabilities")
 REFLEX_ACTIONS_FILE: str = os.path.join(CAPABILITIES_DIR, "reflex.yaml")
 RECIPES_DIR: str = os.path.join(CAPABILITIES_DIR, "recipes")
+# Proposed capabilities wait here (dry-run by construction) until a human
+# promotes them; rejected ones are kept with their reason.
+CAPABILITY_PENDING_DIR: str = os.path.join(CAPABILITIES_DIR, "pending")
+CAPABILITY_REJECTED_DIR: str = os.path.join(CAPABILITIES_DIR, "rejected")
 # Tool-policy overlay for the introspected capability catalog (committed).
 CAPABILITY_POLICY_FILE: str = os.path.join(BASE_DIR, "memory", "capability_policy.yaml")
 # Derived catalog cache (runtime/, disposable): offline fallback for the registry.
