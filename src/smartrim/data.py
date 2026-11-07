@@ -383,7 +383,7 @@ def yaml_safe_load(text: str):
         return None
     try:
         return yaml.safe_load(text)
-    except ValueError:
+    except (ValueError, yaml.YAMLError):
         return None
 
 

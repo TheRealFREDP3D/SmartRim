@@ -122,32 +122,34 @@ def _days_passed(snapshot_summary) -> int | None:
         return None
 
 
-def _apply_lesson_verdict(lesson, verdict, run_id=None):
-    """Move one lesson's counters and confidence for a decided verdict.
+def _apply_verdict_counters(record, verdict, run_id=None):
+    """Move one record's counters and confidence for a decided verdict.
 
-    The single place that math lives: ``close_outcomes`` (advice verdicts) and
-    ``tasks.close_board_outcomes`` (board verdicts) both come through here, so
-    a lesson's confidence means the same thing whichever layer earned it.
+    The single place that math lives, and deliberately record-shaped rather than
+    lesson-shaped: ``close_outcomes`` (advice verdicts),
+    ``tasks.close_board_outcomes`` (board verdicts) and
+    ``blueprints.apply_blueprint_verdict`` (layout outcome) all come through
+    here, so a confidence means the same thing whichever layer earned it.
     """
     if verdict == "helped":
-        lesson["times_helped"] = lesson.get("times_helped", 0) + 1
-        lesson["confidence"] = round(min(1.0, lesson.get("confidence", 0.3) + 0.1), 2)
+        record["times_helped"] = record.get("times_helped", 0) + 1
+        record["confidence"] = round(min(1.0, record.get("confidence", 0.3) + 0.1), 2)
     elif verdict == "failed":
-        lesson["times_failed"] = lesson.get("times_failed", 0) + 1
-        lesson["confidence"] = round(max(0.0, lesson.get("confidence", 0.3) - 0.15), 2)
-        if lesson.get("times_failed", 0) >= 3 and lesson.get(
+        record["times_failed"] = record.get("times_failed", 0) + 1
+        record["confidence"] = round(max(0.0, record.get("confidence", 0.3) - 0.15), 2)
+        if record.get("times_failed", 0) >= 3 and record.get(
             "times_failed", 0
-        ) > lesson.get("times_helped", 0):
-            lesson["status"] = "needs_review"
+        ) > record.get("times_helped", 0):
+            record["status"] = "needs_review"
     else:
         return
-    lesson["times_applied"] = lesson.get("times_applied", 0) + 1
-    lesson["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+    record["times_applied"] = record.get("times_applied", 0) + 1
+    record["last_updated"] = datetime.now().strftime("%Y-%m-%d")
     if run_id:
-        runs = lesson.get("source_runs") or []
+        runs = record.get("source_runs") or []
         if run_id not in runs:
             runs.append(run_id)
-            lesson["source_runs"] = runs
+            record["source_runs"] = runs
 
 
 def apply_verdict(linked_lessons, verdict, run_id=None) -> bool:
@@ -167,7 +169,7 @@ def apply_verdict(linked_lessons, verdict, run_id=None) -> bool:
         lesson = lesson_map.get(lid)
         if not lesson:
             continue
-        _apply_lesson_verdict(lesson, verdict, run_id)
+        _apply_verdict_counters(lesson, verdict, run_id)
         changed = True
     if changed:
         _write_lessons(list(lesson_map.values()))
@@ -219,7 +221,7 @@ def close_outcomes(snapshot_summary, run_id=None):
             lesson = lesson_map.get(lid)
             if not lesson:
                 continue
-            _apply_lesson_verdict(lesson, new_status, effective_run_id)
+            _apply_verdict_counters(lesson, new_status, effective_run_id)
             lessons_changed = True
 
     # Judge everything decidable first; only then age out the undecidable —

@@ -89,7 +89,7 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
 
 ## Layout
 
-- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks, survey)
+- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks, survey, blueprints)
 - `schemas/` - JSON schemas for lessons, advice, snapshots
 - `docs/local_llm/ollama/` - Modelfiles for the tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`)
 - `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics); runtime state lives in `runtime/`
@@ -134,9 +134,10 @@ dashboard, CLI) resolves the active run from that file instead of guessing.
 `reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
 `capability_policy.yaml` (allow/forbid overlay for the introspected game tools),
 `recipes/*.yaml` (composed actions as data, dry-run unless promoted), and
-`pending/`/`rejected/` (capability proposals a human has not judged yet).
-See `docs/modules/registry.py.md`, `docs/modules/recipes.py.md` and
-`docs/modules/capability_store.py.md`.
+`pending/`/`rejected/` (capability proposals a human has not judged yet) — plus
+`blueprints/` (colony layouts promoted from surveys, with outcomes).
+See `docs/modules/registry.py.md`, `docs/modules/recipes.py.md`,
+`docs/modules/capability_store.py.md` and `docs/modules/blueprints.py.md`.
 
 Deleting `runtime/` is always safe; it rebuilds on the next monitor start.
 Archive a completed run with `python -m smartrim.debrief add-lessons <run-id>`,

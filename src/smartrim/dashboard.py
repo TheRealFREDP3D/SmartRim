@@ -942,6 +942,72 @@ def _reject_proposal(proposal_id: str, reason: str) -> tuple[bool, str]:
         return False, f"reject failed: {e}"
 
 
+def blueprints_tab():
+    """The remembered-layout library: what worked, and what did not."""
+    st.header("🧱 Blueprints")
+    from smartrim import blueprints as _blueprints
+
+    rows = _blueprints.load_blueprints()
+    counts = _blueprints.summary()
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.metric("Blueprints", counts.get("total", 0))
+    with c2:
+        st.metric("Proven", counts.get("helped", 0))
+    with c3:
+        st.metric("Failed", counts.get("failed", 0))
+    with c4:
+        st.metric("Cautionary", counts.get("cautionary", 0))
+
+    if not rows:
+        st.info("No blueprints yet. Promote one from a survey:")
+        st.code("python -m smartrim.cli blueprint promote --section defense "
+                '--title "..." [--from-survey path]', language=None)
+        return
+
+    section = st.selectbox("Section",
+                           ["all", *sorted({b.section for b in rows})])
+    visible = [b for b in rows if section == "all" or b.section == section]
+    for blueprint in visible:
+        badge = "🟢" if blueprint.outcome == "helped" else (
+            "🔴" if blueprint.outcome == "failed" else "⚪")
+        kind = " ⚠️ cautionary" if blueprint.kind == "cautionary" else ""
+        counters = (f"{blueprint.times_helped}h / {blueprint.times_failed}f"
+                    if (blueprint.times_helped or blueprint.times_failed) else "unproven")
+        label = (f"{badge} {blueprint.id} — {blueprint.section}{kind} "
+                 f"({blueprint.outcome}, {counters})")
+        with st.expander(label):
+            st.markdown(f"**{blueprint.title}**")
+            if blueprint.description:
+                st.markdown(blueprint.description)
+            st.markdown(
+                f"<small>source run `{blueprint.source_run or '?'}` · "
+                f"day {blueprint.source_day if blueprint.source_day is not None else '?'}"
+                f" · tags: {', '.join(blueprint.tags) or 'none'}</small>",
+                unsafe_allow_html=True)
+            if blueprint.ascii:
+                st.code(blueprint.ascii.rstrip("\n"), language=None)
+                if blueprint.legend:
+                    with st.expander("Legend"):
+                        st.code(blueprint.legend, language=None)
+            else:
+                st.caption("No grid stored in this blueprint.")
+            if blueprint.notes:
+                st.markdown("**Notes**")
+                st.markdown(blueprint.notes)
+            key = blueprint.id
+            if st.checkbox(f"Judge {key} as helped", key=f"bp-help-{key}") \
+                    and st.button("helped", key=f"bp-help-btn-{key}"):
+                ok, detail = _blueprints.judge(key, "helped")
+                (st.success if ok else st.error)(detail)
+                st.cache_data.clear()
+            if st.checkbox(f"Judge {key} as failed", key=f"bp-fail-{key}") \
+                    and st.button("failed", key=f"bp-fail-btn-{key}"):
+                ok, detail = _blueprints.judge(key, "failed")
+                (st.success if ok else st.error)(detail)
+                st.cache_data.clear()
+
+
 def survey_tab():
     """What the agent believes the base looks like: ASCII layers + sections."""
     st.header("🗺 Colony Survey")
@@ -1070,8 +1136,8 @@ def main():
         mode = st.radio(
             "View",
             ["🎯 Command Center", "📡 Live Monitor", "🧩 Capability Surface",
-             "🗺 Survey", "🎞 Timelapse", "📚 Advice Browser", "📖 Lesson Explorer",
-             "📈 Run History", "📝 Debrief Viewer"],
+             "🗺 Survey", "🧱 Blueprints", "🎞 Timelapse", "📚 Advice Browser",
+             "📖 Lesson Explorer", "📈 Run History", "📝 Debrief Viewer"],
             index=0,
         )
         st.divider()
@@ -1126,6 +1192,8 @@ def main():
         capabilities_tab()
     elif mode == "🗺 Survey":
         survey_tab()
+    elif mode == "🧱 Blueprints":
+        blueprints_tab()
     elif mode == "🎞 Timelapse":
         timelapse_tab()
     elif mode == "📚 Advice Browser":

@@ -61,17 +61,17 @@ idea is not proposed twice.
 
 ## Current test surface
 
-**597 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
+**634 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
 clean and `python -m pytest -q` green, and it held.
 
 ## What is next
 
 | Next | Why |
 |---|---|
-| Blueprint memory | Promote good survey layouts into `memory/blueprints/` with outcome counters (helped/failed), and let the tool-maker propose recipes that reference them |
+| Blueprint-aware recipes | A recipe can declare which blueprint to follow, so `ensure-walls` extends `choke-point-wood-v2` instead of placing a rectangle from scratch |
 | `_delta` outcome signal | RimMolt documents `_delta` on `wait_for_event` (newBuildings/removedBuildings/pawnDamage): a direct outcome check for a recipe's `verify:` step, replacing the indirect auto-resolve |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
-| Monitor split | `monitor.py` at ~1160 lines is the one recognised structural debt |
+| Monitor split | `monitor.py` at ~1170 lines is the one recognised structural debt |
 | Dead code | The unused `SIDECAR` test constant and the stale `sidecar_*` doc pages |
 | TUI capability + survey view | `data.py` exposes the same loaders the dashboard uses, so the terminal UI can render both surfaces without new plumbing |
 

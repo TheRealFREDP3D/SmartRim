@@ -309,6 +309,129 @@ def _print(text):
         print(safe)
 
 
+def run_blueprint(args):
+    """blueprint list | show | promote | judge | retire | reindex."""
+    from smartrim import blueprints as _blueprints
+
+    if not args:
+        print("Usage: smartrim blueprint <list|show|promote|judge|retire|reindex> "
+              "[args]", file=sys.stderr)
+        return 1
+    sub = args[0].lower()
+    rest = args[1:]
+
+    def option(name, default=None):
+        if name in rest:
+            i = rest.index(name)
+            if i + 1 < len(rest):
+                return rest[i + 1]
+        return default
+
+    if sub == "list":
+        rows = _blueprints.load_blueprints(
+            section=option("--section"), outcome=option("--outcome"),
+            kind=option("--kind"))
+        if not rows:
+            print("No blueprints yet. Promote one from a survey:")
+            print("  python -m smartrim.cli blueprint promote --section defense "
+                  '--title "..." --from-survey')
+            return 0
+        for blueprint in rows:
+            _print(blueprint.summary())
+        counts = _blueprints.summary()
+        _print(f"\n{counts['total']} blueprint(s): "
+               f"{counts['helped']} helped, {counts['failed']} failed, "
+               f"{counts['pending']} pending, {counts['cautionary']} cautionary")
+        return 0
+
+    if sub == "show":
+        if not rest:
+            print("Usage: smartrim blueprint show <id> [--ascii]", file=sys.stderr)
+            return 1
+        blueprint = _blueprints.get_blueprint(rest[0])
+        if blueprint is None:
+            print(f"No blueprint named {rest[0]!r}")
+            return 1
+        _print(blueprint.summary())
+        _print(f"  section : {blueprint.section}  kind: {blueprint.kind}")
+        _print(f"  source  : run {blueprint.source_run or '?'} "
+               f"day {blueprint.source_day if blueprint.source_day is not None else '?'}")
+        if blueprint.description:
+            _print(f"  about   : {blueprint.description}")
+        if blueprint.tags:
+            _print(f"  tags    : {', '.join(blueprint.tags)}")
+        if blueprint.notes:
+            _print("  notes   :")
+            for line in blueprint.notes.splitlines():
+                _print(f"    {line}")
+        if blueprint.ascii and "--ascii" in rest:
+            _print("")
+            _print(blueprint.ascii.rstrip("\n"))
+            if blueprint.legend:
+                _print("legend:")
+                _print(blueprint.legend.rstrip("\n"))
+        return 0
+
+    if sub == "promote":
+        from smartrim import survey as _survey
+
+        title = option("--title")
+        section = option("--section", "production")
+        if not title:
+            print("Usage: smartrim blueprint promote --section <section> "
+                  "--title <title> [--from-survey path] [--tags a,b] "
+                  "[--kind layout|cautionary] [--notes text]", file=sys.stderr)
+            return 1
+        path = option("--from-survey")
+        if path:
+            import json as _json
+
+            try:
+                with open(path, encoding="utf-8") as f:
+                    artefact = _json.load(f)
+            except (OSError, ValueError) as e:
+                print(f"Cannot read survey {path}: {e}")
+                return 1
+        else:
+            artefact = _survey.latest_survey()
+        if not artefact:
+            print("No survey to promote (run `smartrim survey --save` first).")
+            return 1
+        tags = [t for t in (option("--tags", "") or "").split(",") if t]
+        ok, detail, _blueprint = _blueprints.promote(
+            artefact, section=section, title=title,
+            description=option("--description", "") or "",
+            tags=tags, kind=option("--kind", "layout") or "layout",
+            notes=option("--notes", "") or "")
+        _print(detail)
+        return 0 if ok else 1
+
+    if sub in ("judge", "retire"):
+        if len(rest) < (2 if sub == "judge" else 1):
+            print(f"Usage: smartrim blueprint {sub} <id> "
+                  f"{'<helped|failed> ' if sub == 'judge' else ''}"
+                  "[--note text]", file=sys.stderr)
+            return 1
+        bid = rest[0]
+        if sub == "judge":
+            ok, detail = _blueprints.judge(
+                bid, rest[1], note=option("--note", "") or "")
+        else:
+            ok, detail = _blueprints.retire(bid, reason=option("--note", "") or "")
+        _print(detail)
+        return 0 if ok else 1
+
+    if sub == "reindex":
+        path = _blueprints.rebuild_index()
+        _print(f"Index written: {path}" if path else "Index not written")
+        return 0 if path else 1
+
+    print(f"Unknown blueprint subcommand: {sub}", file=sys.stderr)
+    print("Usage: smartrim blueprint <list|show|promote|judge|retire|reindex>",
+          file=sys.stderr)
+    return 1
+
+
 COMMANDS = {
     "ping": run_ping,
     "status": lambda args: c.game_state(),
@@ -334,6 +457,7 @@ COMMANDS = {
     "reflex": run_reflex,
     "capability": run_capability,
     "survey": run_survey,
+    "blueprint": run_blueprint,
     "save": lambda args: c.save(args[0] if args else None),
     "screenshot": lambda args: c.screenshot(),
     "map": lambda args: c.get_map(),

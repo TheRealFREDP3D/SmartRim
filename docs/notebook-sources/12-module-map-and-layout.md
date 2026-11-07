@@ -31,6 +31,7 @@ src/smartrim/
   dashboard.py              Streamlit monitoring dashboard (incl. Capability Surface)
   data.py                   UI-framework-free loaders shared by dashboard + TUI
   survey.py                 colony surveys: ASCII artifact + spatial findings
+  blueprints.py             remembered layouts, promoted from surveys
   wiki.py                   offline wiki cache fetch/convert
   quests.py / replay.py / timelapse_run.py / notify.py
   logging_config.py         logging setup
@@ -63,7 +64,7 @@ memory/capabilities/
 
 ## Tests
 
-35 test modules, 544 tests, no external services required (the live server is
+35 test modules, 634 tests, no external services required (the live server is
 optional and used only for smoke checks):
 
 - `test_registry.py` — catalog fixtures, policy resolution, no stale names
@@ -73,6 +74,7 @@ optional and used only for smoke checks):
 - `test_dashboard_capabilities.py` - the capability-surface loaders + review actions
 - `test_capability_store.py` - proposals, promote/reject, CLI
 - `test_survey.py` - the survey artifact, spatial findings, the needs gate
+- `test_blueprints.py` - promotion, judging, retrieval, the task->blueprint loop
 - `test_monitor_planner.py` — the planner wiring in the poll loop
 - `test_reflex_actor.py`, `test_counselor_*.py`, `test_pipeline.py`,
   `test_bundle_v3.py`, `test_advice_maintenance.py`, … — the existing surface

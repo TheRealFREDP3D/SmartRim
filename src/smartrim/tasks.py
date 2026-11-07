@@ -83,6 +83,8 @@ class Task:
     # that cleared because the *human* fixed it is not a win for the sidecar.
     executed: bool = False
     outcome_logged: bool = False
+    # A layout this task builds on, when the plan follows a blueprint.
+    blueprint_ref: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -755,8 +757,7 @@ def close_board_outcomes(board, run_id=None, day=None, now=None) -> list[dict]:
             trigger="planner",
             # severity describes the *risk*, and a failed plan is a warning; a
             # resolved one is informational. The verdict itself lives in status.
-            severity="warning" if verdict == "failed" else "info",
-            situation=f"Task {task.title}",
+            severity="warning" if verdict == "failed" else "info",            situation=f"Task {task.title}",
             actions=[{"action": task.action, "task_id": task.id,
                       "lesson_id": lid} for lid in task.lesson_ids] or
             [{"action": task.action, "task_id": task.id}],
@@ -766,10 +767,30 @@ def close_board_outcomes(board, run_id=None, day=None, now=None) -> list[dict]:
         )
         advice_log.update_outcome(advice_id, verdict, note)
         outcomes.apply_verdict(task.lesson_ids, verdict, run_id=run_id)
+        # A task that followed a blueprint also teaches that blueprint: the same
+        # arithmetic, the same caller, so a layout's confidence is earned exactly
+        # like a lesson's.
+        if task.blueprint_ref:
+            try:
+                from smartrim import blueprints as _blueprints
+
+                _blueprints.judge(task.blueprint_ref, verdict, run_id=run_id,
+                                  note=f"via task {task.id}")
+            except (ImportError, OSError, ValueError):
+                logger_blueprint_skip(task)
         task.outcome_logged = True
         logged.append({"task_id": task.id, "advice_id": advice_id,
                        "verdict": verdict, "note": note})
     return logged
+
+
+def logger_blueprint_skip(task) -> None:
+    """A missing blueprint store is not a reason to lose the lesson verdict."""
+    import logging
+
+    logging.getLogger(__name__).debug(
+        "blueprint verdict skipped for task %s (blueprint store unavailable)",
+        getattr(task, "id", "?"))
 
 
 def _human_recent() -> bool:

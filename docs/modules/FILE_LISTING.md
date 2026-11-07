@@ -15,6 +15,7 @@ Done. Created 26 documentation files in `.docs/`:
 | `registry.py.md` | 60 | Introspected capability registry + policy |
 | `capability_store.py.md` | 90 | Capability proposals + promote/reject |
 | `survey.py.md` | 110 | Colony surveys (ASCII artifact + spatial findings) |
+| `blueprints.py.md` | 110 | Remembered layouts + outcome tracking + retrieval |
 | `recipes.py.md` | 120 | Declarative capabilities (recipe interpreter) |
 | `tasks.py.md` | 95 | Planner task board + reflect/apply/dispatch |
 | `reflex_preconditions.py.md` | 45 | Precondition predicates |

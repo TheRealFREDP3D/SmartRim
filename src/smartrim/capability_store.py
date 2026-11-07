@@ -234,12 +234,20 @@ def _recipe_payload(recipe: recipes.Recipe, policy: str) -> str:
 # the proposing half
 # --------------------------------------------------------------------------
 
-def build_proposal_prompt(gap, catalog_summary, existing_recipes) -> str:
+def build_proposal_prompt(gap, catalog_summary, existing_recipes,
+                          blueprints=None) -> str:
     """A prompt that asks for one recipe, in the documented format."""
+    from smartrim import blueprints as _blueprints
+
     actions = "\n".join(
         f"- {item['name']} ({item.get('policy')}): {item.get('summary', '')}"
         for item in (catalog_summary or [])[:60]
     )
+    blueprint_block = ""
+    if blueprints:
+        blueprint_block = (
+            "\nPROVEN LAYOUTS (prefer these over inventing one):\n"
+            + _blueprints.prompt_lines(blueprints) + "\n")
     return "\n".join([
         "You propose ONE new capability (recipe) for a RimWorld colony sidecar.",
         "Return YAML only, no prose, in exactly this shape:",
@@ -259,12 +267,13 @@ def build_proposal_prompt(gap, catalog_summary, existing_recipes) -> str:
         "String literals are raw, so a regex like '(?i)\\bstove' keeps its",
         "backslash. Reads happen through sources: things, things_summary,",
         "bills, zones, colonists, unassigned_colonists, center, free_cells,",
-        "or call(tool_name) for a one-off read. Never invent a tool name.",
+        "survey, or call(tool_name) for a one-off read. Never invent a tool name.",
         "If you cannot write a safe recipe, return an empty document.",
         "",
         "GAP TO SOLVE: " + str((gap or {}).get("title") or ""),
         "EVIDENCE: " + str((gap or {}).get("evidence") or ""),
         "EXISTING RECIPES: " + ", ".join(sorted(existing_recipes or [])),
+        blueprint_block,
         "",
         "AVAILABLE TOOLS:",
         actions,
@@ -290,6 +299,7 @@ def propose(gap, registry=None, generate=None, directory=None,
     Every failure is a detail string, never an exception: a bad proposal is
     normal, and the loop must keep running.
     """
+    from smartrim import blueprints as _blueprints
     if generate is None:
         try:
             from smartrim import llm as _llm
@@ -303,7 +313,15 @@ def propose(gap, registry=None, generate=None, directory=None,
     summary = registry.catalog_summary() if registry is not None else []
     if not existing_recipes:
         existing_recipes = set(recipes.load_recipes())
-    prompt = build_proposal_prompt(gap, summary, existing_recipes)
+    # Phase D: a proven layout is a building block the proposal should use, not
+    # re-invent. Retrieved against cautionary blueprints by including them.
+    try:
+        blueprint_hints = _blueprints.retrieve(
+            tags=[str((gap or {}).get("category") or "")], limit=3)
+    except (OSError, ValueError):
+        blueprint_hints = []
+    prompt = build_proposal_prompt(gap, summary, existing_recipes,
+                                   blueprints=blueprint_hints)
     try:
         reply = generate(prompt)
     except Exception as e:  # an LLM outage must never stop the loop
