@@ -67,6 +67,29 @@ def get_theme_css(theme):
     }
     .big-metric { font-size: 2rem; font-weight: bold; }
     .compact { font-size: 0.85rem; line-height: 1.2; }
+    /* ASCII maps need a pinned monospace stack: a missing face falls back to a
+       proportional font, which destroys the grid. Consolas ships with Windows;
+       the rest cover Linux/macOS, and `monospace` is the last resort. */
+    .ascii-map {
+        font-family: Consolas, "Cascadia Mono", "Cascadia Code", "Courier New",
+                     "DejaVu Sans Mono", "Liberation Mono", Menlo, Monaco,
+                     "Ubuntu Mono", monospace;
+        font-size: 12px;
+        line-height: 1.15;
+        letter-spacing: 0;
+        white-space: pre;
+        overflow-x: auto;
+        overflow-y: auto;
+        max-height: 26rem;
+        background: #0b1120;
+        color: #e2e8f0;
+        border: 1px solid #334155;
+        border-radius: 0.375rem;
+        padding: 0.5rem 0.75rem;
+        margin: 0.25rem 0 0.5rem 0;
+    }
+    .ascii-map-lg { font-size: 14px; }
+    .ascii-legend { color: #94a3b8; font-size: 11px; max-height: 10rem; }
     .stMarkdown p { margin-bottom: 0.25rem; }
     section.main > div { padding-top: 0.25rem; }
     header[data-testid="stHeader"] { display: none; }
@@ -110,6 +133,29 @@ def get_theme_css(theme):
     }
     .big-metric { font-size: 2rem; font-weight: bold; }
     .compact { font-size: 0.85rem; line-height: 1.2; }
+    /* ASCII maps need a pinned monospace stack: a missing face falls back to a
+       proportional font, which destroys the grid. Consolas ships with Windows;
+       the rest cover Linux/macOS, and `monospace` is the last resort. */
+    .ascii-map {
+        font-family: Consolas, "Cascadia Mono", "Cascadia Code", "Courier New",
+                     "DejaVu Sans Mono", "Liberation Mono", Menlo, Monaco,
+                     "Ubuntu Mono", monospace;
+        font-size: 12px;
+        line-height: 1.15;
+        letter-spacing: 0;
+        white-space: pre;
+        overflow-x: auto;
+        overflow-y: auto;
+        max-height: 26rem;
+        background: #f8fafc;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.375rem;
+        padding: 0.5rem 0.75rem;
+        margin: 0.25rem 0 0.5rem 0;
+    }
+    .ascii-map-lg { font-size: 14px; }
+    .ascii-legend { color: #475569; font-size: 11px; max-height: 10rem; }
     .stMarkdown p { margin-bottom: 0.25rem; }
     section.main > div { padding-top: 0.25rem; }
     header[data-testid="stHeader"] { display: none; }
@@ -732,6 +778,27 @@ def lesson_explorer_tab():
             _lesson_edit_form(row)
 
 
+def ascii_block(text, legend=None, large=False):
+    """Render an ASCII grid in a pinned monospace block.
+
+    ``st.code`` was not enough here: its font stack falls back to a proportional
+    face when the pinned one is missing, which destroys the grid — and a grid is
+    only readable when every character occupies the same width. So this renders
+    a ``<pre>`` with an explicit stack (see ``.ascii-map``), escaped HTML, no
+    wrapping, and horizontal scroll for wide layers.
+    """
+    import html
+
+    body = html.escape(str(text or "").rstrip("\n"))
+    size = " ascii-map-lg" if large else ""
+    st.markdown(f'<pre class="ascii-map{size}">{body}</pre>',
+                unsafe_allow_html=True)
+    if legend:
+        note = html.escape(str(legend).rstrip("\n"))
+        st.markdown(f'<pre class="ascii-map ascii-legend">{note}</pre>',
+                    unsafe_allow_html=True)
+
+
 def _lesson_edit_form(row):
     """Edit one lesson through the store that owns lessons.jsonl.
 
@@ -1043,10 +1110,8 @@ def blueprints_tab():
                 f" · tags: {', '.join(blueprint.tags) or 'none'}</small>",
                 unsafe_allow_html=True)
             if blueprint.ascii:
-                st.code(blueprint.ascii.rstrip("\n"), language=None)
-                if blueprint.legend:
-                    with st.expander("Legend"):
-                        st.code(blueprint.legend, language=None)
+                ascii_block(blueprint.ascii, legend=blueprint.legend,
+                            large=blueprint.bounds is None)
             else:
                 st.caption("No grid stored in this blueprint.")
             if blueprint.notes:
@@ -1136,11 +1201,8 @@ def survey_tab():
         if bounds:
             st.caption(f"bounds x {bounds[0]}..{bounds[2]}, z {bounds[1]}..{bounds[3]}"
                        f" · 1 char ≈ {layer.get('scale', 1)} cell(s)")
-        st.code(layer.get("ascii") or "", language=None)
-        legend = layer.get("legend")
-        if legend:
-            with st.expander("Legend"):
-                st.code(legend, language=None)
+        ascii_block(layer.get("ascii"), legend=layer.get("legend"),
+                    large=(choice == "terrain"))
         orientation = layer.get("orientation")
         if orientation:
             st.caption(orientation)

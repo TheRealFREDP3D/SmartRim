@@ -60,6 +60,22 @@ capability surface.
 - The map, legend, bounds and provenance are evidence and stay read-only: a UI
   must not rewrite what the agent actually saw
 
+## ASCII rendering
+Every grid (Survey tab, Blueprints tab, and the CLI's `--ascii` companions)
+renders through `ascii_block()`:
+
+- a **pinned monospace stack** — `Consolas` first (ships with Windows), then
+  Cascadia/Courier/DejaVu/Liberation/Menlo, then the generic `monospace`. The
+  generic is last on purpose: if the pinned faces are missing, the browser picks
+  a proportional default and the grid silently becomes unreadable.
+- `white-space: pre`, `letter-spacing: 0`, `line-height: 1.15` — so characters
+  stay square and rows stay aligned.
+- HTML-escaped, and `overflow-x: auto` — a wide layer scrolls instead of
+  wrapping.
+- `st.code()` is deliberately *not* used for grids: its font stack is what made
+  them render wrong. `tests/test_dashboard_ascii.py` pins this so it cannot
+  silently regress.
+
 ## Editing committed memory
 Both edits go through the store that *owns* the file (`lesson_store`,
 `blueprints`), never through the dashboard:
