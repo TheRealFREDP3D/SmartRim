@@ -100,6 +100,6 @@ construction-feasibility check.
 | `scan_area(x1, y1, x2, y2)` | `scan_area` |
 
 ## Notes
-- 705 lines after the recipe port (was 911)
+- 543 lines after the recipe port (was 911)
 - All functions return `dict` (parsed JSON) or `{"error": "..."}`
 - Used by CLI, monitor, reflex_actor, dashboard, debrief

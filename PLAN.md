@@ -227,7 +227,7 @@ planner composes recipes instead of generating Python.
 
 | Today | After |
 |---|---|
-| `counselor.py` 911 lines, grows ~40/capability | primitives + the feasibility check (705 after Phase 3); capabilities are data |
+| `counselor.py` 911 lines, grows ~40/capability | primitives + the feasibility check (543 after Phase 3); capabilities are data |
 | `reflex_preconditions.py` 197 lines + copy-paste rot | guard table + expressions |
 | `READ_ONLY_TOOLS` hardcoded, already stale | deleted (introspected) |
 | `reflex_actions.yaml` + planner vocabulary (v1) | one capability store |
