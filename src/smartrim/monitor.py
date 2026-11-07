@@ -19,12 +19,14 @@ from smartrim.config import (
     MOOD_EXTREME_THRESHOLD,
     MOOD_MAJOR_THRESHOLD,
     MOOD_MINOR_THRESHOLD,
+    PLANNER_EVERY_POLLS,
     POLL_INTERVAL,
     RUN_DAYS,
     RUN_ID,
     SAY_DAILY_HOURS,
     SAY_DAILY_USE_LLM,
     SAY_THOUGHTS,
+    TASK_BOARD,
     UNSET_RUN_ID,
     URGENT_KEYWORDS,
     allocate_run_id,
@@ -40,6 +42,11 @@ try:
     from smartrim import situation as _situation
 except ImportError:
     _situation = None
+
+try:
+    from smartrim import tasks as _tasks
+except ImportError:  # pragma: no cover - tasks is part of the package
+    _tasks = None
 
 try:
     from smartrim import quests as _quests
@@ -638,14 +645,19 @@ def _background_pool():
 
 
 def submit_background(fn, *args, **kwargs):
-    """Queue slow, non-critical work (LLM advice) without blocking the poll loop."""
+    """Queue slow, non-critical work (LLM advice) without blocking the poll loop.
+
+    The future resolves to the worker's return value, so a caller can collect a
+    result later (the planner's reflect turn is exactly that).
+    """
 
     def run():
         try:
-            fn(*args, **kwargs)
+            return fn(*args, **kwargs)
         except Exception as e:
             # A background task must never kill the monitor.
             logger.error("background %s failed: %s", getattr(fn, "__name__", fn), e)
+            return None
 
     future = _background_pool().submit(run)
     with _BACKGROUND_LOCK:
@@ -733,6 +745,97 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
         return False
 
 
+# --- Phase 4 planner: the task board ----------------------------------------
+#
+# Two halves, deliberately split:
+#
+# * ``reflect`` (the LLM turn) runs **off** the poll loop through
+#   ``submit_background`` — a slow provider must never delay the reflex. It only
+#   computes; it never touches the board.
+# * applying the result runs **in** the loop on the next poll, so the main loop
+#   stays the single writer to ``tasks.json``.
+
+
+def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
+    """Everything ``reflect`` needs, gathered in the loop (the cheap part)."""
+    summary, _situation_now, actions, _linked = _advice_context(
+        client, status_now, conditions, alerts)
+    game_state = _counselor.game_state() if _counselor is not None else {}
+    lessons = _situation.load_lessons() if _situation else []
+    vocabulary = _tasks.action_vocabulary(capability_registry.get_default())
+    gaps = _tasks.collect_gaps(summary, game_state)
+    board = _tasks.load_board()
+    return {
+        "summary": summary,
+        "alerts": alerts,
+        "lessons": lessons,
+        "board": board,
+        "gaps": gaps,
+        "actions": actions,
+        "vocabulary": vocabulary,
+        "day": day_label,
+    }
+
+
+def _submit_planner(state: "PollResult") -> None:
+    """Queue a reflect turn if one is not already running."""
+    if _tasks is None or state.planner_future is not None:
+        return
+    pending = getattr(state, "planner_inputs", None)
+    if pending is None:
+        return
+    if pending.get("vocabulary") is None:
+        return
+    state.planner_future = submit_background(
+        _tasks.reflect,
+        pending["summary"],
+        pending["alerts"],
+        pending["lessons"],
+        pending["board"],
+        pending["gaps"],
+        pending["vocabulary"],
+    )
+
+
+def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) -> None:
+    """Apply a finished reflect turn: merge, auto-resolve, expire, dispatch, say."""
+    if _tasks is None or state.planner_future is None or not state.planner_future.done():
+        return
+    future = state.planner_future
+    state.planner_future = None
+    pending = getattr(state, "planner_inputs", None) or {}
+    try:
+        result = future.result()
+    except Exception as e:  # a dead LLM turn must not stop the loop
+        logger.error(f"planner turn failed: {e}")
+        return
+    vocabulary = pending.get("vocabulary") or set()
+    gaps = pending.get("gaps") or []
+    board, stats = _tasks.apply_plan(
+        _tasks.load_board(), result, day=day_label, days_passed=days_now,
+        known_actions=vocabulary, gaps=gaps,
+    )
+    _tasks.expire_stale(board, current_days_passed=days_now)
+    _tasks.save_board(board)
+    logger.info(
+        "Planner board: %s (source=%s, errors=%s)",
+        _tasks.board_summary(board), stats.get("source"),
+        len(stats.get("errors") or []),
+    )
+    # Dispatch is an intervention, so observe-only never does it; the gate below
+    # is the same kill-switch + dry-run pair the reflex layer uses.
+    if adviser_acts(OBSERVE_ONLY):
+        _tasks.dispatch_plan(board, client=client,
+                            registry=capability_registry.get_default())
+    # Say the plan on a day-roll or when the top task changes — never per poll.
+    top = _tasks.top_task(board)
+    top_id = top.id if top is not None else None
+    if top_id and top_id != state.last_plan_top:
+        _say_visible(client, _tasks.plan_text(board))
+    state.last_plan_top = top_id
+    state.last_plan_say_day = day_label
+
+
 def _log_scheduled(client, status_now, conditions, alerts, day_label):
     from smartrim import advice_log
     _, _, actions, linked = _advice_context(client, status_now, conditions, alerts)
@@ -808,6 +911,13 @@ class PollResult:
     reflex_snapshots: int = 0
     run_ended: bool = False
     last_sig: Any | None = None
+    # Phase 4 planner: the in-flight reflect turn and the inputs it was built
+    # from. The board itself is read from disk when the result is applied, so
+    # this stays small enough to keep in memory between polls.
+    planner_future: Any | None = None
+    planner_inputs: Any | None = None
+    last_plan_top: str | None = None
+    last_plan_say_day: str | None = None
 
 
 def poll_once(client: McpClient, state: PollResult) -> PollResult:
@@ -880,6 +990,15 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         state.poll_count += 1
         alerts = run_reflex_checks(client)
+
+        # Planner, half one: apply a reflect turn the background pool finished.
+        if TASK_BOARD and _tasks is not None:
+            try:
+                _apply_planner(client, state, current_day, days_now)
+            except (OSError, ValueError, TypeError, KeyError,
+                    json.JSONDecodeError, RuntimeError) as e:
+                logger.error(f"planner apply error: {e}")
+
         alert_dir = config.alerts_dir(RUN_ID, create=True)
         if alert_dir:
             with open(os.path.join(alert_dir, "current.json"), "w") as f:
@@ -887,8 +1006,9 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         # Verbose in-game "thinking": say the situation + ranked actions every
         # poll so the player sees the sidecar's reasoning and what it would do.
-        # Read-only (no pause), so it runs in every mode. Off by default.
-        if SAY_THOUGHTS:
+        # Read-only (no pause), so it runs in every mode. Off by default, and
+        # superseded by the planner's board + plan say when TASK_BOARD is on.
+        if SAY_THOUGHTS and not (TASK_BOARD and _tasks is not None):
             try:
                 _say_thoughts(client, status_now, conditions, alerts, current_day)
             except (McpError, OSError, ValueError, TypeError, KeyError,
@@ -912,6 +1032,21 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         if day_rolled and adviser_acts(OBSERVE_ONLY):
             submit_background(_log_scheduled, client, status_now, conditions, alerts, current_day)
+
+        # Planner, half two: gather the inputs in the loop and queue the LLM turn
+        # off it. Cadence rather than every poll: the board is durable, so the
+        # value is in the refresh, not the frequency.
+        if TASK_BOARD and _tasks is not None:
+            try:
+                if state.planner_future is None and (
+                    state.poll_count % max(1, PLANNER_EVERY_POLLS) == 0
+                ):
+                    state.planner_inputs = _planner_inputs(
+                        client, status_now, conditions, alerts, current_day)
+                    _submit_planner(state)
+            except (McpError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"planner submit error: {e}")
 
         urgent = [a for a in alerts if a.get("type") == "urgent"]
         _sig = tuple(sorted((a.get("type"), a.get("category"), a.get("message")) for a in alerts))
@@ -1000,6 +1135,11 @@ def main() -> None:
     # launching shell silently overrides .env (dotenv never overrides real env).
     logger.info("Reflex resolved from env: REFLEX_KILL=%s REFLEX_DRY_RUN=%s REFLEX_PAUSE=%s",
                 os.getenv("REFLEX_KILL", "1"), os.getenv("REFLEX_DRY_RUN", "1"), os.getenv("REFLEX_PAUSE", "1"))
+    if TASK_BOARD and _tasks is None:  # pragma: no cover - defensive
+        logger.warning("TASK_BOARD is on but smartrim.tasks is unavailable; planner disabled")
+    else:
+        logger.info("Planner task board: TASK_BOARD=%s every %s poll(s)",
+                    TASK_BOARD, PLANNER_EVERY_POLLS)
     if not _acquire_lock():
         return
     write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)

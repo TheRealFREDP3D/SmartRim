@@ -122,7 +122,7 @@ uncommitted tree invites conflicts.
   count via `things_summary` (per-def groups), `center()` falls back to zone
   centres then beds, and validation rejects out-of-enum literal arguments.
 
-### Phase 4 — planner: the task board, retargeted onto the registry
+### Phase 4 — planner: the task board, retargeted onto the registry  ✅ done
 PLAN v1 scope, kept honest by the review of v1:
 - New `src/smartrim/tasks.py`: `Task` dataclass (id, title, category, tier,
   status, day, evidence, action, rationale, lesson_ids, timestamps,
@@ -134,26 +134,34 @@ PLAN v1 scope, kept honest by the review of v1:
   stable dedupe key (category + evidence hash); **auto-resolve when evidence
   clears** (beds exist → the no-beds task closes); retry cap; expiry mirroring
   `advice_log.expire_stale`. Gap detection is shared with the reflex layer's
-  synth alerts (one function, two consumers).
-- `reflect(summary, alerts, lessons, board)` runs off the poll loop via
-  `submit_background` (note: the pool is `max_workers=1` — serialized with
-  daily-say work). The background job **only computes**; the main loop applies
-  results next poll — no second writer to `tasks.json`.
-- LLM output is schema-validated before touching board or `say`; malformed
-  output falls back to the deterministic ranker silently. Context: open +
-  recently-resolved tasks only (cap N) to fit the 8192 ctx.
-- Direct dispatch (the chosen trust model): during its background turn the
-  planner may call registry tools directly — reads freely; writes through
-  `registry.dispatch`, executed only when policy=allow **and** kill switch off
-  **and** no human window, else recorded as a dry-run intent in
-  `actions.jsonl` with `actor=planner`. Budget: ≤8 dispatches per turn.
+  synth alerts (`situation.infra_gaps`: one function, two consumers).
+- `reflect(summary, alerts, lessons, board, gaps, action_vocabulary)` runs off
+  the poll loop via `submit_background` (note: the pool is `max_workers=1` —
+  serialized with daily-say work). The background job **only computes**; the
+  main loop applies results next poll — no second writer to `tasks.json`.
+  (This required `submit_background` to resolve to its worker's return value;
+  it previously discarded it.)
+- LLM output is schema-validated (`validate_plan`) before touching board or
+  `say`; an unknown action is dropped from the proposal (the task stays, the
+  fabricated tool does not), and a payload with nothing usable falls back to
+  the deterministic ranker (`deterministic_candidates`). Context: open +
+  recently-resolved tasks only (capped) to fit the 8192 ctx.
+- Direct dispatch (the chosen trust model): the loop applies a finished turn by
+  dispatching the top tasks' actions — registry tools through
+  `registry.dispatch`, recipe ids through `recipes.run_recipe_id` — executed
+  only when policy allows it **and** the kill switch is off **and** there is no
+  human window, else recorded as a dry-run intent in `actions.jsonl` with
+  `actor=planner`. Budget: ≤8 dispatches per turn (`DISPATCH_BUDGET`).
 - `plan_text` said in-game at most once per day-roll or top-task change — and
   it **subsumes `SAY_THOUGHTS`** (one per-poll say channel, not two).
-- llm.py: add the `"reflexion"` task-registry entry following the existing
-  pattern (`MODEL_REGISTRY` + `_TASK_MODEL_ENV` + `LLM_MODEL_REFLEXION` env).
-- `TASK_BOARD=1` flag, default 0 (opt-in rollout, like `REFLEX_KILL`).
+- llm.py: `MODEL_REGISTRY["reflexion"]` + `_TASK_MODEL_ENV` +
+  `LLM_MODEL_REFLEXION` env, following the existing pattern.
+- `TASK_BOARD=1` flag, default 0 (opt-in rollout, like `REFLEX_KILL`), with
+  `PLANNER_EVERY_POLLS` cadence (default 6).
 - Reflexion's back half: completed/failed tasks feed `lesson_store` via the
-  existing day-roll outcome close, so the board teaches lessons.
+  existing day-roll outcome close, so the board teaches lessons. (Retained as
+  future work: the auto-resolve + audit rows are in place; the lesson write-back
+  is not.)
 
 ### Phase 5 — tool-maker loop (on-the-fly capabilities)
 - The planner proposes new recipes to `memory/capabilities/pending/*.yaml`.
@@ -205,7 +213,7 @@ planner composes recipes instead of generating Python.
 | 1 | `registry.py`, `memory/capability_policy.yaml`, `tests/test_registry.py` | `mcp_client.py` (delete `READ_ONLY_TOOLS`), `config.py` (paths) |
 | 2 | - | `reflex_actor.py`, `memory/capabilities/reflex.yaml` (migrates) |
 | 3 | `recipes.py`, `memory/capabilities/recipes/*.yaml`, `tests/test_recipes.py` | `counselor.py` (shrink 911 → 705), `reflex_actor.py` (recipe executors) |
-| 4 | `tasks.py`, `tests/test_tasks.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
+| 4 | `tasks.py`, `tests/test_tasks.py`, `tests/test_monitor_planner.py` | `monitor.py` (planner hook + say throttle; no other growth), `llm.py`, `config.py` |
 | 5 | `memory/capabilities/pending/`, CLI subcommand | `cli.py`, `dashboard.py` |
 
 ## Complexity accounting
@@ -233,5 +241,8 @@ run protocol, kill switch, dry-run defaults.
   dry-run smoke against RimMolt produces intents and no writes.
 - Phase 4: board survives restart; no duplicate tasks; auto-resolve works;
   say throttled; planner falls back cleanly with `LLM_PROVIDER` unset.
+  Verified live against RimMolt: a reflect turn saw only the one real gap
+  (`no_power`), produced one task, and its dispatch row was a dry-run intent
+  with no writes.
 - Phase 5: propose → validate → dry-run → promote round trip; a promoted
   recipe still does nothing live until its policy is flipped to allow.

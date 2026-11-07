@@ -14,6 +14,7 @@ Done. Created 26 documentation files in `.docs/`:
 | `reflex_actor.py.md` | 135 | Layer 2 reflex actor |
 | `registry.py.md` | 60 | Introspected capability registry + policy |
 | `recipes.py.md` | 120 | Declarative capabilities (recipe interpreter) |
+| `tasks.py.md` | 95 | Planner task board + reflect/apply/dispatch |
 | `reflex_preconditions.py.md` | 45 | Precondition predicates |
 | `llm.py.md` | 55 | LLM integration (Ollama/OpenAI/Anthropic) |
 | `debrief.py.md` | 25 | Debrief generation |

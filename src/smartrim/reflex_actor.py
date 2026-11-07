@@ -20,7 +20,7 @@ import re
 from contextlib import suppress
 from datetime import datetime, timedelta
 
-from smartrim import config, counselor
+from smartrim import config, counselor, situation
 from smartrim import recipes as capability_recipes
 from smartrim import registry as capability_registry
 from smartrim.config import UNSET_RUN_ID
@@ -761,30 +761,16 @@ class ReflexActor:
     # --- entry point ----------------------------------------------------
 
     def _synth_infra_alerts(self, game_state):
-        """Alert-shaped stand-ins for infrastructure gaps the game never warns about."""
-        if not isinstance(game_state, dict):
-            return []
-        out = []
-        if not (game_state.get("beds") or []):
-            out.append({"type": "warning", "category": "no_beds",
-                        "message": "No beds on map — build beds for colonists",
-                        "timestamp": _now()})
-        if not (game_state.get("walls") or []):
-            out.append({"type": "warning", "category": "no_walls",
-                        "message": "No walls on map — build a choke line",
-                        "timestamp": _now()})
-        zones = game_state.get("zones") or []
-        if not any(isinstance(z, dict) and z.get("kind") == "stockpile" for z in zones):
-            out.append({"type": "warning", "category": "no_stockpile",
-                        "message": "No stockpile zone — designate one",
-                        "timestamp": _now()})
-        power = game_state.get("power") or {}
-        grids = power.get("grids") or power.get("powerGrids") or []
-        if not grids:
-            out.append({"type": "warning", "category": "no_power",
-                        "message": "No power grid — needs research and a manual layout",
-                        "timestamp": _now()})
-        return out
+        """Alert-shaped stand-ins for infrastructure gaps the game never warns about.
+
+        The gap predicates live in ``situation.infra_gaps`` so the task board
+        sees exactly the same gaps this layer reacts to.
+        """
+        return [
+            {"type": "warning", "category": gap["category"],
+             "message": gap["message"], "timestamp": _now()}
+            for gap in situation.infra_gaps(game_state)
+        ]
 
     def evaluate(self, alerts, situation, game_state, current_day=None):
         """Run every whitelisted action whose alert matches.

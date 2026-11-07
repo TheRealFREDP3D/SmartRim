@@ -42,10 +42,14 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `LLM_MODEL_DAILY` | `llama3.2:1b-instruct-q4_K_M` | Daily advice model |
 | `LLM_MODEL_DEBRIEF` | `gemma4-e2b-rimworld` | Debrief analysis model |
 | `LLM_MODEL_CHAT` | `qwen3-rimworld` | Chat model |
+| `LLM_MODEL_REFLEXION` | `qwen3-rimworld` | Planner (`reflexion` task) model |
 | `RUN_ID` | `current-run` (sentinel) | Run id; the monitor replaces it at startup |
 | `UNSET_RUN_ID` | `current-run` | Sentinel meaning "no run allocated yet" |
 | `SAY_DAILY_HOURS` | `[6, 18]` | Hours for daily in-game message |
 | `SAY_DAILY_USE_LLM` | `False` | Use LLM for daily advice |
+| `SAY_THOUGHTS` | `False` | Per-poll "thinking" say (subsumed when `TASK_BOARD` is on) |
+| `TASK_BOARD` | `False` | Planner task board (Phase 4); opt-in like `REFLEX_KILL` |
+| `PLANNER_EVERY_POLLS` | `6` | Reflect-turn cadence in polls |
 | `RUN_DAYS` | `11` | Fixed run length (daysPassed target) |
 
 ## Run path helpers

@@ -26,6 +26,10 @@ auto_pauses: int
 reflex_snapshots: int
 run_ended: bool
 last_sig: Any | None  # alert signature for dedup
+planner_future: Any | None      # in-flight reflect turn (Phase 4)
+planner_inputs: Any | None      # the gaps/board/vocabulary that turn was built from
+last_plan_top: str | None       # top task id already said in-game
+last_plan_say_day: str | None
 ```
 
 ## `poll_once(client, state) → PollResult`
@@ -37,6 +41,10 @@ last_sig: Any | None  # alert signature for dedup
 4. **Daily say** → at `SAY_DAILY_HOURS`, call `_say_daily_message()` (briefly unpauses to render)
 5. **Day roll** → new day → write snapshot, close outcomes (advice + reflex), log scheduled advice
 6. **Reflex checks** → `run_reflex_checks(client)` → writes `runtime/<run>/alerts/current.json`
+   6a. **Planner apply** (Phase 4, `TASK_BOARD=1`) → `_apply_planner()` merges a
+   finished reflect turn into `runtime/<run>/tasks.json`, auto-resolves cleared
+   gaps, expires stale tasks, dispatches top actions through the same
+   kill-switch/dry-run gate as reflex, and says the plan on a top-task change.
 7. **Alert signature dedup** → compare to `last_sig`, save new
 8. **Urgent alerts** → if any:
    - Display via `_say_visible()` (unpauses briefly)
@@ -58,6 +66,7 @@ last_sig: Any | None  # alert signature for dedup
 | `_say_daily_message(client, conditions, slot)` | Build + display daily status+advice |
 | `_log_scheduled / _log_urgent` | Write to advice_log |
 | `_advice_context(client, ...)` | Build situation + ranked actions + linked lessons |
+| `_planner_inputs / _submit_planner / _apply_planner` | Phase 4 planner halves: gather in the loop, compute off it, apply on the next poll |
 | `write_run_end(client, ...)` | Final snapshot + run marker |
 | `run_length_reached(days_passed)` | Check if RUN_DAYS reached |
 | `adviser_acts(observe_only)` | True if adviser mode (not observe-only) |

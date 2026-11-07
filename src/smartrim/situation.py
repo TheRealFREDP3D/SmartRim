@@ -220,6 +220,48 @@ def build_situation(snapshot_summary, alerts):
 SEVERITY_ORDER = {"critical": 0, "urgent": 1, "warning": 2, "info": 3}
 
 
+# Infrastructure gaps the game never warns about. One detector, two consumers:
+# the reflex actor turns these into alert-shaped stand-ins, and the task board
+# turns them into work items. Keeping the predicates here means a new gap can
+# never be visible to one layer and invisible to the other.
+INFRA_GAPS = (
+    ("no_beds", lambda gs: not (gs.get("beds") or []),
+     "No beds on map — build beds for colonists"),
+    ("no_walls", lambda gs: not (gs.get("walls") or []),
+     "No walls on map — build a choke line"),
+    ("no_stockpile",
+     lambda gs: not any(isinstance(z, dict) and z.get("kind") == "stockpile"
+                        for z in (gs.get("zones") or [])),
+     "No stockpile zone — designate one"),
+    ("no_power",
+     lambda gs: not ((gs.get("power") or {}).get("grids")
+                     or (gs.get("power") or {}).get("powerGrids")),
+     "No power grid — needs research and a manual layout"),
+)
+
+
+def infra_gaps(game_state):
+    """Infrastructure gaps visible in a game state: ``[{category, message}]``.
+
+    Ignores anything that is not a mapping so callers can pass a half-built
+    state without special-casing it.
+    """
+    if not isinstance(game_state, dict):
+        return []
+    return [
+        {"category": category, "message": message}
+        for category, is_gap, message in INFRA_GAPS
+        if _safe_gap(is_gap, game_state)
+    ]
+
+
+def _safe_gap(predicate, game_state):
+    try:
+        return bool(predicate(game_state))
+    except (AttributeError, TypeError, KeyError, ValueError):
+        return False
+
+
 def rank_actions(alerts, situation, lessons_list, limit=5, store=None, use_semantic_search=True):
     """Rank actions from alerts + retrieved lessons. Deterministic.
 

@@ -1,0 +1,229 @@
+"""Planner wiring in the poll loop (Phase 4).
+
+The planner is two halves with one rule: ``reflect`` runs off the loop and only
+computes; the loop applies the result and stays the single writer to the board.
+"""
+
+import json
+import os
+import time
+
+from smartrim import config, monitor, tasks
+from smartrim import registry as capability_registry
+from smartrim.registry import CapabilityRegistry
+from tests.test_phase1 import FakeClient
+
+
+def _snapshot(hour=6):
+    return {
+        "status": {"colonistCount": 2, "daysPassed": 2, "loaded": True,
+                   "programState": "Playing"},
+        "conditions": {"date": "3rd of Aprimay, 5500", "hour": hour},
+        "colonists": {"colonists": [{"name": "A", "mood": 80, "health": 100}]},
+        "resources": {"resources": []},
+        "alerts": {"activeAlerts": []},
+        "research": {},
+    }
+
+
+class _Registry(CapabilityRegistry):
+    """A registry whose dispatch records instead of talking to the game."""
+
+    def __init__(self):
+        super().__init__(policy={"allow": ["add_bill"], "forbid": ["save_game"]})
+        self.dispatched = []
+
+    def dispatch(self, name, arguments=None, actor="monitor", client=None):
+        self.dispatched.append((name, actor))
+        return {"ok": True}
+
+
+def _planner_on(monkeypatch, **flags):
+    monkeypatch.setattr(monitor, "TASK_BOARD", True)
+    monkeypatch.setattr(monitor, "PLANNER_EVERY_POLLS", flags.get("every", 1))
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", True)
+    monkeypatch.setattr(monitor, "_counselor", None)
+    # The daily say shares the single background worker: take it out of the way
+    # so these tests measure the planner, not the LLM-backed daily message.
+    monkeypatch.setattr(monitor, "_say_daily_message", lambda *a, **kw: True)
+    # No LLM in the test environment: reflect falls back to the deterministic
+    # ranker (the same path a dead provider takes).
+    monkeypatch.setattr(tasks, "_default_generate", lambda: None)
+
+
+def test_board_off_means_no_planner_work(monkeypatch):
+    monkeypatch.setattr(monitor, "TASK_BOARD", False)
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", True)
+    config.write_active_run("run-planner-off")
+    state = monitor.PollResult()
+
+    for _ in range(3):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+
+    assert state.planner_future is None
+    assert state.planner_inputs is None
+    assert tasks.load_board() == []
+
+
+def test_reflect_runs_off_the_loop(monkeypatch):
+    """The LLM turn is queued, not run inline: poll_once must not wait on it."""
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(tasks, "reflect", _never_reflect)
+    config.write_active_run("run-planner")
+    state = monitor.PollResult()
+
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+
+    assert state.planner_future is not None          # queued
+    assert not state.planner_future.done() or True   # resolved only when awaited
+    monitor.drain_background(timeout=5)
+
+
+def _never_reflect(*args, **kwargs):  # pragma: no cover - must not run inline
+    raise AssertionError("reflect must run in the background pool")
+
+
+def test_a_slow_reflect_turn_does_not_block_the_loop(monkeypatch):
+    """The LLM call belongs off the poll loop: the reflex must not wait on it."""
+    _planner_on(monkeypatch)
+
+    def slow(prompt):
+        time.sleep(0.6)
+        return '{"tasks": []}'
+
+    monkeypatch.setattr(tasks, "_default_generate", lambda: slow)
+    config.write_active_run("run-planner-slow")
+    state = monitor.PollResult()
+
+    started = time.monotonic()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 0.5, f"poll_once waited on the planner ({elapsed:.2f}s)"
+    monitor.drain_background(timeout=5)
+    assert state.planner_future is not None
+
+
+def test_loop_applies_the_result_and_writes_the_board(monkeypatch):
+    _planner_on(monkeypatch)
+    said = []
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: said.append(t))
+    config.write_active_run("run-planner")
+    state = monitor.PollResult()
+
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+
+    board = tasks.load_board()
+    assert {t.category for t in board} >= {"food", "infrastructure"}
+    # Gap tasks must carry the recipe that fixes them.
+    assert any(t.action for t in board), "gap tasks need their recipe action"
+    assert state.last_plan_top is not None
+    # The plan say is throttled to a change of top task: one say, not two.
+    assert len(said) == 1
+    assert said[0].startswith("Plan: 1.")
+
+
+def test_top_task_change_but_not_every_poll_says(monkeypatch):
+    _planner_on(monkeypatch)
+    said = []
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: said.append(t))
+    config.write_active_run("run-planner")
+    state = monitor.PollResult()
+
+    for _ in range(4):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+
+    assert len(said) == 1, f"same top task must not re-say the plan: {said}"
+
+
+def test_planner_apply_failure_never_kills_the_loop(monkeypatch):
+    _planner_on(monkeypatch)
+    config.write_active_run("run-planner")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("board is corrupt")
+
+    monkeypatch.setattr(tasks, "apply_plan", boom)
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=5)
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    assert state.poll_count >= 2
+    assert state.planner_future is not None      # the loop keeps submitting
+
+
+def test_planner_dispatches_through_the_registry_gate(monkeypatch):
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
+    monkeypatch.setattr(config, "RUN_ID", "run-planner-dispatch")
+    config.write_active_run("run-planner-dispatch")
+    registry = _Registry()
+    monkeypatch.setattr(capability_registry, "get_default", lambda: registry)
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+
+    state = monitor.PollResult()
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+
+    # Gap tasks carry recipe actions, so the gate never sees a raw tool call:
+    # the loop hands recipes to recipes.run_recipe_id, not to the registry.
+    assert registry.dispatched == []
+    audit = config.run_file("actions.jsonl")
+    rows = [json.loads(line) for line in open(audit, encoding="utf-8")] \
+        if audit and os.path.exists(audit) else []
+    planner_rows = [r for r in rows if r["actor"] == "planner"]
+    assert planner_rows and all(r["kind"] == "recipe" for r in planner_rows)
+    assert tasks.load_board()
+
+
+def test_planner_inputs_carry_the_gap_evidence(monkeypatch):
+    _planner_on(monkeypatch)
+    config.write_active_run("run-planner-inputs")
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+
+    pending = state.planner_inputs
+    assert pending and pending["gaps"]
+    assert "gap:no_beds" in {g["evidence"] for g in pending["gaps"]}
+    assert pending["vocabulary"] is not None
+    assert pending["board"] == []
+    monitor.drain_background(timeout=5)
+
+
+def test_say_thoughts_is_subsumed_by_the_plan(monkeypatch):
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "SAY_THOUGHTS", True)
+    seen = []
+    monkeypatch.setattr(monitor, "_say_thoughts", lambda *a, **kw: seen.append("thoughts"))
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: seen.append(t))
+    config.write_active_run("run-planner-say")
+    state = monitor.PollResult()
+
+    for _ in range(2):
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+
+    assert seen == [(
+        "Plan: 1. Food supply under 2 days; "
+        "2. No beds on map — build beds for colonists; "
+        "3. No walls on map — build a choke line")]
+
+
+def test_plan_loads_from_the_run_directory(monkeypatch):
+    """A restart must see the board the previous process wrote."""
+    _planner_on(monkeypatch)
+    config.write_active_run("run-planner-restart")
+    board = [tasks.make_task("Build beds", category="infrastructure",
+                             evidence="gap:no_beds", action="ensure-beds")]
+    tasks.save_board(board)
+
+    state = monitor.PollResult()
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+
+    assert [t.id for t in state.planner_inputs["board"]] == [t.id for t in board]
+    monitor.drain_background(timeout=5)

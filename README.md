@@ -62,10 +62,18 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
      `runtime/control/last_human_action.json` and defer reflexes for 60 seconds.
    - Reflex actions are audited to `runtime/<run>/actions.jsonl` (gitignored) and never touch
      `advice_log` or `auto_pauses`.
+12. (Optional) Phase 4 planner task board: set `TASK_BOARD=1` in `.env`. The monitor keeps a
+    deduped, auto-resolving board at `runtime/<run>/tasks.json`, reflects on it every
+    `PLANNER_EVERY_POLLS` polls (default 6) using `LLM_MODEL_REFLEXION`, and says the resulting
+    plan in-game once per day-roll or top-task change (it replaces `SAY_THOUGHTS`, not adds to
+    it). A turn's writes go through the same `registry.dispatch` gate as the reflex layer:
+    `REFLEX_KILL=0` and `REFLEX_DRY_RUN=0`, capped at `PLANNER_DISPATCH_BUDGET` per turn, and
+    never when the human acted in the last 60s. With no LLM available the planner falls back to
+    the deterministic gap ranker, so the board works offline. See `docs/modules/tasks.py.md`.
 
 ## Layout
 
-- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config)
+- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks)
 - `schemas/` - JSON schemas for lessons, advice, snapshots
 - `docs/local_llm/ollama/` - Modelfiles for the tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`)
 - `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics); runtime state lives in `runtime/`
@@ -98,7 +106,7 @@ runtime/
   run-010-adv/              # one directory per run
     end.json  meta.json
     snapshots/  timelapse/  debriefs/  candidates/  alerts/
-    advice.jsonl  actions.jsonl  quests.json
+    advice.jsonl  actions.jsonl  quests.json  tasks.json
 ```
 
 `RUN_ID` is allocated by the monitor at startup (`run-NNN-adv` / `run-NNN-obs`)

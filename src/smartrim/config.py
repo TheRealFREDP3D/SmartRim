@@ -93,6 +93,7 @@ NVIDIA_MODEL: str = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b
 LLM_MODEL_DAILY: str = os.getenv("LLM_MODEL_DAILY", "llama3.2:1b-instruct-q4_K_M")
 LLM_MODEL_DEBRIEF: str = os.getenv("LLM_MODEL_DEBRIEF", "gemma4-e2b-rimworld")
 LLM_MODEL_CHAT: str = os.getenv("LLM_MODEL_CHAT", "qwen3-rimworld")
+LLM_MODEL_REFLEXION: str = os.getenv("LLM_MODEL_REFLEXION", "qwen3-rimworld")
 
 # Run identity for advice logging.
 # UNSET_RUN_ID is a sentinel meaning "the monitor has not allocated a run yet".
@@ -106,6 +107,12 @@ SAY_DAILY_HOURS: list[int] = [int(h.strip()) for h in os.getenv("SAY_DAILY_HOURS
 SAY_DAILY_USE_LLM: bool = os.getenv("SAY_DAILY_USE_LLM", "0") == "1"
 # Verbose in-game "thinking": say the situation + ranked actions every poll.
 SAY_THOUGHTS: bool = os.getenv("SAY_THOUGHTS", "0") == "1"
+# Planner task board (Phase 4). When on, the monitor keeps a deduped, auto-resolving
+# task board (runtime/<run>/tasks.json), reflects on it every PLANNER_EVERY_POLLS
+# polls, and says the resulting plan. Subsumes SAY_THOUGHTS (the plan replaces the
+# raw thinking line). Dispatch still obeys REFLEX_DRY_RUN / REFLEX_KILL.
+TASK_BOARD: bool = os.getenv("TASK_BOARD", "0") == "1"
+PLANNER_EVERY_POLLS: int = int(os.getenv("PLANNER_EVERY_POLLS", "6"))
 
 # Fixed run length for comparable runs (see RUN-PROTOCOL.md).
 # Definition: the 1st day is Day 1, then 10 full days must complete after it.

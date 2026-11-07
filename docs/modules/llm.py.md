@@ -14,6 +14,7 @@ Graceful degradation: works without any LLM provider.
 | Daily advice | `LLM_MODEL_DAILY` | `llama3.2:1b-instruct-q4_K_M` |
 | Debrief | `LLM_MODEL_DEBRIEF` | `gemma4-e2b-rimworld` |
 | Chat | `LLM_MODEL_CHAT` | `qwen3-rimworld` |
+| Reflexion (planner) | `LLM_MODEL_REFLEXION` | `qwen3-rimworld` |
 
 ## Functions
 
