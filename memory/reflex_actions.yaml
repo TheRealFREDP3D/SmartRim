@@ -26,6 +26,38 @@ reflex_actions:
     kill_switch_env: REFLEX_KILL
     preconditions:
       - has_unassigned_colonist
+  - id: ensure-beds
+    alert_match:
+      category: "no_beds"
+    action_type: ensure_beds
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    preconditions:
+      - has_no_beds
+  - id: ensure-walls
+    alert_match:
+      category: "no_walls"
+    action_type: ensure_walls
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    preconditions:
+      - has_no_walls
+  - id: ensure-stockpile
+    alert_match:
+      category: "no_stockpile"
+    action_type: ensure_stockpile
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    preconditions:
+      - has_no_stockpile
+  - id: ensure-power
+    alert_match:
+      category: "no_power"
+    action_type: ensure_power
+    dry_run: true
+    kill_switch_env: REFLEX_KILL
+    preconditions:
+      - has_no_power
   - id: rescue-downed
     alert_match:
       label_contains: ["downed", "incapacitated"]

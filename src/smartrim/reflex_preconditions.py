@@ -130,6 +130,36 @@ def has_research_idle_alert(game_state) -> bool:
     return "research project" in text or "no research" in text
 
 
+def has_no_beds(game_state) -> bool:
+    """No bed building exists on the map yet (early colony)."""
+    beds = (game_state.get("beds") or []) if isinstance(game_state, dict) else []
+    return not beds
+
+
+def has_no_walls(game_state) -> bool:
+    """No wall/sandbag segment exists on the map yet."""
+    walls = (game_state.get("walls") or []) if isinstance(game_state, dict) else []
+    return not walls
+
+
+def has_no_stockpile(game_state) -> bool:
+    """No stockpile zone exists on the map yet."""
+    zones = (game_state.get("zones") or []) if isinstance(game_state, dict) else []
+    return not any(
+        isinstance(z, dict) and z.get("kind") == "stockpile" for z in zones
+    )
+
+
+def has_no_power(game_state) -> bool:
+    """No power grid/battery exists on the map yet."""
+    power = game_state.get("power") if isinstance(game_state, dict) else None
+    if isinstance(power, dict):
+        grids = power.get("grids") or power.get("powerGrids") or []
+        if grids:
+            return False
+    return True
+
+
 PRECONDITIONS = {
     "has_raid_alert": has_raid_alert,
     "has_fire_alert": has_fire_alert,
@@ -140,4 +170,8 @@ PRECONDITIONS = {
     "has_downed_colonist": has_downed_colonist,
     "has_food_alert": has_food_alert,
     "has_research_idle_alert": has_research_idle_alert,
+    "has_no_beds": has_no_beds,
+    "has_no_walls": has_no_walls,
+    "has_no_stockpile": has_no_stockpile,
+    "has_no_power": has_no_power,
 }

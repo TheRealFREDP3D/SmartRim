@@ -36,6 +36,17 @@ def _write(path, data):
             json.dump(data, f)
 
 
+# Infrastructure that already exists, so evaluate() does not synthesize the
+# "no beds / no walls / no stockpile / no power" gap alerts. Tests that use
+# this keep their focus on the alert they actually care about.
+_INFRA_PRESENT = {
+    "beds": [{"id": 1}],
+    "walls": [{"id": 2}],
+    "zones": [{"kind": "stockpile", "id": 3}],
+    "power": {"grids": [{"id": 4}]},
+}
+
+
 class _FakeCounselor:
     """Records calls instead of hitting the MCP."""
 
@@ -117,12 +128,17 @@ class _Env:
 
 
 class TestReflexWhitelist(unittest.TestCase):
-    def test_loads_seven_actions(self):
+    def test_loads_eleven_actions(self):
         actions = {a.id: a for a in load_reflex_actions()}
-        self.assertEqual(len(actions), 7)
+        self.assertEqual(len(actions), 11)
         ids = set(actions)
-        self.assertEqual(ids, {"draft-and-focus-fire", "designate-firefighting", "assign-beds-to-unassigned", "rescue-downed", "prioritize-treatment", "ensure-food-supply", "set-research-project"})
-        live = {"draft-and-focus-fire", "ensure-food-supply", "set-research-project"}
+        self.assertEqual(ids, {"draft-and-focus-fire", "designate-firefighting",
+                               "assign-beds-to-unassigned", "ensure-beds",
+                               "ensure-walls", "ensure-stockpile", "ensure-power",
+                               "rescue-downed", "prioritize-treatment",
+                               "ensure-food-supply", "set-research-project"})
+        live = {"draft-and-focus-fire", "ensure-beds", "ensure-walls",
+                "ensure-stockpile", "ensure-food-supply", "set-research-project"}
         for a in actions.values():
             self.assertEqual(a.dry_run, a.id not in live, a.id)
         raid = {"label": "Raid incoming!", "category": "game_alert", "message": "Raid incoming!"}
@@ -240,7 +256,7 @@ class TestAttemptCooldown(unittest.TestCase):
                             pause_file=self.pause_file, counselor_mod=counselor)
         alerts = [{"type": "warning", "category": "food_low",
                    "message": "Food stock low (17 units)"}]
-        game_state = {"colonists": [], "alerts": []}
+        game_state = {"colonists": [], "alerts": [], **_INFRA_PRESENT}
         first = actor.evaluate(alerts, {}, game_state)
         second = actor.evaluate(alerts, {}, game_state)
         self.assertNotEqual(first[0].get("skipped_reason"), "cooldown")
@@ -313,7 +329,32 @@ class TestPreconditions(unittest.TestCase):
             "has_shooter_above_5", "none_drafted",
             "has_wounded_colonist", "has_downed_colonist", "has_food_alert",
             "has_research_idle_alert",
+            "has_no_beds", "has_no_walls", "has_no_stockpile", "has_no_power",
         })
+
+    def test_infra_gap_preconditions(self):
+        from smartrim.reflex_preconditions import (
+            has_no_beds,
+            has_no_power,
+            has_no_stockpile,
+            has_no_walls,
+        )
+
+        empty = {}
+        self.assertTrue(has_no_beds(empty))
+        self.assertTrue(has_no_walls(empty))
+        self.assertTrue(has_no_stockpile(empty))
+        self.assertTrue(has_no_power(empty))
+        full = {
+            "beds": [{"id": 1}],
+            "walls": [{"id": 2}],
+            "zones": [{"kind": "stockpile", "id": 3}],
+            "power": {"grids": [{"id": 4}]},
+        }
+        self.assertFalse(has_no_beds(full))
+        self.assertFalse(has_no_walls(full))
+        self.assertFalse(has_no_stockpile(full))
+        self.assertFalse(has_no_power(full))
 
     def test_has_downed_colonist(self):
         self.assertTrue(has_downed_colonist({"colonists": [{"downed": True}]}))
@@ -356,6 +397,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert", "message": "Raid incoming!"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs, current_day="10th of Septober, 5500")
         self.assertEqual(len(results), 1)
@@ -364,7 +406,11 @@ class TestReflexActor(unittest.TestCase):
         self.assertTrue(r["precondition_result"])
         self.assertTrue(r["dry_run"])
         self.assertFalse(r["executed"])
-        self.assertEqual(counselor.calls, [])  # no MCP write in dry-run
+        # Dry-run performs no MCP *writes*; it may still say the intent so the
+        # player sees what the sidecar would do (read-only chat).
+        writes = [c for c in counselor.calls if c[0] != "say"]
+        self.assertEqual(writes, [])
+        self.assertTrue(any(c[0] == "say" for c in counselor.calls))
         recs = self._read_actions()
         self.assertEqual(len(recs), 1)
         self.assertEqual(recs[0]["action"], "draft_and_focus_fire")
@@ -383,6 +429,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(len(results), 1)
@@ -399,6 +446,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"id": f"Human{i}", "name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(len(results), 1)
@@ -423,6 +471,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(results[0]["skipped_reason"], "human_window")
@@ -440,6 +489,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertIsNone(results[0]["skipped_reason"])
@@ -457,6 +507,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs, current_day=day)
         self.assertEqual(results[0]["skipped_reason"], "paused")
@@ -471,6 +522,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs, current_day="10th of Septober, 5500")
         self.assertFalse(os.path.exists(self.pause_file))  # cleared by day roll
@@ -507,6 +559,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         actor.evaluate(gs["alerts"], {}, gs)
         actor.evaluate(gs["alerts"], {}, gs)  # same poll situation again
@@ -595,6 +648,7 @@ class TestReflexActor(unittest.TestCase):
         gs = {
             "colonists": [{"name": "A", "health": 100, "job": "Hunter", "downed": False}],  # < 5 shooters
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
         }
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(results[0]["skipped_reason"], "preconditions")
@@ -648,7 +702,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
     def _run_food(self, counselor):
         alerts = [{"type": "warning", "category": "food_low",
                    "message": "Food stock low (13 units)"}]
-        game_state = {"alerts": [{"label": "Food stock low (13 units)"}], "colonists": []}
+        game_state = {"alerts": [{"label": "Food stock low (13 units)"}], "colonists": [],
+                      **_INFRA_PRESENT}
         return self._actor(counselor).evaluate(alerts, {}, game_state)
 
     def _audit(self):

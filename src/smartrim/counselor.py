@@ -313,6 +313,151 @@ def assign(colonist, building_id):
     return _call("assign_building", {"pawn": colonist, "building": building_id})
 
 
+# === Colony infrastructure (early-game reflex helpers) ===
+
+# Building defs the sidecar may place. Kept in one place so the whitelist and
+# the executor agree on what "a bed" or "a wall" means.
+BED_DEF = "Bed"
+WALL_DEF = "Wall"
+SAND_BAG_DEF = "Sandbag"
+STOCKPILE_DEF = "Designator_ZoneAddStockpile_Resources"
+
+# How many days of cooked food a new colony must aim for before it can relax.
+FOOD_DAYS_TARGET = 3
+
+
+def _beds():
+    """List existing bed buildings on the map. Tolerates every list_things shape."""
+    r = _call("list_things", {"category": "bed", "limit": 200})
+    if isinstance(r, dict):
+        return r.get("things") or r.get("beds") or r.get("items") or []
+    return r if isinstance(r, list) else []
+
+
+def _unassigned_colonists():
+    """Colonists with no bed assigned, excluding downed."""
+    out = []
+    for c in (colonists().get("colonists", []) if isinstance(colonists(), dict) else []):
+        if not isinstance(c, dict):
+            continue
+        if c.get("downed"):
+            continue
+        if c.get("bed_id") or c.get("bed"):
+            continue
+        out.append(c)
+    return out
+
+
+def _free_cells_near(center, radius=6, occupied=None):
+    """Yield (x, z) cells near center that are not already occupied.
+
+    Uses a cheap get_area summary when available; falls back to a plain ring.
+    """
+    occupied = occupied or set()
+    cx, cz = center
+    for dz in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            x, z = cx + dx, cz + dz
+            if (x, z) in occupied:
+                continue
+            yield x, z
+
+
+def _occupied_cells():
+    """Best-effort set of (x, z) cells already holding a building."""
+    cells = set()
+    for category in ("bed", "wall", "furniture", "building"):
+        r = _call("list_things", {"category": category, "limit": 500})
+        items = []
+        if isinstance(r, dict):
+            items = r.get("things") or r.get("items") or r.get("buildings") or []
+        elif isinstance(r, list):
+            items = r
+        for t in items:
+            if not isinstance(t, dict):
+                continue
+            x, z = t.get("x"), t.get("z")
+            if isinstance(x, int) and isinstance(z, int):
+                cells.add((x, z))
+    return cells
+
+
+def ensure_beds(count=None, stuff="WoodLog"):
+    """Build beds for every unassigned colonist near the colony center.
+
+    Returns (ok, detail). A bed is only placed when no bed building exists for
+    that colonist and a free, buildable cell is found. Never raises.
+    """
+    unassigned = _unassigned_colonists()
+    if not unassigned:
+        return True, "all colonists already assigned to beds"
+    need = count if count else len(unassigned)
+    existing = len(_beds())
+    if existing >= need:
+        return False, f"{existing} beds exist but {need} colonists are unassigned (assign manually)"
+    center = _colony_center()
+    if not center:
+        return False, "no colonists on map (cannot place beds)"
+    occupied = _occupied_cells()
+    placed = 0
+    reasons = []
+    for cell in _free_cells_near(center, radius=8, occupied=occupied):
+        if placed >= need - existing:
+            break
+        x, z = cell
+        r = build(BED_DEF, x, z, stuff=stuff, verify=True)
+        if isinstance(r, dict) and r.get("ok"):
+            placed += 1
+            occupied.add((x, z))
+        else:
+            detail = (r.get("reason") or r.get("warning") or "build failed") if isinstance(r, dict) else "build failed"
+            reasons.append(f"({x},{z}): {detail}")
+            if len(reasons) > 3:
+                break
+    if placed:
+        return True, f"placed {placed} bed(s)"
+    return False, "; ".join(reasons) or "no buildable cell found for beds"
+
+
+def ensure_walls(count=None, stuff="WoodLog"):
+    """Place a short sandbag/wall choke line near the colony center.
+
+    Returns (ok, detail). Defensive reflex: only fires when there is no wall
+    at all within the footprint, so it never rebuilds existing defenses.
+    """
+    center = _colony_center()
+    if not center:
+        return False, "no colonists on map (cannot place defenses)"
+    existing = _call("list_things", {"category": "wall", "limit": 50})
+    walls = (existing.get("things") or existing.get("items") or []) if isinstance(existing, dict) else (existing if isinstance(existing, list) else [])
+    if walls:
+        return False, f"{len(walls)} wall segment(s) already present"
+    cx, cz = center
+    length = 6
+    x1, z1 = cx - length, cz - length
+    x2, z2 = cx + length, cz + length
+    r = build_wall(x1, z1, x2, z2, stuff=stuff)
+    if isinstance(r, dict) and r.get("ok"):
+        return True, f"choke wall placed at ({x1},{z1})-({x2},{z2})"
+    return False, (r.get("error") or "wall build failed") if isinstance(r, dict) else "wall build failed"
+
+
+def ensure_stockpile(count=1):
+    """Designate a stockpile zone near the colony center if none exists."""
+    zones_result = zones()
+    existing = _zone_ids(zones_result, kind="stockpile")
+    if existing:
+        return False, "stockpile zone already present"
+    center = _colony_center()
+    if not center:
+        return False, "no colonists on map (cannot place stockpile)"
+    cx, cz = center
+    r = stockpile(cx - 8, cz - 8, cx + 8, cz + 8)
+    if _is_error(r):
+        return False, f"stockpile designate failed: {r.get('error')}"
+    return True, "stockpile zone designated"
+
+
 # === Research ===
 
 def set_research(project):
@@ -698,6 +843,10 @@ def game_state():
     r = _safe(resources)
     res = _safe(research)
     col = _safe(colonists)
+    beds = _safe(lambda: _call("list_things", {"category": "bed", "limit": 500}))
+    walls = _safe(lambda: _call("list_things", {"category": "wall", "limit": 500}))
+    zones_r = _safe(zones)
+    power_r = _safe(power)
 
     def g(d, *keys, default=None):
         cur = d
@@ -708,6 +857,11 @@ def game_state():
             if cur is None:
                 return default
         return cur
+
+    def _things(r):
+        if isinstance(r, dict):
+            return r.get("things") or r.get("items") or r.get("buildings") or []
+        return r if isinstance(r, list) else []
 
     return {
         "colony": g(s, "colonyName"),
@@ -723,6 +877,10 @@ def game_state():
         "wealth": g(r, "wealthTotal"),
         "research": (res.get("current", {}).get("label") if isinstance(res, dict) and res.get("current") else None),
         "research_progress": (res.get("current", {}).get("progressPercent", 0) if isinstance(res, dict) and res.get("current") else 0),
+        "beds": _things(beds),
+        "walls": _things(walls),
+        "zones": _zone_list(zones_r),
+        "power": power_r if isinstance(power_r, dict) else {},
     }
 
 

@@ -23,6 +23,7 @@ from smartrim.config import (
     RUN_ID,
     SAY_DAILY_HOURS,
     SAY_DAILY_USE_LLM,
+    SAY_THOUGHTS,
     UNSET_RUN_ID,
     URGENT_KEYWORDS,
     allocate_run_id,
@@ -570,6 +571,45 @@ def _advice_context(client, status_now, conditions, alerts):
     return snap_summary, situation, actions, linked
 
 
+def _say_thoughts(client, status_now, conditions, alerts, day_label):
+    """Display the sidecar's reasoning + ranked actions via the in-game say.
+
+    Read-only and observational: never pauses. The player sees what the monitor
+    is thinking and what it would do, every poll, when SAY_THOUGHTS=1.
+    """
+    snap_summary, situation, actions, linked = _advice_context(
+        client, status_now, conditions, alerts)
+    days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
+    colonists = snap_summary.get("colonist_count", "?")
+    min_mood = snap_summary.get("min_mood")
+    min_health = snap_summary.get("min_health")
+    food_days = snap_summary.get("food_days")
+    med = snap_summary.get("medicine_count", "?")
+    alert_msgs = [a.get("message", "") for a in (alerts or [])]
+    alert_str = "; ".join(alert_msgs) if alert_msgs else "none"
+    lines = [
+        (
+            f"SmartRim thinking (Day {day_label or '?'}, {days_now} days): "
+            f"{colonists} colonists, min mood {min_mood}%, min health {min_health}%, "
+            f"food {food_days} days, medicine {med}."
+        ),
+        f"Alerts: {alert_str}",
+    ]
+    if situation:
+        lines.append(f"Situation: {situation}")
+    if actions:
+        ranked = "; ".join(
+            f"{a.get('rank', i+1)}. {a.get('action', '')}"
+            for i, a in enumerate(actions[:3])
+        )
+        lines.append(f"Recommended: {ranked}")
+    else:
+        lines.append("Recommended: none")
+    if linked:
+        lines.append(f"Lessons: {', '.join(linked)}")
+    _say_visible(client, " | ".join(lines))
+
+
 OBSERVE_ONLY = os.getenv("OBSERVE_ONLY", "0") == "1"
 
 
@@ -843,6 +883,16 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
         if alert_dir:
             with open(os.path.join(alert_dir, "current.json"), "w") as f:
                 json.dump(alerts, f, indent=2)
+
+        # Verbose in-game "thinking": say the situation + ranked actions every
+        # poll so the player sees the sidecar's reasoning and what it would do.
+        # Read-only (no pause), so it runs in every mode. Off by default.
+        if SAY_THOUGHTS:
+            try:
+                _say_thoughts(client, status_now, conditions, alerts, current_day)
+            except (McpError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"say_thoughts error: {e}")
 
         # Reflex first: act on this poll's alerts before the LLM-backed advice
         # work below, which can take minutes with a slow provider. Reflex acts

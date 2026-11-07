@@ -73,7 +73,8 @@ ATTEMPT_COOLDOWN_SECONDS = int(os.getenv("REFLEX_COOLDOWN_SECONDS", "600"))
 EXECUTE_ACTIONS = (
     "draft_and_focus_fire", "designate_firefighting", "assign_beds",
     "rescue_downed", "prioritize_treatment", "ensure_food_supply",
-    "set_research_project",
+    "set_research_project", "ensure_beds", "ensure_walls",
+    "ensure_stockpile", "ensure_power",
 )
 
 FOOD_CROPS = ("rice", "potato", "corn", "pumpkin")
@@ -500,6 +501,14 @@ class ReflexActor:
                 if isinstance(c, dict) and not c.get("bed_id") and not c.get("bed")
             )
             return f"SmartRim: {unassigned} unassigned colonist(s) — assign beds ({label})"
+        if at == "ensure_beds":
+            return f"SmartRim: no beds on map ({label}) — building beds near the colony"
+        if at == "ensure_walls":
+            return f"SmartRim: no walls on map ({label}) — building a choke line near the colony"
+        if at == "ensure_stockpile":
+            return f"SmartRim: no stockpile zone ({label}) — designating one near the colony"
+        if at == "ensure_power":
+            return f"SmartRim: no power grid ({label}) — power needs research and a manual layout"
         if at == "ensure_food_supply":
             return f"SmartRim: food low ({label}) — checking rice zone and cooking bill"
         if at == "set_research_project":
@@ -524,6 +533,14 @@ class ReflexActor:
                 ok = self._exec_ensure_food_supply(game_state)
             elif at == "set_research_project":
                 ok = bool(self.counselor.ensure_research_project())
+            elif at == "ensure_beds":
+                ok = self._exec_ensure_beds(game_state)
+            elif at == "ensure_walls":
+                ok = self._exec_ensure_walls(game_state)
+            elif at == "ensure_stockpile":
+                ok = self._exec_ensure_stockpile(game_state)
+            elif at == "ensure_power":
+                ok = self._exec_ensure_power(game_state)
             else:
                 ok = False
                 self.last_error = f"no executor for {at}"
@@ -534,6 +551,44 @@ class ReflexActor:
         if not ok and self.last_error is None:
             self.last_error = f"{at} returned false"
         return ok
+
+    # --- colony infrastructure -------------------------------------------
+
+    def _exec_ensure_beds(self, game_state):
+        """Build beds for unassigned colonists near the colony center."""
+        ok, detail = self.counselor.ensure_beds()
+        if not ok:
+            self.last_error = detail
+        return ok
+
+    def _exec_ensure_walls(self, game_state):
+        """Place a choke wall/sandbag line when the colony has no defense at all."""
+        ok, detail = self.counselor.ensure_walls()
+        if not ok:
+            self.last_error = detail
+        return ok
+
+    def _exec_ensure_stockpile(self, game_state):
+        """Designate a stockpile zone when none exists yet."""
+        ok, detail = self.counselor.ensure_stockpile()
+        if not ok:
+            self.last_error = detail
+        return ok
+
+    def _exec_ensure_power(self, game_state):
+        """Say a reminder when the colony has no power grid yet.
+
+        Power infrastructure needs a researched tech and a planned layout, so
+        the sidecar reminds instead of blindly placing a solar panel.
+        """
+        self.last_error = "power grid requires research + manual layout"
+        return False
+
+    def _exec_assign_beds(self, game_state):
+        # Bed building IDs are not carried by the alert; never issue a blind
+        # assign. Player assigns manually after the say.
+        self.last_error = "bed building ids not on the alert; assignment is manual"
+        return False
 
     def _exec_rescue_downed(self, game_state):
         """Order an able colonist to rescue each downed colonist."""
@@ -636,12 +691,6 @@ class ReflexActor:
         self.last_error = "fire cells not on the alert; designation is manual"
         return False
 
-    def _exec_assign_beds(self, game_state):
-        # Bed building IDs are not carried by the alert; never issue a blind
-        # assign. Player assigns manually after the say.
-        self.last_error = "bed building ids not on the alert; assignment is manual"
-        return False
-
     # --- audit ----------------------------------------------------------
 
     def _write_audit(self, result):
@@ -665,11 +714,41 @@ class ReflexActor:
 
     # --- entry point ----------------------------------------------------
 
+    def _synth_infra_alerts(self, game_state):
+        """Alert-shaped stand-ins for infrastructure gaps the game never warns about."""
+        if not isinstance(game_state, dict):
+            return []
+        out = []
+        if not (game_state.get("beds") or []):
+            out.append({"type": "warning", "category": "no_beds",
+                        "message": "No beds on map — build beds for colonists",
+                        "timestamp": _now()})
+        if not (game_state.get("walls") or []):
+            out.append({"type": "warning", "category": "no_walls",
+                        "message": "No walls on map — build a choke line",
+                        "timestamp": _now()})
+        zones = game_state.get("zones") or []
+        if not any(isinstance(z, dict) and z.get("kind") == "stockpile" for z in zones):
+            out.append({"type": "warning", "category": "no_stockpile",
+                        "message": "No stockpile zone — designate one",
+                        "timestamp": _now()})
+        power = game_state.get("power") or {}
+        grids = power.get("grids") or power.get("powerGrids") or []
+        if not grids:
+            out.append({"type": "warning", "category": "no_power",
+                        "message": "No power grid — needs research and a manual layout",
+                        "timestamp": _now()})
+        return out
+
     def evaluate(self, alerts, situation, game_state, current_day=None):
         """Run every whitelisted action whose alert matches.
 
         Returns a list of per-action result dicts. Never raises.
         """
+        # Synthesize infrastructure alerts from the enriched game_state so the
+        # whitelist can match "no beds / no walls / no stockpile / no power"
+        # even though the game never fires an alert for those gaps.
+        alerts = list(alerts or []) + self._synth_infra_alerts(game_state)
         results = []
         for action in self.actions:
             matched = [a for a in (alerts or []) if action.matches(a)]
@@ -715,6 +794,13 @@ class ReflexActor:
                 intent = self._say_intent(action, alert, game_state)
                 if dry:
                     logger.info("REFLEX dry-run: would have %s for %s", action.action_type, alert_id)
+                    # Dry-run means no game state change, but the intent is still a
+                    # read-only chat message — say it so the player sees what the
+                    # sidecar is about to do (and would do with REFLEX_DRY_RUN=0).
+                    try:
+                        self.counselor.say(intent)
+                    except Exception as e:  # say must not block the audit
+                        logger.debug("reflex dry-run say failed: %s", e)
                     self._write_audit({**base, "precondition_result": True, "dry_run": True,
                                        "executed": False, "outcome_check_at": None,
                                        "outcome_status": None})

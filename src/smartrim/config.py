@@ -96,6 +96,8 @@ RUN_ID: str = os.getenv("RUN_ID", UNSET_RUN_ID)
 SAY_DAILY_HOURS: list[int] = [int(h.strip()) for h in os.getenv("SAY_DAILY_HOURS", "6,18").split(",") if h.strip().isdigit()]
 # Use local LLM (Ollama) for daily advice instead of rule-based heuristics
 SAY_DAILY_USE_LLM: bool = os.getenv("SAY_DAILY_USE_LLM", "0") == "1"
+# Verbose in-game "thinking": say the situation + ranked actions every poll.
+SAY_THOUGHTS: bool = os.getenv("SAY_THOUGHTS", "0") == "1"
 
 # Fixed run length for comparable runs (see RUN-PROTOCOL.md).
 # Definition: the 1st day is Day 1, then 10 full days must complete after it.
