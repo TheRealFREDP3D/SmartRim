@@ -51,8 +51,30 @@ def get_store(backend: str = "sqlite", **kwargs) -> LessonStore:
 ```
 
 ## Helpers
-- `_normalize_list(val)` — normalize list/singleton to list (shared with situation.py)
-- `_ci_contains(allowed, value)` — case-insensitive membership for trigger fields
+- `_normalize_list(val)` - normalize list/singleton to list (shared with situation.py)
+- `_ci_contains(allowed, value)` - case-insensitive membership for trigger fields
+
+## Editing (`update_lesson`)
+```python
+EDITABLE_LESSON_FIELDS = (title, recommendation, rationale, status, tags,
+                          confidence, phases, threats, resources,
+                          difficulty, storyteller)
+
+update_lesson(lesson_id, changes, path=None, actor="dashboard", note="")
+    -> (ok, detail)
+```
+The single writer path for a **UI edit** of `memory/lessons.jsonl`:
+
+- loads through `JsonlLessonStore`, merges the changed fields (the trigger slices
+  merge into `lesson.trigger`, tags/confidence are coerced, `last_updated`
+  moves);
+- validates the merged record with `situation.validate_lesson` **before**
+  writing, so a schema violation leaves the file untouched;
+- refuses anything outside `EDITABLE_LESSON_FIELDS` — the id, the outcome
+  counters (`times_*`) and `source_runs` belong to the learning loop, so an edit
+  cannot rewrite history or reset a track record;
+- appends a row to `runtime/control/memory-edits.jsonl` with the actor, the
+  changed fields and an optional note, because this file is git-reviewed.
 
 ## Sync
 ```python

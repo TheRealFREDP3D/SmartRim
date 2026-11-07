@@ -64,7 +64,7 @@ memory/capabilities/
 
 ## Tests
 
-35 test modules, 634 tests, no external services required (the live server is
+36 test modules, 664 tests, no external services required (the live server is
 optional and used only for smoke checks):
 
 - `test_registry.py` — catalog fixtures, policy resolution, no stale names
@@ -75,6 +75,7 @@ optional and used only for smoke checks):
 - `test_capability_store.py` - proposals, promote/reject, CLI
 - `test_survey.py` - the survey artifact, spatial findings, the needs gate
 - `test_blueprints.py` - promotion, judging, retrieval, the task->blueprint loop
+- `test_memory_edit.py` - editing lessons and blueprints from a UI, plus the edit trail
 - `test_monitor_planner.py` — the planner wiring in the poll loop
 - `test_reflex_actor.py`, `test_counselor_*.py`, `test_pipeline.py`,
   `test_bundle_v3.py`, `test_advice_maintenance.py`, … — the existing surface

@@ -109,10 +109,22 @@ prompt_lines(blueprints, limit=3) / summary() / rebuild_index()
   `tasks.close_board_outcomes` — the closed loop from a task's outcome back to
   the layout it used.
 
+## Editing (`edit`)
+```python
+EDITABLE_BLUEPRINT_FIELDS = (title, description, tags, notes, kind, outcome,
+                             section)
+edit(bid, changes, actor="dashboard", note="") -> (ok, detail)
+```
+Same contract as the lesson edit: validate first, refuse anything outside the
+editable set, and record the edit in the trail. The read-only set is the
+blueprint's **evidence** — `ascii`, `legend`, `bounds`, `center` and the
+`source_*` provenance — because a UI must not rewrite what the agent saw. A
+section change moves the file and removes the old one, so the loader never finds
+a stale record.
+
 ## Tests
-`tests/test_blueprints.py` (37 tests): promotion from a survey (verbatim grid,
-fine-layer preference, duplicate/bad-section/bad-kind refusals), persistence and
-round-trip, filters, a corrupt file being skipped, judging (helped/failed/
-needs_review, notes appended), retirement, `usable`, retrieval ranking, the
-tool-maker prompt, the task→blueprint closed loop (including a missing blueprint
-never blocking the lesson verdict), and the derived index.
+`tests/test_memory_edit.py` (30 tests) covers both edit paths: field edits,
+trigger-slice merging, coercion, schema refusal before a write, locked fields on
+both record types, a section move, counters surviving an edit, the edit trail
+(ordering, bounded, unwritable-not-fatal), and that the verdict arithmetic is
+shared between layouts and lessons.

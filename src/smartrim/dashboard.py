@@ -729,6 +729,63 @@ def lesson_explorer_tab():
             st.markdown(f"**Used Count:** {row.get('times_applied', 0)}")
             st.markdown(f"**Helped Count:** {row.get('times_helped', 0)}")
             st.markdown(f"**Failed Count:** {row.get('times_failed', 0)}")
+            _lesson_edit_form(row)
+
+
+def _lesson_edit_form(row):
+    """Edit one lesson through the store that owns lessons.jsonl.
+
+    Only operator-owned fields are offered: the id, the outcome counters and the
+    source-run lineage belong to the learning loop, so an edit here cannot
+    rewrite history or reset a track record. Every save is validated against the
+    lesson schema *before* the file is touched, and recorded in the edit trail.
+    """
+    from smartrim.lesson_store import update_lesson
+
+    lesson_id = row.get("id")
+    trigger = row.get("trigger") or {}
+    if not isinstance(trigger, dict):
+        trigger = {}
+    statuses = ["active", "needs_review", "retired", "draft"]
+    current_status = str(row.get("status") or "active")
+    with st.form(key=f"lesson-edit-{lesson_id}"):
+        st.caption("Editing rewrites memory/lessons.jsonl. The id, the outcome "
+                   "counters and the source-run lineage are not editable.")
+        title = st.text_input("Title", value=str(row.get("title") or ""))
+        recommendation = st.text_area(
+            "Recommendation", value=str(row.get("recommendation") or ""),
+            height=90)
+        rationale = st.text_area(
+            "Rationale", value=str(row.get("rationale") or ""), height=90)
+        status = st.selectbox(
+            "Status", statuses,
+            index=statuses.index(current_status) if current_status in statuses else 0)
+        tags = st.text_input("Tags (comma-separated)",
+                             value=", ".join(row.get("tags") or []))
+        confidence = st.number_input(
+            "Confidence", min_value=0.0, max_value=1.0, step=0.05,
+            value=float(row.get("confidence") or 0.0))
+        phases = st.text_input(
+            "Trigger phases (comma-separated)",
+            value=", ".join(trigger.get("phases") or []))
+        threats = st.text_input(
+            "Trigger threats (comma-separated)",
+            value=", ".join(trigger.get("threats") or []))
+        note = st.text_input("Note for the edit trail (optional)")
+        if st.form_submit_button(f"Save {lesson_id}"):
+            ok, detail = update_lesson(lesson_id, {
+                "title": title,
+                "recommendation": recommendation,
+                "rationale": rationale,
+                "status": status,
+                "tags": tags,
+                "confidence": confidence,
+                "phases": phases,
+                "threats": threats,
+            }, note=note)
+            (st.success if ok else st.error)(detail)
+            if ok:
+                st.cache_data.clear()
 
 
 def run_history_tab():
@@ -1006,6 +1063,54 @@ def blueprints_tab():
                 ok, detail = _blueprints.judge(key, "failed")
                 (st.success if ok else st.error)(detail)
                 st.cache_data.clear()
+            _blueprint_edit_form(blueprint)
+
+
+def _blueprint_edit_form(blueprint):
+    """Edit one blueprint through its store.
+
+    ``ascii``, ``legend``, ``bounds``, ``center`` and the ``source_*``
+    provenance are evidence — the survey the layout came from — so they are
+    read-only here: a UI must not rewrite what the agent actually saw. Everything
+    operator-owned (title, description, tags, notes, kind, outcome, section) is
+    editable, validated, and recorded in the edit trail.
+    """
+    from smartrim import blueprints as _blueprints
+    from smartrim.blueprints import EDITABLE_BLUEPRINT_FIELDS, edit
+
+    sections = sorted(_blueprints.SECTIONS)
+    outcomes = list(_blueprints.OUTCOMES)
+    with st.form(key=f"bp-edit-{blueprint.id}"):
+        st.caption("Editing rewrites this blueprint's YAML. The map, legend, "
+                   "bounds and provenance are evidence and stay read-only.")
+        title = st.text_input("Title", value=blueprint.title)
+        description = st.text_area("Description", value=blueprint.description,
+                                   height=80)
+        tags = st.text_input("Tags (comma-separated)",
+                             value=", ".join(blueprint.tags))
+        notes = st.text_area("Notes", value=blueprint.notes, height=100)
+        kind = st.selectbox("Kind", list(_blueprints.KINDS),
+                            index=list(_blueprints.KINDS).index(blueprint.kind)
+                            if blueprint.kind in _blueprints.KINDS else 0)
+        outcome = st.selectbox(
+            "Outcome", outcomes,
+            index=outcomes.index(blueprint.outcome)
+            if blueprint.outcome in outcomes else 0)
+        section = st.selectbox(
+            "Section", sections,
+            index=sections.index(blueprint.section)
+            if blueprint.section in sections else 0)
+        note = st.text_input("Note for the edit trail (optional)")
+        if st.form_submit_button(f"Save {blueprint.id}"):
+            ok, detail = edit(blueprint.id, {
+                "title": title, "description": description, "tags": tags,
+                "notes": notes, "kind": kind, "outcome": outcome,
+                "section": section,
+            }, note=note)
+            (st.success if ok else st.error)(detail)
+            if ok:
+                st.cache_data.clear()
+    st.caption("Editable fields: " + ", ".join(EDITABLE_BLUEPRINT_FIELDS))
 
 
 def survey_tab():

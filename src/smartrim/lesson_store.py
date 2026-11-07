@@ -13,6 +13,7 @@ import json
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime
 
 try:
     from smartrim.config import BASE_DIR
@@ -21,6 +22,89 @@ except ImportError:
 
 DEFAULT_JSONL_PATH = os.path.join(BASE_DIR, "memory", "lessons.jsonl")
 DEFAULT_SQLITE_PATH = os.path.join(BASE_DIR, "memory", "lessons.sqlite")
+
+# What a UI may change on a lesson. Everything else (id, the outcome counters,
+# source_runs, last_updated) is owned by the store or the learning loop, so an
+# edit cannot rewrite history or silently reset a lesson's track record.
+EDITABLE_LESSON_FIELDS = (
+    "title", "recommendation", "rationale", "status", "tags",
+    "confidence", "phases", "threats", "resources", "difficulty", "storyteller",
+)
+
+
+def _csv_list(value):
+    """A comma-separated string (or list) into a clean list of strings."""
+    if isinstance(value, (list, tuple, set)):
+        items = [str(v).strip() for v in value]
+    else:
+        items = [v.strip() for v in str(value or "").split(",")]
+    return [v for v in items if v]
+
+
+def update_lesson(lesson_id, changes, path=None, actor="dashboard", note=""):
+    """Edit one lesson in the JSONL store. Returns (ok, detail).
+
+    ``changes`` is a dict of ``EDITABLE_LESSON_FIELDS`` (the trigger slices
+    ``phases``/``threats``/``resources`` merge into ``lesson.trigger``). The
+    merged record is validated against ``situation.validate_lesson`` *before*
+    anything is written, so a bad edit leaves the file untouched, and every
+    successful edit is appended to the memory edit trail.
+    """
+    from smartrim import config as _config
+    from smartrim import data as _data
+    from smartrim import situation as _situation
+
+    path = path or _config.LESSONS_FILE
+    store = JsonlLessonStore(path)
+    lessons = store.load_all()
+    target = next((lesson for lesson in lessons if lesson.id == lesson_id), None)
+    if target is None:
+        return False, f"no lesson named {lesson_id!r}"
+
+    changes = changes or {}
+    unknown = sorted(set(changes) - set(EDITABLE_LESSON_FIELDS))
+    if unknown:
+        return False, f"not editable: {', '.join(unknown)}"
+    if not changes:
+        return False, "nothing to change"
+
+    before = target.to_dict()
+    merged = dict(before)
+    for key, value in changes.items():
+        if key in ("tags", "phases", "threats", "resources", "difficulty",
+                   "storyteller"):
+            if key == "tags":
+                merged["tags"] = _csv_list(value)
+            else:
+                trigger = dict(merged.get("trigger") or {})
+                trigger[key] = _csv_list(value)
+                merged["trigger"] = trigger
+        elif key == "confidence":
+            try:
+                merged["confidence"] = round(float(value), 2)
+            except (TypeError, ValueError):
+                return False, f"confidence must be a number, not {value!r}"
+        else:
+            merged[key] = str(value if value is not None else "")
+    merged["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+
+    errors = _situation.validate_lesson(merged)
+    if errors:
+        return False, "; ".join(errors[:4])
+
+    target.id = merged["id"]
+    for field in ("title", "recommendation", "rationale", "status", "trigger",
+                  "tags", "confidence", "source", "last_updated"):
+        setattr(target, field, merged.get(field))
+    store.save_all(lessons)
+    _data.record_edit("lesson", lesson_id, changes, actor=actor, note=note)
+    changed = sorted(k for k in changes if before.get(k) != merged.get(k))
+    detail = f"lesson {lesson_id} updated ({', '.join(changed) or 'no change'})"
+    if changed:
+        detail += "; before→after: " + ", ".join(
+            f"{k}: {str(before.get(k))[:40]}→{str(merged.get(k))[:40]}"
+            for k in changed[:3])
+    return True, detail
 
 
 def _normalize_list(val):

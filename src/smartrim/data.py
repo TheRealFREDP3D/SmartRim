@@ -149,6 +149,53 @@ def load_lessons() -> list[dict[str, Any]]:
     return lessons_list
 
 
+# ---------- Editing committed memory ----------
+#
+# Lessons and blueprints are committed, git-reviewed artifacts that the learning
+# loop consumes. Editing them from a UI is legitimate - they are the operator's
+# - but it must be traceable, so every edit is appended to
+# runtime/control/memory-edits.jsonl with who, what, when, and the before/after
+# of the fields that changed.
+
+EDIT_LOG_FILE = "memory-edits.jsonl"
+
+
+def record_edit(kind: str, ident: str, fields: dict, actor: str = "dashboard",
+                note: str = "") -> str | None:
+    """Append one edit record. Returns the path, or None when unwritable."""
+    path = os.path.join(config.CONTROL_DIR, EDIT_LOG_FILE)
+    try:
+        os.makedirs(config.CONTROL_DIR, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "timestamp": datetime.now().isoformat(),
+                "kind": kind,           # "lesson" | "blueprint"
+                "id": ident,
+                "actor": actor,
+                "fields": sorted(fields or {}),
+                "note": note,
+            }, default=str) + "\n")
+    except OSError:
+        return None
+    return path
+
+
+def load_edits(limit: int = 50) -> list[dict[str, Any]]:
+    """The edit trail, newest last."""
+    path = os.path.join(config.CONTROL_DIR, EDIT_LOG_FILE)
+    if not os.path.exists(path):
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    out.append(json.loads(line))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return out[-limit:]
+
+
 def load_runs_metadata() -> list[dict[str, Any]]:
     """Run-end markers: runtime/<run_id>/end.json for every run."""
     runs: list[dict[str, Any]] = []

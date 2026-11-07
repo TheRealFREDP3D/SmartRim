@@ -61,7 +61,7 @@ idea is not proposed twice.
 
 ## Current test surface
 
-**634 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
+**664 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
 clean and `python -m pytest -q` green, and it held.
 
 ## What is next

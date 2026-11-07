@@ -31,6 +31,8 @@ capability surface.
 | `load_capability_proposals()` | — | `memory/capabilities/pending/*.yaml` |
 | `load_reflex_whitelist()` | — | `memory/capabilities/reflex.yaml` |
 | `load_task_board()` | — | `runtime/<run>/tasks.json` |
+| `record_edit(kind, id, fields, actor, note)` | — | appends to `runtime/control/memory-edits.jsonl` |
+| `load_edits(limit=50)` | — | the memory edit trail |
 | `load_latest_survey()` / `load_surveys()` / `load_survey_text()` | — | `runtime/<run>/surveys/day-*.json` / `.txt` |
 | `get_live_game_state()` | — | MCP `get_status` |
 
@@ -48,7 +50,29 @@ capability surface.
 ## Lesson Explorer
 - Search/filter by tag, phase, threat
 - Show confidence, application counts
-- Edit not supported (edit JSONL directly)
+- **Edit any lesson** through `lesson_store.update_lesson` — the store that owns
+  the file, so the write is validated and leaves a trail
+
+## Blueprints
+- Counts, a section filter, and each layout's own ASCII map with its legend
+- Two-step helped/failed judging, and **edit** title / description / tags /
+  notes / kind / outcome / section
+- The map, legend, bounds and provenance are evidence and stay read-only: a UI
+  must not rewrite what the agent actually saw
+
+## Editing committed memory
+Both edits go through the store that *owns* the file (`lesson_store`,
+`blueprints`), never through the dashboard:
+
+- the merged record is **validated before anything is written** — the lesson
+  schema, or the blueprint's section/kind/outcome enums — so a bad edit leaves
+  the file untouched;
+- only operator-owned fields are offered. A lesson's id, outcome counters and
+  source-run lineage, and a blueprint's ASCII/legend/bounds/provenance, are
+  refused (`not editable: ...`);
+- every successful edit is appended to `runtime/control/memory-edits.jsonl` with
+  the actor, the changed fields and an optional note, because these files are
+  git-reviewed and the learning loop reads them.
 
 ## Run History
 - Table of completed runs

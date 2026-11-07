@@ -319,6 +319,71 @@ def retire(bid, reason="") -> tuple[bool, str]:
     return True, f"{blueprint.id} retired"
 
 
+# What a UI may change. ``ascii``, ``legend``, ``bounds``, ``center`` and the
+# ``source_*`` provenance are *evidence* — the survey the layout came from — so
+# they are read-only here: editing them would let a UI rewrite what the agent
+# actually saw.
+EDITABLE_BLUEPRINT_FIELDS = (
+    "title", "description", "tags", "notes", "kind", "outcome", "section",
+)
+
+
+def edit(bid, changes, actor="dashboard", note="") -> tuple[bool, str]:
+    """Edit one blueprint. Returns (ok, detail).
+
+    The merged record is validated (section/kind/outcome enums) before anything
+    is written, and every successful edit is appended to the memory edit trail.
+    """
+    from smartrim import data as _data
+
+    blueprint = get_blueprint(bid)
+    if blueprint is None:
+        return False, f"no blueprint named {bid!r}"
+    changes = changes or {}
+    unknown = sorted(set(changes) - set(EDITABLE_BLUEPRINT_FIELDS))
+    if unknown:
+        return False, f"not editable (evidence or unknown): {', '.join(unknown)}"
+    if not changes:
+        return False, "nothing to change"
+
+    before = blueprint.to_dict()
+    merged = dict(before)
+    for key, value in changes.items():
+        if key == "tags":
+            merged["tags"] = [t.strip() for t in
+                              str(value or "").split(",") if t.strip()]
+        else:
+            merged[key] = str(value if value is not None else "")
+    if merged["section"] not in SECTIONS:
+        return False, f"section must be one of {SECTIONS}, not {merged['section']!r}"
+    if merged["kind"] not in KINDS:
+        return False, f"kind must be one of {KINDS}, not {merged['kind']!r}"
+    if merged["outcome"] not in OUTCOMES:
+        return False, (f"outcome must be one of {OUTCOMES}, "
+                       f"not {merged['outcome']!r}")
+    if not merged["title"].strip():
+        return False, "title must not be empty"
+
+    for key, value in merged.items():
+        if key in EDITABLE_BLUEPRINT_FIELDS and key != "tags":
+            setattr(blueprint, key, value)
+    blueprint.tags = merged["tags"]
+    blueprint.updated_at = _now()
+    previous = blueprint.path
+    save_blueprint(blueprint)
+    # A section change moves the file: the old one must not linger, or the
+    # loader finds a stale record under the old section.
+    if previous and previous != blueprint.path:
+        import contextlib
+
+        with contextlib.suppress(OSError):
+            os.remove(previous)
+    _data.record_edit("blueprint", bid, changes, actor=actor, note=note)
+    changed = sorted(k for k in changes if before.get(k) != merged.get(k))
+    return True, (f"blueprint {bid} updated "
+                  f"({', '.join(changed) or 'no change'})")
+
+
 # ---------------------------------------------------------------------------
 # retrieval (planner + tool-maker)
 # ---------------------------------------------------------------------------
@@ -408,6 +473,7 @@ def rebuild_index(create=False) -> str | None:
 
 
 __all__ = [
+    "EDITABLE_BLUEPRINT_FIELDS",
     "KINDS",
     "OUTCOMES",
     "OUTCOME_FAILED",
