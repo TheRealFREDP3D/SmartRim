@@ -86,11 +86,12 @@ namespace SmartRimMod
             _lastStatusCheck = DateTime.Now;
             try
             {
+                // Check heartbeat (no MainThreadQueue dependency)
                 var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://localhost:8788/");
                 request.Method = "POST";
                 request.ContentType = "application/json";
                 request.Timeout = 2000;
-                string json = "{\"jsonrpc\":\"2.0\",\"method\":\"state.summary\",\"params\":{},\"id\":1}";
+                string json = "{\"jsonrpc\":\"2.0\",\"method\":\"mod.heartbeat\",\"params\":{},\"id\":1}";
                 byte[] data = System.Text.Encoding.UTF8.GetBytes(json);
                 request.ContentLength = data.Length;
                 using (var stream = request.GetRequestStream())
@@ -100,6 +101,38 @@ namespace SmartRimMod
                 using (var response = (System.Net.HttpWebResponse)request.GetResponse())
                 {
                     _connectionStatus = response.StatusCode == System.Net.HttpStatusCode.OK ? "connected" : "disconnected";
+                }
+
+                // Fetch latest advice if connected
+                if (_connectionStatus == "connected")
+                {
+                    var adviceRequest = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://localhost:8788/");
+                    adviceRequest.Method = "POST";
+                    adviceRequest.ContentType = "application/json";
+                    adviceRequest.Timeout = 2000;
+                    string adviceJson = "{\"jsonrpc\":\"2.0\",\"method\":\"counselor.advice.get\",\"params\":{},\"id\":2}";
+                    byte[] adviceData = System.Text.Encoding.UTF8.GetBytes(adviceJson);
+                    adviceRequest.ContentLength = adviceData.Length;
+                    using (var stream = adviceRequest.GetRequestStream())
+                    {
+                        stream.Write(adviceData, 0, adviceData.Length);
+                    }
+                    using (var response = (System.Net.HttpWebResponse)adviceRequest.GetResponse())
+                    using (var reader = new System.IO.StreamReader(response.GetResponseStream()))
+                    {
+                        string respText = reader.ReadToEnd();
+                        // Simple parse: extract message field
+                        if (respText.Contains("\"message\""))
+                        {
+                            int idx = respText.IndexOf("\"message\"");
+                            int start = respText.IndexOf("\"", idx + 10) + 1;
+                            int end = respText.IndexOf("\"", start);
+                            if (start > 0 && end > start)
+                            {
+                                _lastAdvice = respText.Substring(start, end - start);
+                            }
+                        }
+                    }
                 }
             }
             catch

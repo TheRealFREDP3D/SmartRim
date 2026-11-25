@@ -98,6 +98,10 @@ class ModMonitor:
             self.ui.push_task_list(task_dicts)
             self.task_list = tasks
 
+            # Push advice summary to mod
+            advice_msg = "; ".join(t["label"] for t in task_dicts[:3])
+            self.ui.push_advice(advice_msg, mode, summary.get("tick"))
+
             if mode == "full_auto":
                 # In full_auto, also push individual high-priority alerts
                 for t in task_dicts:
