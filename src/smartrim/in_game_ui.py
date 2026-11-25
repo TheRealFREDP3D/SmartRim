@@ -39,10 +39,10 @@ class InGameUI:
         except ModError:
             return False
 
-    def push_alert(self, message: str, alert_type: str = "warning") -> bool:
-        """Push an urgent alert to the mod."""
+    def push_alert(self, message: str, alert_type: str = "warning", correlation_id: str | None = None) -> bool:
+        """Push an urgent alert to the mod via reflex.alert endpoint."""
         try:
-            return self.mod.show_message(message, alert_type)
+            return self.mod.push_alert(message, alert_type, correlation_id)
         except ModError:
             return False
 

@@ -167,3 +167,18 @@ class ModClient:
         if resp.get("ok"):
             return resp.get("result")
         return None
+
+    def push_alert(self, message: str, alert_type: str = "warning", correlation_id: str | None = None) -> bool:
+        """Push a reflex alert to the mod."""
+        params = {"message": message, "type": alert_type}
+        if correlation_id:
+            params["correlationId"] = correlation_id
+        resp = self.call("reflex.alert", params)
+        return bool(resp.get("ok"))
+
+    def get_reflex_status(self) -> dict[str, Any] | None:
+        """Get reflex status from mod."""
+        resp = self.call("reflex.status")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
