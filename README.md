@@ -16,6 +16,18 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
 
 - **MCP config for RimWorld**: `.mcp.json` (rimmolt @ localhost:8787)
 
+## Inspirations
+
+SmartRim draws inspiration from the following projects (reference implementations
+are kept in `/.DEV` for development reference only and are not part of the repository):
+
+- **RimMolt** — MCP server mod for RimWorld that exposes game state via HTTP API
+- **RimBridge** — Production HTTP bridge patterns for RimWorld mods (HttpListener, MainThreadQueue)
+- **RIMAPI** — Alternative RimWorld HTTP API bridge
+- **rimagent** — Autonomous agent patterns for RimWorld colony management
+
+---
+
 ## Getting started
 
 1. Install Python 3.11+.
