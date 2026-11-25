@@ -14,6 +14,11 @@ namespace SmartRimMod
         {
             RpcRegistry.Register("state.summary", GetSummary);
             RpcRegistry.Register("state.pawns", GetPawns);
+            RpcRegistry.Register("state.bills", GetBills);
+            RpcRegistry.Register("state.stockpiles", GetStockpiles);
+            RpcRegistry.Register("state.quests", GetQuests);
+            RpcRegistry.Register("state.research", GetResearch);
+            RpcRegistry.Register("state.factions", GetFactions);
         }
 
         private static JObject GetSummary(JObject @params)
@@ -28,7 +33,6 @@ namespace SmartRimMod
                         return RpcRegistry.ErrorResponse("No map loaded");
                     }
 
-                    // Return cached summary if recent (within 500 ticks ~ 10 seconds)
                     long currentTick = Find.TickManager.TicksGame;
                     long lastTick = SmartRimModClass.Settings.GetLastSummaryTick(map);
                     string cachedJson = SmartRimModClass.Settings.GetCachedSummary(map);
@@ -44,7 +48,7 @@ namespace SmartRimMod
                     SmartRimModClass.Settings.SetLastSummaryTick(map, currentTick);
 
                     return summary;
-                }, 30000);
+                }, 10000);
 
                 return (JObject)result;
             }
@@ -144,7 +148,170 @@ namespace SmartRimMod
                     }
 
                     return RpcRegistry.SuccessResponse(new JObject { ["pawns"] = pawnsArray });
-                }, 30000);
+                }, 10000);
+
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
+        }
+
+        private static JObject GetBills(JObject @params)
+        {
+            try
+            {
+                var result = MainThreadQueue.Run(() =>
+                {
+                    Map map = Find.CurrentMap;
+                    if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
+
+                    var bills = new JArray();
+                    foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial))
+                    {
+                        if (thing is Building_WorkTable workTable && workTable.BillStack != null)
+                        {
+                            foreach (var bill in workTable.BillStack.Bills)
+                            {
+                                bills.Add(new JObject
+                                {
+                                    ["recipe"] = bill.recipe.defName,
+                                    ["suspended"] = bill.suspended,
+                                });
+                            }
+                        }
+                    }
+                    return RpcRegistry.SuccessResponse(new JObject { ["bills"] = bills });
+                }, 10000);
+
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
+        }
+
+        private static JObject GetStockpiles(JObject @params)
+        {
+            try
+            {
+                var result = MainThreadQueue.Run(() =>
+                {
+                    Map map = Find.CurrentMap;
+                    if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
+
+                    var stockpiles = new JArray();
+                    foreach (var zone in map.zoneManager.AllZones)
+                    {
+                        if (zone is Zone_Stockpile stockpile)
+                        {
+                            var items = new JObject();
+                            foreach (var thing in stockpile.GetSlotGroup().HeldThings)
+                            {
+                                string defName = thing.def.defName;
+                                if (!items.ContainsKey(defName)) items[defName] = 0;
+                                items[defName] = (int)items[defName] + thing.stackCount;
+                            }
+                            stockpiles.Add(new JObject
+                            {
+                                ["label"] = stockpile.label,
+                                ["cells"] = stockpile.Cells.Count,
+                                ["items"] = items
+                            });
+                        }
+                    }
+                    return RpcRegistry.SuccessResponse(new JObject { ["stockpiles"] = stockpiles });
+                }, 10000);
+
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
+        }
+
+        private static JObject GetQuests(JObject @params)
+        {
+            try
+            {
+                var result = MainThreadQueue.Run(() =>
+                {
+                    var quests = new JArray();
+                    foreach (var quest in Find.QuestManager.QuestsListForReading)
+                    {
+                        if (quest.State == QuestState.Ongoing)
+                        {
+                            quests.Add(new JObject
+                            {
+                                ["name"] = quest.name,
+                            });
+                        }
+                    }
+                    return RpcRegistry.SuccessResponse(new JObject { ["quests"] = quests });
+                }, 10000);
+
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
+        }
+
+        private static JObject GetResearch(JObject @params)
+        {
+            try
+            {
+                var result = MainThreadQueue.Run(() =>
+                {
+                    var current = Find.ResearchManager.GetProject()?.defName ?? "none";
+                    float progress = 0;
+                    if (Find.ResearchManager.GetProject() != null)
+                    {
+                        var proj = Find.ResearchManager.GetProject();
+                        progress = (float)(Find.ResearchManager.GetProgress(proj) / proj.CostApparent * 100.0);
+                    }
+                    return RpcRegistry.SuccessResponse(new JObject
+                    {
+                        ["current"] = current,
+                        ["progressPercent"] = Math.Round(progress, 1),
+                    });
+                }, 10000);
+
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
+        }
+
+        private static JObject GetFactions(JObject @params)
+        {
+            try
+            {
+                var result = MainThreadQueue.Run(() =>
+                {
+                    var factions = new JArray();
+                    foreach (var faction in Find.FactionManager.AllFactions)
+                    {
+                        if (!faction.IsPlayer)
+                        {
+                            factions.Add(new JObject
+                            {
+                                ["name"] = faction.Name,
+                                ["defName"] = faction.def.defName,
+                                ["relation"] = faction.PlayerRelationKind.ToString(),
+                                ["goodwill"] = faction.GoodwillWith(Faction.OfPlayer),
+                                ["hostile"] = faction.HostileTo(Faction.OfPlayer)
+                            });
+                        }
+                    }
+                    return RpcRegistry.SuccessResponse(new JObject { ["factions"] = factions });
+                }, 10000);
 
                 return (JObject)result;
             }

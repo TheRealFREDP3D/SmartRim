@@ -33,6 +33,7 @@ namespace SmartRimMod
             CounselorMethods.Register();
             TimeMethods.Register();
             UiMethods.Register();
+            HealthMethods.Register();
 
             Log.Message("[SmartRim] Mod loaded, starting HTTP server on port 8788...");
             StartServer();

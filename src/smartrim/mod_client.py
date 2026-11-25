@@ -119,9 +119,51 @@ class ModClient:
         resp = self.call("ui.highlight_thing", {"x": x, "z": z})
         return bool(resp.get("ok"))
 
-    def get_time(self) -> dict[str, Any] | None:
-        """Get in-game time from mod."""
-        resp = self.call("time.now")
+    def get_bills(self) -> list[dict[str, Any]]:
+        """Get bills from mod."""
+        resp = self.call("state.bills")
+        if resp.get("ok"):
+            return resp.get("result", {}).get("bills", [])
+        return []
+
+    def get_stockpiles(self) -> list[dict[str, Any]]:
+        """Get stockpiles from mod."""
+        resp = self.call("state.stockpiles")
+        if resp.get("ok"):
+            return resp.get("result", {}).get("stockpiles", [])
+        return []
+
+    def get_quests(self) -> list[dict[str, Any]]:
+        """Get quests from mod."""
+        resp = self.call("state.quests")
+        if resp.get("ok"):
+            return resp.get("result", {}).get("quests", [])
+        return []
+
+    def get_research(self) -> dict[str, Any] | None:
+        """Get research from mod."""
+        resp = self.call("state.research")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def get_factions(self) -> list[dict[str, Any]]:
+        """Get factions from mod."""
+        resp = self.call("state.factions")
+        if resp.get("ok"):
+            return resp.get("result", {}).get("factions", [])
+        return []
+
+    def get_health(self) -> dict[str, Any] | None:
+        """Get mod health from mod."""
+        resp = self.call("mod.health")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def get_heartbeat(self) -> dict[str, Any] | None:
+        """Get mod heartbeat from mod."""
+        resp = self.call("mod.heartbeat")
         if resp.get("ok"):
             return resp.get("result")
         return None
