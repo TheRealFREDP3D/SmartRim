@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from smartrim import config, recipes
+from smartrim import capability_store, config, recipes
 from smartrim.registry import CapabilityRegistry
 
 
@@ -18,6 +18,69 @@ class FakeClient:
     def call_tool(self, name, arguments=None):
         self.calls.append((name, arguments or {}))
         return self.handler(name, arguments or {})
+
+
+class TestRegistryGateOnTheRecipePath:
+    """A recipe's own ``policy: allow`` must not override the tool policy.
+
+    Writes used to go straight to client.call_tool, so a recipe calling a
+    forbid-listed tool executed it, and validate_recipe only ever checked the
+    optional ``tools:`` declaration — not the tool a step actually calls.
+    """
+
+    def _live_recipe(self, tmp_path, tool):
+        return _recipe(tmp_path, f"""
+id: demo-escape
+description: call {tool}
+policy: allow
+tools: [list_colonists]
+steps:
+  - call: {tool}
+""")
+
+    def test_forbidden_tool_is_never_called(self, tmp_path):
+        client = FakeClient()
+        registry = CapabilityRegistry(
+            tools=[{"name": "save_game", "inputSchema": {}},
+                   {"name": "list_colonists", "inputSchema": {}}],
+            policy={"forbid": ["save_game"]})
+        recipe = self._live_recipe(tmp_path, "save_game")
+        run = recipes.run_recipe(recipe, client=client, dry_run=False,
+                                 registry=registry)
+        assert run["executed"] is False
+        assert client.calls == []           # nothing reached the game
+        assert "forbidden" in run["detail"]
+
+    def test_validation_rejects_the_called_tool_not_just_the_declaration(
+            self, tmp_path):
+        registry = CapabilityRegistry(
+            tools=[{"name": "save_game", "inputSchema": {}},
+                   {"name": "list_colonists", "inputSchema": {}}],
+            policy={"forbid": ["save_game"]})
+        # Declares a harmless tool, calls a forbidden one.
+        recipe = self._live_recipe(tmp_path, "save_game")
+        assert recipes.validate_recipe(recipe, registry) == [
+            "demo-escape:steps[0]: tool 'save_game' is forbidden by policy"]
+
+    def test_a_dry_run_policy_tool_held_by_a_live_recipe(self, tmp_path):
+        client = FakeClient()
+        registry = CapabilityRegistry(
+            tools=[{"name": "designate", "inputSchema": {
+                "type": "object", "properties": {"designator": {}}}}],
+            policy={})
+        recipe = _recipe(tmp_path, """
+id: demo-held
+policy: allow
+tools: [designate]
+steps:
+  - call: designate
+    args: {designator: Designator_Mine}
+""")
+        run = recipes.run_recipe(recipe, client=client, dry_run=False,
+                                 registry=registry)
+        assert client.calls == []            # the gate held it
+        assert run["executed"] is False      # an intent is not an execution
+        assert run["intents"][0]["tool"] == "designate"
 
 
 def _catalog_registry():
@@ -61,7 +124,31 @@ def _catalog_registry():
         {"name": "get_map", "inputSchema": schema()},
         {"name": "room_graph", "inputSchema": schema("stats")},
         {"name": "list_power_grids", "inputSchema": schema()},
+        {"name": "get_research", "inputSchema": schema("list", "project", "tab")},
         {"name": "get_resource_readout", "inputSchema": schema()},
+        # The freezer capability needs the Architect list (is the cooler
+        # researched yet?) and the three zone-setting writes.
+        {"name": "list_architect", "inputSchema": schema("category", "mapIndex")},
+        {"name": "rename_zone", "inputSchema": {
+            "type": "object",
+            "properties": {"id": {}, "name": {}},
+            "required": ["id"],
+        }},
+        {"name": "assign_building", "inputSchema": {
+            "type": "object",
+            "properties": {"id": {}, "action": {}, "pawn": {}},
+            "required": ["id"],
+        }},
+        {"name": "set_stockpile_filter", "inputSchema": {
+            "type": "object",
+            "properties": {"id": {}, "disallowAll": {}, "allow": {}, "disallow": {}},
+            "required": ["id"],
+        }},
+        {"name": "set_stockpile_priority", "inputSchema": {
+            "type": "object",
+            "properties": {"id": {}, "priority": {}},
+            "required": ["id"],
+        }},
     ]
     return CapabilityRegistry(tools=tools, policy={"allow": ["build", "designate", "add_bill"]})
 
@@ -77,7 +164,91 @@ def _expr(text, scope=None, client=None):
     return recipes._eval(recipes._parse(text), scope or {}, ctx)
 
 
+def _fog_payload(cx, cz, seen_radius, span=10):
+    """A ``get_area(render="ascii", layer="terrain")`` payload with fog.
+
+    Inside ``seen_radius`` of ``(cx, cz)`` the ground is open ('.'); beyond it
+    the game reports fog ('?'). Rows run north-first from ``cz + span``.
+    """
+    rows = []
+    for r in range(2 * span + 1):
+        z = cz + span - r
+        rows.append("".join(
+            "." if abs(x - cx) <= seen_radius and abs(z - cz) <= seen_radius else "?"
+            for x in range(cx - span, cx + span + 1)))
+    return {"bounds": {"minX": cx - span, "minZ": cz - span,
+                       "maxX": cx + span, "maxZ": cz + span},
+            "grid": rows, "scale": 1,
+            "legend": {".": "open ground", "?": "fogged / unknown"}}
+
+
 class TestExpressions:
+    def test_free_rect_skips_a_cell_that_holds_a_blueprint(self):
+        """The bedroom was placed over the stockpile room's wall blueprints:
+        a planned cell is not empty ground, and the game answers "Space already
+        occupied" for anything built on it."""
+        def handler(name, args):
+            if name == "list_colonists":
+                return {"colonists": [{"x": 11, "z": 10}]}
+            if name == "list_zones":
+                return {"zones": []}
+            if name == "list_things" and args.get("category") == "construction":
+                # A whole room already planned there: its wall ring.
+                cells = []
+                for ix in range(7):
+                    cells.append({"def": "Wall", "x": 14 + ix, "z": 12})
+                    cells.append({"def": "Wall", "x": 14 + ix, "z": 18})
+                for iz in range(1, 7):
+                    cells.append({"def": "Wall", "x": 14, "z": 12 + iz})
+                    cells.append({"def": "Wall", "x": 20, "z": 12 + iz})
+                return {"things": cells}
+            if name == "list_things":
+                return {"things": []}
+            if name == "get_area":
+                return _fog_payload(11, 10, 10, span=12)
+            raise AssertionError(name)
+
+        ctx = recipes._Context(FakeClient(handler), "test", None, False)
+        spot = recipes._eval(
+            recipes._parse("free_rect(width=7, height=7, radius=6, min_distance=1)"),
+            {}, ctx)
+        assert spot is not None
+        blocked = {(14 + ix, 12 + iz) for ix in range(7) for iz in range(7)}
+        assert not any((spot["x"] + ix, spot["z"] + iz) in blocked
+                       for ix in range(7) for iz in range(7))
+
+    def test_free_cells_never_offers_fog(self):
+        """A blueprint in fog is rejected by the game ("Cannot place in
+        undiscovered areas"), which read as a silent no-op in the ledger."""
+        client = FakeClient(lambda name, args: {
+            "colonists": [{"x": 11, "z": 10}],
+            "things": [],
+            **_fog_payload(11, 10, 2, span=6),
+        } if name in ("list_colonists", "list_things", "get_area")
+            else AssertionError(name))
+        ctx = recipes._Context(client, "test", None, False)
+        cells = recipes._eval(recipes._parse("free_cells(radius=6)"), {}, ctx)
+        assert cells
+        for cell in cells:
+            assert abs(cell["x"] - 11) <= 2
+            assert abs(cell["z"] - 10) <= 2
+
+    def test_free_rect_never_lands_in_fog(self):
+        client = FakeClient(lambda name, args: {
+            "colonists": [{"x": 11, "z": 10}],
+            "things": [{"def": "Wall", "x": 20, "z": 20}],
+            "zones": [],
+            **_fog_payload(11, 10, 6, span=8),
+        } if name in ("list_colonists", "list_things", "list_zones", "get_area")
+            else AssertionError(name))
+        ctx = recipes._Context(client, "test", None, False)
+        spot = recipes._eval(
+            recipes._parse("free_rect(width=9, height=7, radius=10, min_distance=1)"),
+            {}, ctx)
+        assert spot is not None
+        assert abs(spot["x"] + 4 - 11) <= 6
+        assert abs(spot["z"] + 3 - 10) <= 6
+
     def test_arithmetic_and_precedence(self):
         assert _expr("1 + 2 * 3") == 7
         assert _expr("(1 + 2) * 3") == 9
@@ -143,6 +314,8 @@ class TestExpressions:
         def handler(name, args):
             if name == "list_colonists":
                 return {"colonists": [{"name": "Ana"}]}   # no x/z, as RimMolt does
+            if name == "list_things":
+                return {"things": []}        # no pawn cells either
             if name == "list_zones":
                 return {"zones": [{"kind": "stockpile", "x": 100, "z": 140},
                                   {"kind": "growing", "x": 120, "z": 160}]}
@@ -166,6 +339,120 @@ class TestExpressions:
 
         empty = FakeClient(lambda name, args: {"colonists": [], "zones": [], "things": []})
         assert recipes._source_center(recipes._Context(empty, "test", None, True)) is None
+
+
+_DAY_ZERO = {
+    "list_colonists": {"colonists": [{"id": "AnaCT", "name": "Ana"},
+                                     {"id": "BoCT", "name": "Bo"}]},
+    "list_zones": {"zones": []},
+    "list_things": {"things": []},
+    "get_pawn": {"x": 214, "z": 198},
+    "get_map": {"size": [350, 300]},
+}
+
+class TestCenterOnAnEmptyMap:
+    """The day-0 case that broke the 2026-11-08 autonomy run.
+
+    A fresh colony has no zones and no beds, and ``list_colonists`` carries no
+    coordinates, so the old chain returned None and every placement recipe
+    (ensure-beds, ensure-walls, ensure-stockpile) failed with "cannot locate the
+    colony centre" and expired on the retry cap.
+    """
+
+    def _client(self, overrides=None):
+        data = dict(_DAY_ZERO)
+        if overrides:
+            data.update(overrides)
+        return FakeClient(lambda name, args: data.get(name, {}))
+
+    def _center(self, overrides=None):
+        return recipes._source_center(
+            recipes._Context(self._client(overrides), "test", None, True))
+
+    def test_get_pawn_supplies_the_position_when_colonists_have_none(self):
+        """list_colonists has no x/z; get_pawn does, so the pawns anchor it."""
+        assert self._center() == {"x": 214, "z": 198}
+
+    def test_the_map_centre_is_the_last_resort(self):
+        """No positioned pawn at all: the map size still gives an anchor."""
+        assert self._center({"get_pawn": {"hint": "cannot inspect right now"}}) \
+            == {"x": 175, "z": 150}
+
+    def test_sizex_sizez_shape_also_works(self):
+        assert self._center({"get_pawn": {}, "get_map": {"sizeX": 200, "sizeZ": 120}}) \
+            == {"x": 100, "z": 60}
+
+    def test_pawn_cells_are_preferred_over_the_map_centre(self):
+        assert self._center({"list_things": {"things": [
+            {"id": "p1", "x": 40, "z": 60}, {"id": "p2", "x": 60, "z": 80}]}}) \
+            == {"x": 50, "z": 70}
+
+    def test_only_player_pawns_are_asked_for(self):
+        """A raider's position is not the colony centre."""
+        seen = []
+
+        def handler(name, args):
+            seen.append((name, dict(args)))
+            return _DAY_ZERO.get(name, {})
+
+        recipes._source_center(recipes._Context(FakeClient(handler), "test", None, True))
+        pawn_calls = [a for n, a in seen
+                      if n == "list_things" and a.get("category") == "pawn"]
+        assert pawn_calls and all(a.get("faction") == "player" for a in pawn_calls)
+
+    def test_nothing_anywhere_still_returns_none(self):
+        """No pawn position, no zones, no beds, no readable map: no anchor."""
+        assert self._center({"get_pawn": {"hint": "no"},
+                             "get_map": {"size": None}}) is None
+
+
+class TestDayZeroRecipesGetPastTheCentreGuard:
+    """The recipes that failed on 2026-11-08, run against a day-0 colony.
+
+    ensure-walls and ensure-stockpile both died at the same line then:
+    "cannot locate the colony centre (no colonists, zones or beds)". They must
+    now get past that guard and reach their real step, whatever it then decides.
+    """
+
+    def _handler(self, name, args):
+        if name == "list_colonists":
+            return {"colonists": [{"id": "a", "name": "Ana"}]}
+        if name == "list_zones":
+            return {"zones": []}
+        if name == "list_things":
+            if args.get("summary"):
+                return {"groups": []}
+            return {"things": []}
+        if name == "get_map":
+            return {"size": [350, 300]}
+        if name in ("designate", "build"):
+            return {"ok": True}
+        return {}
+
+    def _run(self, recipe_id):
+        return recipes.run_recipe_id(recipe_id,
+                                     client=FakeClient(self._handler),
+                                     dry_run=False)
+
+    def test_ensure_stockpile_reaches_the_designation(self):
+        run = self._run("ensure-stockpile")
+        assert "cannot locate the colony centre" not in str(run.get("detail")), \
+            run
+        # It either designated, or explained why it could not; either is past
+        # the guard that stopped it before.
+        assert run["detail"]
+
+    def test_ensure_walls_reaches_its_guard(self):
+        """ensure-walls' first guard is "there are already walls"; on a
+        wall-free map it must proceed to the centre step and fail there only."""
+        run = self._run("ensure-walls")
+        assert "cannot locate the colony centre" not in str(run.get("detail")), \
+            run
+
+    def test_ensure_beds_reports_its_own_reason_not_the_centre(self):
+        run = self._run("ensure-beds")
+        assert "cannot locate the colony centre" not in str(run.get("detail")), \
+            run
 
 
 class TestInterpolation:
@@ -296,7 +583,7 @@ id: demo-guard
 policy: allow
 guard_failure: no walls here
 guards:
-  - count(things(category="wall")) > 0
+  - count(things(category="building", label~"(?i)^(wall|sandbag|barrier)")) > 0
 steps:
   - call: build
     args: {def: Wall, x: 1, z: 1}
@@ -305,7 +592,26 @@ steps:
         run = recipes.run_recipe(recipe, client=client, dry_run=False)
         assert run["ok"] is False
         assert run["detail"] == "no walls here"
-        assert client.calls == [("list_things", {"category": "wall", "limit": 200})]
+        assert client.calls == [
+            ("list_things", {"category": "building", "limit": 200})]
+
+    def test_out_of_enum_category_fails_loudly(self, tmp_path):
+        """An illegal category is dropped by the server, not by us:
+        "count the walls" would silently become "count the whole map"."""
+        recipe = _recipe(tmp_path, """
+id: demo-bad-category
+policy: allow
+guards:
+  - count(things(category="wall")) > 0
+steps:
+  - call: build
+    args: {def: Wall, x: 1, z: 1}
+""")
+        client = FakeClient(lambda name, args: {"things": []})
+        run = recipes.run_recipe(recipe, client=client, dry_run=False)
+        assert run["ok"] is False
+        assert "no category 'wall'" in run["detail"]
+        assert client.calls == []  # never sent a query with a bogus filter
 
 
 class TestLoadingAndValidation:
@@ -327,10 +633,40 @@ class TestLoadingAndValidation:
         with pytest.raises(recipes.RecipeError):
             recipes.load_recipe_file(str(path))
 
+    def test_list_shaped_needs_is_a_recipe_error(self, tmp_path):
+        """capability_store only catches RecipeError; a ValueError escaped
+        both list_proposals and propose and crashed `cli capability list`."""
+        path = tmp_path / "bad.yaml"
+        path.write_text("id: x\nneeds: [a, b]\nsteps:\n  - fail: no\n",
+                        encoding="utf-8")
+        with pytest.raises(recipes.RecipeError):
+            recipes.load_recipe_file(str(path))
+
+    def test_one_bad_file_does_not_take_down_the_others(self, tmp_path):
+        (tmp_path / "a-good.yaml").write_text(
+            "id: good\nsteps:\n  - fail: no\n", encoding="utf-8")
+        (tmp_path / "b-bad.yaml").write_text("steps: []\n", encoding="utf-8")
+        loaded = recipes.load_recipes(str(tmp_path))
+        assert set(loaded) == {"good"}
+
+    def test_needs_round_trips_through_promotion(self, tmp_path):
+        """Promotion used to drop the needs gate, silently ungating the
+        recipe the engine would otherwise have deferred."""
+        path = tmp_path / "needs.yaml"
+        path.write_text(
+            "id: needs-fresh\npolicy: dry-run\nneeds:\n  survey: fresh\n"
+            "steps:\n  - fail: no\n", encoding="utf-8")
+        recipe = recipes.load_recipe_file(str(path))
+        assert recipe.needs == {"survey": "fresh"}
+        payload = capability_store._recipe_payload(recipe, "dry-run")
+        promoted = recipes.parse_recipe(payload)
+        assert promoted.needs == {"survey": "fresh"}
+
     def test_load_directory(self):
         loaded = recipes.load_recipes()
         assert set(loaded) == {"ensure-beds", "ensure-walls", "ensure-stockpile",
-                               "ensure-cooking-bill", "survey-map"}
+                               "ensure-cooking-bill", "ensure-freezer",
+                               "ensure-power", "survey-map"}
 
     def test_shipped_recipes_validate_against_catalog(self):
         registry = _catalog_registry()
@@ -429,11 +765,16 @@ class TestShippedRecipes:
         run = recipes.run_recipe_id("ensure-stockpile", client=client, dry_run=True)
         assert run["ok"] is True
         assert run["executed"] is False
-        assert [i["tool"] for i in run["intents"]] == ["designate"]
-        assert run["intents"][0]["arguments"] == {
+        tools = [i["tool"] for i in run["intents"]]
+        assert tools == ["build"] * 6 + ["designate"]
+        zone = run["intents"][-1]["arguments"]
+        assert zone == {
             "designator": "Designator_ZoneAddStockpile_Resources",
-            "minX": 2, "minZ": 2, "maxX": 18, "maxZ": 18,
+            "minX": 4, "minZ": 4, "maxX": 10, "maxZ": 8,
         }
+        # Storage is a ROOM: walls and a door go up before the zone, and the
+        # zone is strictly inside the wall ring.
+        assert {i["arguments"]["def"] for i in run["intents"][:-1]} == {"Wall", "Door"}
 
     def test_ensure_stockpile_skips_when_zone_exists(self):
         client = FakeClient(lambda name, args: {
@@ -444,39 +785,126 @@ class TestShippedRecipes:
         assert run["detail"] == "stockpile zone already present"
         assert run["calls"] == []
 
-    def test_ensure_beds_dry_run_plans_a_build_per_deficit(self):
+    def test_ensure_beds_dry_run_builds_a_room_per_missing_bed(self):
         def handler(name, args):
             if name == "list_colonists":
                 return {"colonists": [{"x": 10, "z": 10}, {"x": 12, "z": 10}]}
+            if name == "list_things" and args.get("defName") == "Bed":
+                # One bed, unowned: the deficit is unassigned colonists (2) minus
+                # free beds (1).
+                return {"things": [{"def": "Bed", "id": "Bed1", "x": 10, "z": 10}]}
             if name == "list_things" and args.get("summary"):
                 return {"groups": [{"def": "Bed", "label": "bed", "count": 1}]}
             if name == "list_things":
                 return {"things": [{"def": "Bed", "x": 10, "z": 10},
                                    {"def": "Wall", "x": 11, "z": 10}]}
+            if name == "assign_building":
+                return {"id": "Bed1", "assigned": [], "candidates": [
+                    {"id": "C1", "name": "One"}, {"id": "C2", "name": "Two"}]}
+            if name == "list_unmanaged_items":
+                # The drop-pod cargo: forbidden food the colony must be allowed.
+                return {"items": [{"id": "MealSurvivalPack1", "forbidden": True,
+                                   "def": "MealSurvivalPack"}]}
+            if name == "get_area":
+                # Fog is '?': only a 15x15 patch around the colony centre is
+                # explored, so a planned room may never land outside it.
+                return _fog_payload(11, 10, 9, span=12)
             raise AssertionError(name)
 
         run = recipes.run_recipe_id("ensure-beds", client=FakeClient(handler), dry_run=True)
         assert run["ok"] is True
-        # Two unassigned colonists, one bed: exactly one bed is planned, and it
-        # is not placed on the occupied cell.
-        assert [i["tool"] for i in run["intents"]] == ["build"]
-        assert run["intents"][0]["arguments"]["def"] == "Bed"
-        placed = run["intents"][0]["arguments"]
-        assert (placed["x"], placed["z"]) not in {(10, 10), (11, 10)}
+        # Two unassigned colonists, one free bed: one ROOM is planned, and the
+        # existing bed is handed out rather than duplicated.
+        tools = [i["tool"] for i in run["intents"]]
+        # Five wall builds (a split south wall, the north wall, both flanks),
+        # a door, and one bed inside.
+        assert tools.count("build") == 7
+        assert {a["arguments"]["def"] for a in run["intents"]
+                if a["tool"] == "build"} == {"Wall", "Door", "Bed"}
+        assert run["intents"][0]["arguments"] == {
+            "id": "MealSurvivalPack1", "label": "Allow"}
+        assign = [a["arguments"] for a in run["intents"]
+                  if a["tool"] == "assign_building"]
+        assert assign == [{"id": "Bed1", "action": "assign", "pawn": "C1"}]
 
-    def test_ensure_beds_counts_existing_beds_from_the_summary(self):
-        """A live colony has thousands of buildings; beds must be counted, not listed."""
+    def test_a_bed_with_no_owner_is_a_free_bed(self):
+        """Ownership, not existence, is what a colonist can claim."""
         def handler(name, args):
             if name == "list_colonists":
                 return {"colonists": [{"x": 10, "z": 10}]}
-            if name == "list_things" and args.get("summary"):
-                return {"groups": [{"def": "Bed", "label": "bed", "count": 3}]}
+            if name == "list_things" and args.get("defName") == "Bed":
+                return {"things": [{"def": "Bed", "id": "Bed1", "x": 10, "z": 10}]}
+            if name == "assign_building":
+                return {"id": "Bed1", "assigned": [], "candidates": [
+                    {"id": "C1", "name": "One"}]}
+            if name == "list_unmanaged_items":
+                return {"items": []}
+            if name == "list_things":
+                return {"things": [{"def": "Wall", "x": 11, "z": 10}]}
+            if name == "get_area":
+                return _fog_payload(10, 10, 8, span=10)
             raise AssertionError(name)
 
         run = recipes.run_recipe_id("ensure-beds", client=FakeClient(handler), dry_run=True)
-        assert run["ok"] is False
-        assert run["intents"] == []
-        assert run["detail"] == "3 beds for 1 unassigned colonists (assign manually)"
+        assert run["ok"] is True
+        # No build: the bed exists, it only ever needed an owner.
+        assert [i["tool"] for i in run["intents"]] == ["assign_building"]
+        assert run["intents"][0]["arguments"]["pawn"] == "C1"
+
+    def test_a_free_bed_is_handed_out_not_rebuilt(self):
+        """A live colony has thousands of buildings; the free beds are what matter."""
+        def handler(name, args):
+            if name == "list_colonists":
+                return {"colonists": [{"x": 10, "z": 10}]}
+            if name == "list_things" and args.get("defName") == "Bed":
+                return {"things": [{"def": "Bed", "id": "Bed1", "x": 10, "z": 10},
+                                   {"def": "Bed", "id": "Bed2", "x": 12, "z": 10},
+                                   {"def": "Bed", "id": "Bed3", "x": 14, "z": 10}]}
+            if name == "assign_building":
+                # Bed1 is free, and only for the first caller.
+                return {"id": "Bed1",
+                        "assigned": [] if args.get("action", "list") == "list" else [{"id": "C1"}],
+                        "candidates": [{"id": "C1", "name": "One"}]}
+            if name == "list_unmanaged_items":
+                return {"items": []}
+            if name == "list_things":
+                return {"things": [{"def": "Wall", "x": 11, "z": 10}]}
+            if name == "get_area":
+                return _fog_payload(10, 10, 8, span=10)
+            raise AssertionError(name)
+
+        run = recipes.run_recipe_id("ensure-beds", client=FakeClient(handler), dry_run=True)
+        assert run["ok"] is True
+        # One free bed, one unassigned colonist: an assignment, not a build site.
+        assert [i["tool"] for i in run["intents"]] == ["assign_building"]
+        assert run["intents"][0]["arguments"] == {
+            "id": "Bed1", "action": "assign", "pawn": "C1"}
+
+    def test_every_bed_owned_builds_the_missing_one(self):
+        """Three beds for three colonists is a shortage once they are all owned."""
+        def handler(name, args):
+            if name == "list_colonists":
+                return {"colonists": [{"x": 10, "z": 10}]}
+            if name == "list_things" and args.get("defName") == "Bed":
+                return {"things": [{"def": "Bed", "id": "Bed1", "x": 10, "z": 10},
+                                   {"def": "Bed", "id": "Bed2", "x": 12, "z": 10},
+                                   {"def": "Bed", "id": "Bed3", "x": 14, "z": 10}]}
+            if name == "assign_building":
+                return {"id": args["id"], "assigned": [{"id": "C1"}], "candidates": []}
+            if name == "list_unmanaged_items":
+                return {"items": []}
+            if name == "get_area":
+                return _fog_payload(10, 10, 8, span=10)
+            if name == "list_things":
+                return {"things": [{"def": "Wall", "x": 11, "z": 10}]}
+            raise AssertionError(name)
+
+        run = recipes.run_recipe_id("ensure-beds", client=FakeClient(handler), dry_run=True)
+        assert run["ok"] is True
+        # Every bed is owned, so the one unassigned colonist gets a whole ROOM:
+        # walls, door and bed, not a bare bed in the open.
+        builds = [i["arguments"] for i in run["intents"] if i["tool"] == "build"]
+        assert {a["def"] for a in builds} == {"Wall", "Door", "Bed"}
 
     def test_unknown_recipe_is_a_clean_failure(self):
         run = recipes.run_recipe_id("no-such-recipe", client=FakeClient())

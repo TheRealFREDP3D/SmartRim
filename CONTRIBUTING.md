@@ -5,7 +5,7 @@ Thank you for your interest in contributing to SmartRim! This document provides 
 ## Development Setup
 
 ### Prerequisites
-- Python 3.10 or higher
+- Python 3.11 or higher
 - A local RimWorld installation with the rimmolt mod running
 - Ollama (optional, for LLM features)
 
@@ -26,33 +26,38 @@ Thank you for your interest in contributing to SmartRim! This document provides 
 
 ### Running Tests
 ```bash
-pytest -q
+python -m pytest -q
 ```
 
 ### Code Quality
-- Run `ruff check` to lint the code
-- Run `ruff check --fix` to auto-fix issues
+- Run `python -m ruff check` to lint the code
+- Run `python -m ruff check --fix` to auto-fix issues
 - Maintain test coverage for new features
 
 ## Project Structure
 
 ```
 SmartRim/
-├── src/smartrim/      # Main Python package
+├── src/smartrim/      # Main Python package (src layout)
 │   ├── config.py      # Configuration and environment variables
 │   ├── monitor.py     # Colony monitoring and alerts
 │   ├── mcp_client.py  # MCP client for rimmolt integration
-│   ├── llm.py         # LLM integration (Ollama/OpenAI/Anthropic)
+│   ├── registry.py    # Introspected tool catalog + policy gate
+│   ├── llm.py         # LLM integration (Ollama/OpenAI/Anthropic/NVIDIA)
 │   ├── dashboard.py   # Streamlit dashboard
-│   ├── situation.py   # Situation/lesson validation
+│   ├── situation.py   # Situation classification + lesson retrieval
 │   ├── reflex_actor.py # Layer 2 reflex actor
+│   ├── tui/           # Textual terminal UI (multi-file subpackage)
 │   └── ...
-├── sidecar/           # Replay harness and one-off scripts
 ├── tests/             # Test suite
-├── memory/            # Persistent data (snapshots, debriefs, wiki cache)
+├── memory/            # Persistent data (lessons, wiki cache, capabilities)
+├── runtime/           # Disposable runtime state (gitignored): control/ + one dir per run
 ├── schemas/           # JSON schemas for validation
 └── docs/              # Documentation
 ```
+
+There is no `sidecar/` directory: the replay harness is `src/smartrim/replay.py`
+and its only entry point is `python -m smartrim.replay`.
 
 ## Contribution Guidelines
 

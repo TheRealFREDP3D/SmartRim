@@ -77,7 +77,8 @@ EXECUTE_ACTIONS = (
     "draft_and_focus_fire", "designate_firefighting", "assign_beds",
     "rescue_downed", "prioritize_treatment", "ensure_food_supply",
     "set_research_project", "ensure_beds", "ensure_walls",
-    "ensure_stockpile", "ensure_power",
+    "ensure_stockpile", "ensure_power", "equip_weapon",
+    "ensure_work_types",
 )
 
 FOOD_CROPS = ("rice", "potato", "corn", "pumpkin")
@@ -207,7 +208,7 @@ class ReflexAction:
 
     def __init__(self, aid, action_type, label_contains=None, category=None,
                  dry_run=True, kill_switch_env=ENV_KILL, preconditions=None,
-                 tools=None):
+                 tools=None, cooldown_key=None):
         self.id = aid
         self.action_type = action_type
         self.label_contains = list(label_contains or [])
@@ -217,6 +218,12 @@ class ReflexAction:
         self.preconditions = list(preconditions or [])
         # Game tools this action reaches for; checked against the registry policy.
         self.tools = list(tools or [])
+        # Two whitelist entries can describe ONE situation (the synthesized
+        # "no beds" gap and the game's own "Need colonist beds" alert). Without
+        # a shared cooldown key they are separate situations to the cooldown, so
+        # both fire seconds apart and the recipe builds the same beds twice -
+        # six beds for three colonists.
+        self.cooldown_key = str(cooldown_key or "")
 
     def matches(self, alert):
         """True if this action's alert_match matches the alert (label/category)."""
@@ -259,6 +266,7 @@ def load_reflex_actions(path=REFLEX_ACTIONS_FILE):
                 kill_switch_env=item.get("kill_switch_env", ENV_KILL),
                 preconditions=list(item.get("preconditions") or []),
                 tools=list(item.get("tools") or []),
+                cooldown_key=item.get("cooldown_key"),
             )
         )
     return actions
@@ -338,11 +346,25 @@ class ReflexActor:
         self.pause_file = pause_file or _pause_file()
         self.counselor = counselor_mod or counselor
         # Resolves a recipe id to a run result dict; injectable for tests.
-        self.recipe_runner = recipe_runner or (
-            lambda rid: capability_recipes.run_recipe_id(rid, actor="reflex"))
+        if recipe_runner is not None:
+            self.recipe_runner = recipe_runner
+        elif os.environ.get("PYTEST_CURRENT_TEST"):
+            # The default runner talks to the live MCP server, so a test that
+            # fires a recipe-driven reflex builds things in the *real* colony
+            # (it placed 15 shelf frames in one). Under pytest it no-ops.
+            self.recipe_runner = lambda rid: {
+                "ok": False, "executed": False,
+                "detail": "recipe runner disabled under tests",
+            }
+        else:
+            self.recipe_runner = lambda rid: capability_recipes.run_recipe_id(
+                rid, actor="reflex")
         self.actions = load_reflex_actions(self.actions_path)
         # Why the last execute failed/no-op; recorded in the audit trail.
         self.last_error: str | None = None
+        # (alert_id, action, reason) refusals already in the ledger, so a
+        # refusal is audited on the transition rather than on every poll.
+        self._refusal_seen: set[tuple] = set()
 
     def rebind_run(self, run_id):
         """Point the actor at a run the monitor allocated *after* import.
@@ -456,6 +478,16 @@ class ReflexActor:
         return verdict, verdict_tool
 
     def _preconditions_pass(self, action, game_state):
+        unknown = [name for name in action.preconditions
+                   if name not in PRECONDITIONS]
+        if unknown:
+            # Fail closed. Dropping the unknown name made all([]) True, so a
+            # typo in reflex.yaml removed the guard instead of blocking the
+            # action — with no way to notice.
+            logger.warning(
+                "reflex action %s has unknown preconditions %s; not firing",
+                action.id, ", ".join(unknown))
+            return False
         return all(fn(game_state) for fn in action.precondition_fns())
 
     def _already_acted(self, alert_id, action_type):
@@ -475,7 +507,7 @@ class ReflexActor:
                 return True
         return False
 
-    def _in_cooldown(self, alert_id, action_type):
+    def _in_cooldown(self, alert_id, action_type, cooldown_key=None):
         """True if the action already ran for this situation within the cooldown.
 
         An idempotent action (``ensure_food_supply`` and friends) reports
@@ -487,14 +519,22 @@ class ReflexActor:
         """
         if ATTEMPT_COOLDOWN_SECONDS <= 0:
             return False
-        needle = _normalized_alert_id(alert_id)
+        needle = _normalized_alert_id(cooldown_key or alert_id)
         cutoff = datetime.now() - timedelta(seconds=ATTEMPT_COOLDOWN_SECONDS)
         for rec in _read_jsonl(self.actions_file):
             if rec.get("action") != action_type:
                 continue
+            # Only this run's attempts suppress this run: a row from the
+            # previous run inside the cooldown window (the ledger is one file
+            # per run, but run-002's rows demonstrably name run-003) used to
+            # mute a brand-new colony's first action.
+            if rec.get("run_id") not in (None, self.run_id):
+                continue
             if rec.get("precondition_result") is False:
                 continue
-            if _normalized_alert_id(rec.get("alert_id")) != needle:
+            if _normalized_alert_id(
+                rec.get("cooldown_key") or rec.get("alert_id")
+            ) != needle:
                 continue
             try:
                 when = datetime.fromisoformat(str(rec.get("timestamp")))
@@ -545,9 +585,11 @@ class ReflexActor:
         if at == "ensure_stockpile":
             return f"SmartRim: no stockpile zone ({label}) — designating one near the colony"
         if at == "ensure_power":
-            return f"SmartRim: no power grid ({label}) — power needs research and a manual layout"
+            return f"SmartRim: no power grid ({label}) — placing a fueled generator"
         if at == "ensure_food_supply":
             return f"SmartRim: food low ({label}) — checking rice zone and cooking bill"
+        if at == "equip_weapon":
+            return f"SmartRim: combatant unarmed ({label}) — arming them from the colony's weapons"
         if at == "set_research_project":
             return f"SmartRim: no research selected ({label}) — picking a project"
         return f"SmartRim: reflex {at} ({label})"
@@ -578,6 +620,10 @@ class ReflexActor:
                 ok = self._exec_ensure_stockpile(game_state)
             elif at == "ensure_power":
                 ok = self._exec_ensure_power(game_state)
+            elif at == "equip_weapon":
+                ok = self._exec_equip_weapon(game_state)
+            elif at == "ensure_work_types":
+                ok = self._exec_ensure_work_types(game_state)
             else:
                 ok = False
                 self.last_error = f"no executor for {at}"
@@ -601,10 +647,25 @@ class ReflexActor:
         return ok, detail
 
     def _exec_ensure_beds(self, game_state):
-        """Build beds for unassigned colonists near the colony center."""
+        """Build a bedroom for every colonist without one: walls, a door, a bed."""
         ok, detail = self._run_recipe_detail("ensure-beds")
         if not ok:
             self.last_error = detail
+        return ok
+
+    def _exec_ensure_work_types(self, game_state):
+        """Give every colonist the work priorities they can actually perform.
+
+        An "N colonists idle" alert is usually this: Crashlanded randomises the
+        work tab and the colony runs in schedule mode ("Anything" for working
+        hours), so a pawn with Construction at 0 never touches a blueprint. The
+        advice to "enable Smithing on a colonist" had nothing behind it until now.
+        """
+        from smartrim import work_types
+
+        colonists = [c for c in _colonists(game_state) if isinstance(c, dict)]
+        ok, detail, _count = work_types.ensure_work_types(colonists or None)
+        self.last_error = None if ok else detail
         return ok
 
     def _exec_ensure_walls(self, game_state):
@@ -615,26 +676,140 @@ class ReflexActor:
         return ok
 
     def _exec_ensure_stockpile(self, game_state):
-        """Designate a stockpile zone when none exists yet."""
+        """Storage: an indoor room to keep things in, and a freezer to keep food.
+
+        Items left outdoors deteriorate, so the stockpile is a real ROOM (walls
+        and a door) with the zone inside. Food belongs in a freezer, so the same
+        reflex puts that room up too - it defers itself until the cooler and a
+        power net exist, which is the honest answer on day 1.
+        """
         ok, detail = self._run_recipe_detail("ensure-stockpile")
+        freezer_ok, freezer_detail = self._ensure_freezer()
+        if freezer_detail:
+            ok = ok or freezer_ok
+            detail = "; ".join(part for part in (detail, freezer_detail) if part)
         if not ok:
             self.last_error = detail
         return ok
 
     def _exec_ensure_power(self, game_state):
-        """Say a reminder when the colony has no power grid yet.
+        """Place a generator, because power does not need research.
 
-        Power infrastructure needs a researched tech and a planned layout, so
-        the sidecar reminds instead of blindly placing a solar panel.
+        A fueled generator and a wind turbine are both unlocked from the start;
+        only *storage* (the battery) is a research unlock. The old deferral -
+        "power grid requires research + manual layout" - was simply wrong, and
+        the colony sat in the dark with a stockpile full of unfired campfires.
+
+        A fueled generator goes first: it is the one producer with no placement
+        rule, so it succeeds on ordinary ground (the turbine needs a long clear
+        wind path the sidecar cannot guarantee without a survey).
         """
-        self.last_error = "power grid requires research + manual layout"
-        return False
+        result = self.counselor.power()
+        nets = []
+        if isinstance(result, dict) and "error" not in result:
+            nets = result.get("nets") or result.get("grids") or result.get("powerGrids") or []
+        if nets:
+            self.last_error = "power net already exists"
+            return False
+        ok, detail = self._run_recipe_detail("ensure-power")
+        if not ok:
+            self.last_error = detail
+        return ok
+
+    def _exec_equip_weapon(self, game_state):
+        """Arm an unarmed fighter with a real weapon from the map.
+
+        The game's alert names no pawn and ``list_colonists`` carries no gear,
+        so this reads each colonist's equipped weapon from ``get_pawn`` (the one
+        read that has it), then orders a real walk-over pickup by ThingID.
+        Never invents a defName: "weapon" or "steel longsword" are not defs and
+        manage_gear rejects them (that is why the planner's equip task failed).
+        """
+        colonists = [c for c in _colonists(game_state) if isinstance(c, dict)]
+        if not colonists:
+            self.last_error = "no colonists to arm"
+            return False
+        unarmed = []
+        for colonist in colonists:
+            if colonist.get("downed"):
+                continue
+            if "violence" in str(colonist.get("incapableOf") or "").lower():
+                continue
+            if not self.counselor.pawn_weapon(colonist.get("id")):
+                unarmed.append(colonist)
+        if not unarmed:
+            self.last_error = "every combat-capable colonist already has a weapon"
+            return False
+        weapons = self.counselor.ground_weapons()
+        if not weapons:
+            # Say what a human must do instead of silently doing nothing.
+            self.counselor.say(
+                "SmartRim: combatant unarmed and no weapon on the map - craft a "
+                "bow at a crafting spot or buy one from a trader")
+            self.last_error = "no weapon on the map to equip (craft or buy one)"
+            return False
+        # One weapon per unarmed fighter, in pawn order: arming only the first
+        # left two colonists fighting bare-handed while the alert stayed up.
+        armed = 0
+        spare = list(weapons)
+        for pawn in unarmed:
+            if not spare:
+                break
+            weapon = spare.pop(0)
+            result = self.counselor.equip_weapon(
+                pawn.get("id"), weapon.get("id") or weapon.get("def"))
+            if _is_mcp_error(result):
+                self.last_error = f"manage_gear failed: {result.get('error')}"
+                continue
+            armed += 1
+        if not armed:
+            return False
+        # Every fighter got a weapon, or the map ran out: both are outcomes the
+        # audit can show without pretending the alert was fully answered.
+        self.last_error = (None if not spare else
+                           "weapon ran out before every fighter was armed")
+        return True
+
+    def _exec_ensure_work_types(self, game_state):
+        """Give every colonist the work priorities they can actually perform.
+
+        An "N colonists idle" alert is usually this: Crashlanded randomises the
+        work tab and the colony runs in schedule mode ("Anything" for working
+        hours), so a pawn with Construction at 0 never touches a blueprint. The
+        advice to "enable Smithing on a colonist" had nothing behind it until now.
+        """
+        from smartrim import work_types
+
+        colonists = [c for c in _colonists(game_state) if isinstance(c, dict)]
+        ok, detail, _count = work_types.ensure_work_types(colonists or None)
+        if not ok:
+            self.last_error = detail
+        else:
+            self.last_error = None
+        return ok
 
     def _exec_assign_beds(self, game_state):
-        # Bed building IDs are not carried by the alert; never issue a blind
-        # assign. Player assigns manually after the say.
-        self.last_error = "bed building ids not on the alert; assignment is manual"
-        return False
+        """Assign every free bed to a colonist who has none.
+
+        The alert says "assign manually" only because the sidecar used to read no
+        bed owner. ``assign_building``'s candidate list is the mapping, and
+        pairing a pawn with a free bed is an order the colonists carry out -
+        which is the difference between advice and an action.
+        """
+        pairs = self.counselor.unassigned_colonists_ready_for_beds()
+        if not pairs:
+            self.last_error = "no free bed paired with an unassigned colonist"
+            return False
+        assigned = 0
+        for colonist, bed_id in pairs:
+            if self.counselor.assign_bed(bed_id, colonist.get("id")):
+                assigned += 1
+                continue
+            logger.warning("assign_building refused %s -> %s", colonist.get("name"), bed_id)
+        if not assigned:
+            self.last_error = "assign_building refused every pairing"
+            return False
+        return True
 
     def _exec_rescue_downed(self, game_state):
         """Order an able colonist to rescue each downed colonist."""
@@ -711,11 +886,40 @@ class ReflexActor:
         ok, detail = self._run_recipe_detail("ensure-cooking-bill")
         reasons.append(detail)
         acted = ok or acted
+        ok, detail = self._ensure_freezer()
+        acted = ok or acted
+        if detail:
+            reasons.append(detail)
 
         if acted:
             return True
         self.last_error = "; ".join(r for r in reasons if r)
         return False
+
+    def _ensure_freezer(self):
+        """Food has to KEEP: a walled freezer with a powered cooler and food store.
+
+        Returns ``(acted, detail)``. The recipe gates itself on the cooler being
+        buildable and a power net existing, and defers with a "not possible yet"
+        detail - that is not a food-supply failure, so it is reported as "" and
+        stays out of the audit reason. The cooler itself is placed separately:
+        ``PlaceWorker_Cooler`` refuses a cooler whose wall is still a blueprint,
+        so the room is built one turn and cooled the next.
+        """
+        ok, detail = self._run_recipe_detail("ensure-freezer")
+        if "not possible yet" in (detail or ""):
+            ok, detail = False, ""
+        # The cooler needs a finished wall, so it is placed on a later turn - and
+        # a cooler already in the room is not an action.
+        try:
+            cooled, cooler_detail = self.counselor.place_freezer_cooler()
+        except Exception as e:  # a failed read must not lose the audit trail
+            logger.warning("place_freezer_cooler failed: %s", e)
+            cooled, cooler_detail = False, ""
+        if cooled and "already" not in (cooler_detail or ""):
+            ok = True
+            detail = "; ".join(part for part in (detail, cooler_detail) if part)
+        return ok, detail
 
     def _exec_draft(self, game_state):
         targets = self._draftable_colonists(game_state)
@@ -752,11 +956,36 @@ class ReflexActor:
             "outcome_check_at": result.get("outcome_check_at"),
             "outcome_status": result.get("outcome_status"),
         }
+        # Which situation this attempt belongs to, so a second whitelist entry
+        # mapping to the same situation (two alerts, one problem) sees this row
+        # during its cooldown check. Without the field the scan falls back to
+        # the alert id and the shared key never matches.
+        if result.get("cooldown_key"):
+            record["cooldown_key"] = result["cooldown_key"]
         if result.get("skipped_reason"):
             record["skipped_reason"] = result["skipped_reason"]
         if result.get("reason"):
             record["reason"] = result["reason"]
         _append_jsonl(self.actions_file, record)
+
+    def _refusal(self, base, reason):
+        """Audit a refusal once per (alert, action, reason) transition.
+
+        Refusals used to live only in the value evaluate() returns, which the
+        monitor discards, so the ledger never showed why the sidecar declined
+        to act — the one thing a reviewer of the safety model needs to see.
+        Recording every refusal on every poll would grow the file by two orders
+        of magnitude, so it is recorded on the transition instead: a repeated
+        refusal is the same fact, and an executed action clears the key so the
+        next refusal is recorded again.
+        """
+        key = (base.get("alert_id"), base.get("action"), reason)
+        if key in self._refusal_seen:
+            return
+        self._refusal_seen.add(key)
+        self._write_audit({**base, "precondition_result": None, "dry_run": True,
+                           "executed": False, "outcome_check_at": None,
+                           "outcome_status": None, "skipped_reason": reason})
 
     # --- entry point ----------------------------------------------------
 
@@ -794,19 +1023,28 @@ class ReflexActor:
                 "action_id": action.id,
                 "skipped_reason": None,
                 "alert": alert,
+                # Which situation this attempt belongs to, when the whitelist
+                # shares one across entries (two alert ids, one problem). The
+                # cooldown scan reads this so a second entry mapping to the same
+                # situation sees the first entry's attempt.
+                "cooldown_key": action.cooldown_key,
             }
 
             if _env_flag(ENV_KILL, "1"):
+                self._refusal(base, "kill_switch")
                 results.append({**base, "skipped_reason": "kill_switch"})
                 continue
             if self._paused(current_day):
+                self._refusal(base, "paused")
                 results.append({**base, "skipped_reason": "paused"})
                 continue
             if not self._acquire_lock():
+                self._refusal(base, "lock_held")
                 results.append({**base, "skipped_reason": "lock_held"})
                 continue
             try:
                 if self._human_recent():
+                    self._refusal(base, "human_window")
                     results.append({**base, "skipped_reason": "human_window"})
                     continue
                 policy, policy_tool = self._policy_decision(action)
@@ -820,9 +1058,12 @@ class ReflexActor:
                                     "reason": reason})
                     continue
                 if self._already_acted(alert_id, action.action_type):
+                    self._refusal(base, "duplicate")
                     results.append({**base, "precondition_result": None, "skipped_reason": "duplicate"})
                     continue
-                if self._in_cooldown(alert_id, action.action_type):
+                if self._in_cooldown(alert_id, action.action_type,
+                                     cooldown_key=action.cooldown_key):
+                    self._refusal(base, "cooldown")
                     results.append({**base, "precondition_result": None, "skipped_reason": "cooldown"})
                     continue
                 pre = self._preconditions_pass(action, _with_alert(game_state, alert))
@@ -863,6 +1104,9 @@ class ReflexActor:
                                     "executed": False, "say": intent, "skipped_reason": "paused_before_execute"})
                     continue
                 executed = self._execute(action, game_state)
+                self._refusal_seen = {
+                    key for key in self._refusal_seen
+                    if key[:2] != (alert_id, action.action_type)}
                 record = {**base, "precondition_result": True, "dry_run": False,
                           "executed": executed, "outcome_check_at": None,
                           "outcome_status": None}

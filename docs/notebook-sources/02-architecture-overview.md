@@ -62,18 +62,21 @@ with them. It is built by introspecting `tools/list` once at monitor startup and
 cached to `runtime/control/catalog.json` so tests, the dashboard and offline
 processes work without a server.
 
-Policy resolution is ordered and explicit:
+Policy resolution is ordered and explicit — `forbid` outranks the read
+convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
 
 | Order | Verdict | Meaning |
 |---|---|---|
-| 1 | `read` | Name matches the read convention (`get_`, `list_`, `read_`, `inspect_`, `search_`, `find_`, plus `help`, `learning_helper`, `entity_codex`, `room_graph`, `screenshot`) — always allowed |
-| 2 | `forbid` | In `memory/capability_policy.yaml`'s forbid list — refused (session-level ops such as `save_game`, `load_game`) |
+| 1 | `forbid` | In `memory/capability_policy.yaml`'s forbid list — refused (session-level ops such as `save_game`, `load_game`) |
+| 2 | `read` | Name matches the read convention (`get_`, `list_`, `read_`, `inspect_`, `search_`, `find_`, plus `help`, `learning_helper`, `entity_codex`, `room_graph`, `screenshot`) — always allowed |
 | 3 | `allow` | In the allow list — writes may execute live |
 | 4 | `dry-run` | Everything else — the call becomes an *intent* and nothing is sent |
 
 On the live 1.6 catalog that resolves to **114 tools: 48 read, 12 allow,
 49 dry-run, 5 forbid**. Reads are classified by convention rather than by hand so
-that new server tools are reachable (or safely inert) immediately.
+that new server tools are reachable (or safely inert) immediately. The catalog's
+own `category` field is `null` for every tool in the cache
+(`runtime/control/catalog.json`), so no per-category count is verifiable.
 
 `registry.dispatch()` is the choke point every caller goes through: unknown tool
 → error, forbidden → error, dry-run → intent dict, allowed → the client.
@@ -121,9 +124,11 @@ active run from that file. The `current-run` sentinel never names a directory �
 
 ## Scale and health
 
-- 38 modules under `src/smartrim/` (src layout), 35 test modules, 510 tests.
-- 31 module pages under `docs/modules/`, indexed by `FILE_LISTING.md`.
+- 40 modules under `src/smartrim/` (src layout), plus the `tui/` (14 files) and
+  `tools/` (3 files) subpackages; 45 test modules; the pytest suite passes with no
+  external services required.
+- 41 files in `docs/modules/`, one page per module, indexed by `FILE_LISTING.md`.
 - Ruff-clean at line-length 100, target py313.
-- The monitor is intentionally the one large module (1098 lines); everything it
+- The monitor is intentionally the one large module (1396 lines); everything it
   calls is separately testable, and `poll_once()` grows by hooks, not by
   features.

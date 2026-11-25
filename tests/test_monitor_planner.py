@@ -54,6 +54,25 @@ def _proposal_registry():
                                                    "forbid": ["save_game"]})
 
 
+class _RecordingRegistry(CapabilityRegistry):
+    """A catalog whose dispatch records instead of talking to the game."""
+
+    _TOOLS = ("list_things", "list_colonists", "list_zones",
+              "add_bill", "build", "save_game")
+
+    def __init__(self):
+        super().__init__(
+            tools=[{"name": n, "inputSchema": {"type": "object", "properties": {}}}
+                   for n in self._TOOLS],
+            policy={"allow": ["add_bill", "build"], "forbid": ["save_game"]},
+        )
+        self.dispatched = []
+
+    def dispatch(self, name, arguments=None, actor="monitor", client=None):
+        self.dispatched.append((name, actor))
+        return {"ok": True}
+
+
 def _planner_on(monkeypatch, **flags):
     monkeypatch.setattr(monitor, "TASK_BOARD", True)
     monkeypatch.setattr(monitor, "PLANNER_EVERY_POLLS", flags.get("every", 1))
@@ -195,6 +214,49 @@ def test_planner_dispatches_through_the_registry_gate(monkeypatch):
     planner_rows = [r for r in rows if r["actor"] == "planner"]
     assert planner_rows and all(r["kind"] == "recipe" for r in planner_rows)
     assert tasks.load_board()
+
+
+def test_a_dispatched_task_keeps_its_state_on_the_board(monkeypatch):
+    """Dispatch bookkeeping must reach the file, not just the in-memory board.
+
+    ``dispatch_plan`` mutates the board it is handed (executed, retry_count).
+    Saving before it instead of after threw those mutations away on every poll,
+    so ``task_verdict`` credited nobody and the retry cap reset each turn.
+    """
+    _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
+    monkeypatch.setattr(config, "RUN_ID", "run-planner-persist")
+    config.write_active_run("run-planner-persist")
+    registry = _RecordingRegistry()
+    monkeypatch.setattr(capability_registry, "get_default", lambda: registry)
+    monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    monkeypatch.setenv("REFLEX_KILL", "0")
+    monkeypatch.setenv("REFLEX_DRY_RUN", "0")
+
+    state = monitor.PollResult()
+    for _ in range(2):  # one poll submits, the next applies the finished turn
+        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        monitor.drain_background(timeout=5)
+    # The deterministic ranker proposes gap tasks with recipe actions; point one
+    # at a plain tool so dispatch goes through the registry gate and really
+    # executes, which is the path whose bookkeeping used to be lost.
+    board = tasks.load_board()
+    open_tasks = [t for t in board if t.status == tasks.STATUS_OPEN]
+    assert open_tasks, "the deterministic ranker must have opened some tasks"
+    open_tasks[0].action = "add_bill"
+    tasks.save_board(board)
+
+    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    monitor.drain_background(timeout=5)
+
+    saved = tasks.load_board()
+    dispatched = [t for t in saved if t.action == "add_bill" and t.executed]
+    assert dispatched, (
+        "a task the planner dispatched must persist executed=True, otherwise "
+        f"task_verdict reports it as 'expired': {[(t.action, t.executed) for t in saved]}"
+    )
+    assert all(t.retry_count >= 1 for t in dispatched)
+    assert registry.dispatched == [("add_bill", "planner")]
 
 
 GOOD_RECIPE = """version: 1
@@ -420,10 +482,14 @@ def test_say_thoughts_is_subsumed_by_the_plan(monkeypatch):
         state = monitor.poll_once(FakeClient(_snapshot()), state)
         monitor.drain_background(timeout=5)
 
+    # Only actionable tasks are announced: "Food supply under 2 days" has no
+    # action (there is no food recipe to dispatch), and a plan line a colonist
+    # cannot act on is exactly the "advice nobody reacts to" the operator
+    # complained about. It stays on the board as advice.
     assert seen == [(
-        "Plan: 1. Food supply under 2 days; "
-        "2. No beds on map — build beds for colonists; "
-        "3. No walls on map — build a choke line")]
+        "Plan: 1. No beds on map — build beds for colonists; "
+        "2. No walls on map — build a choke line; "
+        "3. No stockpile zone — designate one")]
 
 
 def test_plan_loads_from_the_run_directory(monkeypatch):

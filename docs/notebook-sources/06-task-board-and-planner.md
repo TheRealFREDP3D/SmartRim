@@ -11,13 +11,17 @@ survives a restart. That state is the **task board** at
 
 ```python
 Task(id, title, category, tier, status, evidence, action, rationale,
-     lesson_ids, day, created_at, updated_at, days_passed, retry_count)
+     lesson_ids, day, created_at, updated_at, days_passed, retry_count,
+     executed=False, outcome_logged=False, blueprint_ref="")
 ```
 
 `id` is the dedupe key: a short hash of the normalized category plus the
 normalized **evidence** (`gap:no_beds`, `food_days<2 (now 1.4)`). `action` is a
 registry tool name or a recipe id — the same vocabulary the reflex layer and the
 dispatch gate use. There is no parallel action list to keep in sync.
+`executed` and `outcome_logged` carry the judging state and both default
+conservatively, so a board written before they existed cannot claim a win;
+`blueprint_ref` is the layout a plan follows when it builds on one.
 
 ## The merge rules (specified, not implied)
 
@@ -62,8 +66,10 @@ A slow provider delays the next *refresh*, never the reflex.
 non-empty titles, known actions, category/tier repair, `lesson_ids` type. An
 unknown action in a proposal drops the action (the task survives). If nothing in
 the payload is usable, the turn degrades to `deterministic_candidates()`: gap
-tasks first (sharing `situation.infra_gaps` with the reflex layer), then ranked
-advice, then live alerts.
+tasks first (sharing `situation.infra_gaps` with the reflex layer), then live
+alerts. The ranked-advice half of the fallback is **not** wired — `reflect()`
+passes an empty lesson list to the ranker — so a fallback plan knows about the
+map and the alerts, not about what the lessons used to say.
 
 The prompt carries only what fits the context: the colony summary, alerts, gaps,
 open tasks, recently-resolved tasks, lessons, and the action ids — never the
@@ -76,6 +82,7 @@ whole catalog.
 | Gate | Record |
 |---|---|
 | policy `forbid` | `skipped_reason: policy_forbidden` |
+| reflex pause (operator) | the planner writes to the game through the same reflex machinery, so it obeys the same one-in-game-day pause |
 | human-action window | `human_window` |
 | kill switch (`REFLEX_KILL=1`) | `kill_switch` |
 | dry-run (`REFLEX_DRY_RUN=1`) or policy `dry-run` | dry-run intent, nothing sent |
@@ -85,12 +92,23 @@ Registry tools go through `registry.dispatch(..., actor="planner")`; recipe ids
 go through `recipes.run_recipe_id(...)`, whose own policy decides dry or live.
 Every row — dispatched, deferred or refused — is appended to the run's
 `actions.jsonl` with `actor= "planner"` and the `task_id`, and every *live*
-attempt counts toward the task's retry cap. `DISPATCH_BUDGET` (8) caps a turn.
+attempt counts toward the task's retry cap. A failed dispatch records the real
+reason on the audit row. `DISPATCH_BUDGET` (8) caps a turn.
+
+## The board is saved after dispatch
+
+`_apply_planner()` writes `tasks.json` **after** `dispatch_plan()`, never before:
+`dispatch_plan` mutates the board it is handed (`task.executed`, `retry_count`,
+`status`), and a mutation that never reaches the file would leave the next poll
+reloading the pre-dispatch board — crediting nobody and resetting the retry cap
+every turn.
 
 ## The say channel
 
 The plan is said in-game at most once per day-roll **or** per change of top
-task, never per poll:
+task, never per poll — `monitor._apply_planner` compares `state.last_plan_say_day`
+against the current day label and `state.last_plan_top` against the current top
+task id, and only says when either differs:
 
 ```
 Plan: 1. Food supply under 2 days; 2. No beds on map — build beds for colonists;

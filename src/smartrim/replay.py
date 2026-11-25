@@ -6,7 +6,7 @@ the reflex actor against a mock counselor (no real MCP writes). It then asserts
 that the counselor calls which *would* fire are consistent with the state delta
 observed in snapshot N+1 (e.g. drafted colonists appear drafted).
 
-Usage: python sidecar/replay.py <run_id> [snapshots_root]
+Usage: python -m smartrim.replay <run_id> [snapshots_root]
 """
 
 import glob
@@ -228,7 +228,7 @@ def run_replay(run_id, snapshots_root=None):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
-        print("Usage: python sidecar/replay.py <run_id> [snapshots_root]")
+        print("Usage: python -m smartrim.replay <run_id> [snapshots_root]")
         return 2
     return run_replay(argv[0], argv[1] if len(argv) > 1 else None)
 

@@ -10,11 +10,12 @@ capability surface.
 | Live Monitor | `live_monitor_tab()` | MCP `get_status`, `get_alerts`, `runtime/<run>/alerts/current.json` |
 | Capability Surface | `capabilities_tab()` | `tools/list` + policy overlay, recipe store, `capabilities/pending/`, `tasks.json` |
 | Survey | `survey_tab()` | `runtime/<run>/surveys/day-*.json` (+ `.txt` ASCII) |
+| Blueprints | `blueprints_tab()` | `memory/blueprints/` |
+| Timelapse | `timelapse_tab()` | `runtime/<run>/timelapse/` |
 | Advice Browser | `advice_browser_tab()` | `runtime/<run>/advice.jsonl` |
 | Lesson Explorer | `lesson_explorer_tab()` | `memory/lessons.jsonl` |
 | Run History | `run_history_tab()` | `runtime/*/end.json` |
 | Debrief Viewer | `debrief_viewer_tab()` | `runtime/<run>/debriefs/*.md` |
-| Timelapse | `timelapse_tab()` | `runtime/<run>/timelapse/` |
 
 ## Data Loading (cached)
 | Function | Cache TTL | Source |
@@ -23,7 +24,7 @@ capability surface.
 | `load_all_advice()` | 60s | `runtime/<run>/advice.jsonl` |
 | `load_lessons()` | 60s | `memory/lessons.jsonl` |
 | `load_runs_metadata()` | 60s | `runtime/*/end.json` |
-| `load_run_snapshots(run_id)` | 60s | `runtime/<run>/snapshots/{run_id}/day-*.json` |
+| `load_run_snapshots(run_id)` | 60s | `runtime/<run>/snapshots/day-*.json` (numeric day sort) |
 | `load_debriefs()` | 60s | `runtime/<run>/debriefs/*.md` |
 | `load_reflex_actions()` | 10s | `runtime/<run>/actions.jsonl` |
 | `load_capability_registry()` | — | live `tools/list` → `runtime/control/catalog.json` |
@@ -35,6 +36,12 @@ capability surface.
 | `load_edits(limit=50)` | — | the memory edit trail |
 | `load_latest_survey()` / `load_surveys()` / `load_survey_text()` | — | `runtime/<run>/surveys/day-*.json` / `.txt` |
 | `get_live_game_state()` | — | MCP `get_status` |
+
+The loaders live in `data.py` (UI-framework-free), so the TUI reuses them and
+`tests/test_dashboard_capabilities.py` exercises them without Streamlit.
+`load_run_snapshots()` sorts with `data._snapshot_day_key()`, which reads the
+leading integer out of the in-game date string (`"10th of Septober, 5500"` →
+`10`) rather than sorting alphabetically, so day-10 no longer lands before day-9.
 
 ## Live Monitor Tab
 - Current game status (colonists, day, season, temp)
@@ -75,6 +82,12 @@ renders through `ascii_block()`:
 - `st.code()` is deliberately *not* used for grids: its font stack is what made
   them render wrong. `tests/test_dashboard_ascii.py` pins this so it cannot
   silently regress.
+
+## Auto-refresh
+The Command Center tab is a `@st.fragment(run_every=...)` — its refresh interval is
+selectable (`0/5/10/30`s, `0` disables it), so only that tab re-renders and the rest
+of the page keeps its state. Older suggestions to "consider Streamlit fragments" are
+implemented.
 
 ## Editing committed memory
 Both edits go through the store that *owns* the file (`lesson_store`,
@@ -129,6 +142,7 @@ streamlit run src/smartrim/dashboard.py
 ```
 
 ## Notes
-- 532 lines with inline CSS
-- **Bug**: `snapshots.sort(key=lambda x: x.get('day', ''))` — string sort breaks day_10 < day_9
-- Consider extracting data layer, using Streamlit fragments for auto-refresh
+- 1377 lines with inline CSS
+- Ten tabs; the tab order in `main()` is Command Center, Live Monitor, Capability
+  Surface, Survey, Blueprints, Timelapse, Advice Browser, Lesson Explorer, Run
+  History, Debrief Viewer

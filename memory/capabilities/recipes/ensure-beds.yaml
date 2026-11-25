@@ -1,41 +1,124 @@
 version: 1
 id: ensure-beds
-description: Build a bed for every unassigned colonist near the colony centre.
-# Promoted: this recipe was live before the capability store existed (Phase 2
-# whitelist entry ensure-beds). New recipes default to dry-run until promoted.
+description: "Give every colonist a bedroom: a small walled room with a door and a bed inside."
 policy: allow
 guard_failure: all colonists already assigned to beds
 noop: all colonists already assigned to beds
-tools: [list_things, list_colonists, list_zones, build, order_pawn, inspect_thing, do_thing_action]
+tools: [list_things, list_colonists, list_zones, assign_building, build,
+        do_thing_action]
 guards:
   - count(unassigned_colonists()) > 0
 steps:
+  # Two counts, because a bed the colony already owns is not a bed a colonist
+  # can claim: comparing unassigned colonists to ALL beds is how a colony with
+  # three beds and three colonists ended up with one colonist sleeping on the
+  # floor, and how a full dormitory got a fourth bed it did not need.
   - set: need = count(unassigned_colonists())
-  # Per-def counts, not thing rows: a live colony has thousands of buildings
-  # and only the summary mode guarantees the beds are all seen.
-  # Single-quoted YAML so the regex escape survives: in a double-quoted scalar
-  # YAML would read \b as a backspace character.
-  - set: existing = sum(things_summary(category="building", label~'(?i)\bbed'), key="count")
-  - if: existing >= need
+  - set: free = count(free_beds())
+  - if: free < need
     then:
-      - fail: "${existing} beds for ${need} unassigned colonists (assign manually)"
-    else:
-      - set: deficit = need - existing
+      - set: deficit = need - free
+      # Beds are built from WoodLog, and colonists never haul a forbidden stack to
+      # a blueprint - with the drop-pod cargo forbidden the rooms sit unfinished.
+      # The server has no map-wide unforbid tool: flip each forbidden item's Allow
+      # toggle (things() already filters locally, so unknown-toggle records are
+      # skipped rather than flipped the wrong way).
+      - for_each: unmanaged_items(forbidden=true, limit=500)
+        as: it
+        on_error: continue
+        do:
+          - call: do_thing_action
+            args:
+              id: "${it.id}"
+              label: Allow
       - set: c = center()
       - if: c == null
         then:
           - fail: cannot locate the colony centre (no colonists, zones or beds)
-      # free_cells() is a registered callable: occupancy testing is not worth
-      # expressing as data, and it keeps the recipe readable.
-      - for_each: free_cells(radius=8)
-        as: cell
-        limit: "${deficit}"
+      # One small walled room per missing bed: a colonist who sleeps in the open
+      # takes a mood penalty, and a bed standing outdoors is what the alert used
+      # to produce. The site source reserves ground for a 5x5 interior plus its
+      # wall ring, so the rooms never overlap each other, a zone or the fog.
+      - for_each: bedroom_sites(count=deficit, width=5, height=5)
+        as: room
         on_error: continue
         do:
+          - set: x0 = room.x
+          - set: z0 = room.z
+          - set: x1 = room.x + 6
+          - set: z1 = room.z + 6
+          - set: dx = room.x + 3
+          # South wall, split around the door cell.
+          - call: build
+            args:
+              def: Wall
+              minX: "${x0}"
+              minZ: "${z0}"
+              maxX: "${dx - 1}"
+              maxZ: "${z0}"
+              fill: filled
+              stuff: WoodLog
+          - call: build
+            args:
+              def: Wall
+              minX: "${dx + 1}"
+              minZ: "${z0}"
+              maxX: "${x1}"
+              maxZ: "${z0}"
+              fill: filled
+              stuff: WoodLog
+          - call: build
+            args:
+              def: Door
+              x: "${dx}"
+              z: "${z0}"
+              stuff: WoodLog
+          # North wall and both flanks.
+          - call: build
+            args:
+              def: Wall
+              minX: "${x0}"
+              minZ: "${z1}"
+              maxX: "${x1}"
+              maxZ: "${z1}"
+              fill: filled
+              stuff: WoodLog
+          - call: build
+            args:
+              def: Wall
+              minX: "${x0}"
+              minZ: "${z0 + 1}"
+              maxX: "${x0}"
+              maxZ: "${z1 - 1}"
+              fill: filled
+              stuff: WoodLog
+          - call: build
+            args:
+              def: Wall
+              minX: "${x1}"
+              minZ: "${z0 + 1}"
+              maxX: "${x1}"
+              maxZ: "${z1 - 1}"
+              fill: filled
+              stuff: WoodLog
+          # The bed itself: 1x2, standing on the room's own floor.
           - call: build
             args:
               def: Bed
-              x: "${cell.x}"
-              z: "${cell.z}"
+              x: "${dx}"
+              z: "${z0 + 2}"
               stuff: WoodLog
-            on_error: continue
+  # Then hand out every bed nobody owns, to every colonist who has none. This is
+  # the assignment the game's own alert cannot name: the pairing comes from
+  # assign_building's candidate list, not from the alert text. It runs in both
+  # branches, because "one free bed, one unassigned colonist" needs an order, not
+  # a construction site.
+  - for_each: bed_pairs()
+    as: pair
+    on_error: continue
+    do:
+      - call: assign_building
+        args:
+          id: "${pair.bed}"
+          action: assign
+          pawn: "${pair.pawn}"

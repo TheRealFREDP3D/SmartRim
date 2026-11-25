@@ -51,6 +51,7 @@ field~"regex")`, and `call(tool, ...)` for a one-off *read-only* tool call.
 | `unassigned_colonists()` | `list_colonists` | Excludes downed and bed-owning colonists |
 | `center()` | colonists → zones → beds | Colony anchor with fallbacks |
 | `free_cells(radius=6)` | `list_things` (`nearX/nearZ/radius`) | Cells near the centre with no building on them |
+| `survey(...)` | `survey.build_survey` | Collects and — outside a dry run — persists the survey artifact; returns `null` when nothing was learned |
 
 **Steps.** `set` (name = expression), `if`/`then`/`else`, `call` (a tool with
 interpolated arguments), `for_each` (iterate a source, with `limit`,
@@ -71,7 +72,9 @@ messages must not contain a bare `${`.
   drier: `dry = (policy != "allow") or dry_run`.
 - **`validate_recipe()` refuses** unknown tools, arguments the tool does not
   accept, missing required arguments, out-of-enum literal values, forbidden
-  tools, and any expression that does not parse. Validation runs at load time
+  tools, a `needs:` that is not a mapping, and any expression that does not parse.
+  A `call:` step's tool is policy-checked at validation: a `forbid`ed tool is
+  rejected there, not discovered at run time. Validation runs at load time
   against the *live* catalog, so a recipe cannot rot into a bad call.
 - **The LLM never generates code.** It selects a recipe and fills arguments; the
   engine decides what is permitted.
@@ -84,10 +87,12 @@ messages must not contain a bare `${`.
 | `ensure-walls` | allow | Outline wall choke line when the colony has no walls |
 | `ensure-stockpile` | allow | Designate a stockpile when none exists |
 | `ensure-cooking-bill` | allow | Add a forever simple-meal bill to the first stove lacking one |
+| `survey-map` | allow | Collect and persist a colony survey (`survey()`'s consumer) |
 
-All four ship `allow` because they were live reflex actions before the capability
+All five ship `allow` because they were live reflex actions before the capability
 store existed; the port preserved behaviour exactly and the audit rows still
-match.
+match. A recipe written by the tool-maker loop lands as `policy: dry-run` until an
+operator promotes it.
 
 ## Execution API
 

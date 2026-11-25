@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "g/z1sWFeOJc=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\fred\\Desktop\\SmartRim\\SmartRimMod\\SmartRimMod.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\fred\\.nuget\\packages\\lib.harmony.ref\\2.4.1\\lib.harmony.ref.2.4.1.nupkg.sha512",
+    "C:\\Users\\fred\\.nuget\\packages\\newtonsoft.json\\13.0.3\\newtonsoft.json.13.0.3.nupkg.sha512",
+    "C:\\Users\\fred\\.nuget\\packages\\system.reflection.emit\\4.7.0\\system.reflection.emit.4.7.0.nupkg.sha512"
+  ],
+  "logs": []
+}

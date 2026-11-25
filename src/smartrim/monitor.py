@@ -13,6 +13,8 @@ from typing import Any
 from smartrim import config
 from smartrim import registry as capability_registry
 from smartrim.config import (
+    COUNSELOR_EVERY_POLLS,
+    COUNSELOR_MODE,
     HEALTH_THRESHOLD,
     MCP_DELAY,
     MCP_URL,
@@ -69,6 +71,11 @@ except ImportError:  # pragma: no cover
     _counselor = None
 
 try:
+    from smartrim import counselor_llm as _counselor_llm
+except ImportError:  # pragma: no cover
+    _counselor_llm = None
+
+try:
     from smartrim.reflex_actor import ReflexActor, close_action_outcomes
     _REFLEX_ACTOR = ReflexActor(RUN_ID)
 except ImportError:  # pragma: no cover
@@ -77,6 +84,9 @@ except ImportError:  # pragma: no cover
 
 # Reflex master kill switch: REFLEX_KILL=1 (default) disables all reflex actions.
 REFLEX_ENABLED = os.getenv("REFLEX_KILL", "1") != "1"
+
+_counselor_future: Any | None = None
+_counselor_last_poll = 0
 
 # A reflex snapshot is taken when a new urgent alert appears, so incidents that start and
 # end between two daily snapshots (a raid, a fire) still leave evidence for the debrief.
@@ -129,6 +139,29 @@ def _is_urgent_label(label):
     return any(kw in low for kw in URGENT_KEYWORDS)
 
 
+
+
+def _ready_to_eat_food(res_map) -> int:
+    """Ready-to-eat meals only.
+
+    Raw ingredients (rice, corn, potatoes, berries, meat, ...) are measured in
+    harvest units, not meals, and must not be mixed into the meal count (see
+    run-005 starvation-with-full-pantry). normalize_snapshot documented that
+    rule while run_reflex_checks still used the raw-unit heuristic, so a colony
+    with 100 rice and 0 cooked meals reported plenty of food to one half of the
+    monitor and starvation to the other.
+    """
+    food = 0
+    for k, v in res_map.items():
+        kl = str(k).lower()
+        if (("meal" in kl) or ("pemmican" in kl) or ("kibble" in kl)
+                or ("survival" in kl and "pack" in kl)
+                or ("paste" in kl and "nutrient" in kl)):
+            try:
+                food += int(v)
+            except (TypeError, ValueError):
+                continue
+    return food
 
 
 def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
@@ -218,13 +251,9 @@ def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
                     med = sum(v for k, v in res_map.items() if "medicine" in str(k).lower())
                     if med < 5:
                         alerts.append({"type": "warning", "category": "medicine_low", "message": f"Medicine stock low ({med})", "timestamp": timestamp})
-                    food = 0
-                    for k, v in res_map.items():
-                        kl = str(k).lower()
-                        if "meal" in kl or "rice" in kl or "corn" in kl or "potato" in kl or "berry" in kl or "meat" in kl or "bread" in kl:
-                            food += v
+                    food = _ready_to_eat_food(res_map)
                     if food < 20:
-                        alerts.append({"type": "warning", "category": "food_low", "message": f"Food stock low ({food} units)", "timestamp": timestamp})
+                        alerts.append({"type": "warning", "category": "food_low", "message": f"Food stock low ({food} meals)", "timestamp": timestamp})
         except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
 
@@ -516,7 +545,11 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
     if arm is None:
         arm = "off" if observe_only else "on"
     final_day = f"end-day-{days_passed}"
-    path = write_snapshot(client, final_day, run_id=run_id)
+    # The label names the *file*, not the in-game day: write_snapshot keeps the
+    # game's own date in the `day` field, and this used to be silently thrown
+    # away, so the run's final snapshot was indistinguishable from any other.
+    path = write_snapshot(client, final_day, run_id=run_id,
+                          filename_stem=final_day)
     status = {}
     if path:
         try:
@@ -614,11 +647,18 @@ def _say_thoughts(client, status_now, conditions, alerts, day_label):
     if situation:
         lines.append(f"Situation: {situation}")
     if actions:
-        ranked = "; ".join(
-            f"{a.get('rank', i+1)}. {a.get('action', '')}"
-            for i, a in enumerate(actions[:3])
-        )
-        lines.append(f"Recommended: {ranked}")
+        # A recommended line with no capability behind it is a note for the
+        # operator, not something a colonist can start - those stay out of
+        # "Recommended:" so it never promises work the colony cannot do.
+        doable = [a for a in actions if _tasks.advice_action(a.get("action"))]
+        if doable:
+            ranked = "; ".join(
+                f"{a.get('rank', i+1)}. {a.get('action', '')}"
+                for i, a in enumerate(doable[:3])
+            )
+            lines.append(f"Recommended: {ranked}")
+        else:
+            lines.append("Recommended: none (nothing the colony can do)")
     else:
         lines.append("Recommended: none")
     if linked:
@@ -725,6 +765,66 @@ def _propose_capability(gap) -> None:
                      gap.get("evidence"), detail)
 
 
+def _run_counselor_llm(client: McpClient, status_now, conditions, alerts, day_label):
+    """Run the counselor LLM in the background. Returns the response."""
+    if _counselor_llm is None:
+        return None
+    try:
+        game_state = _counselor.game_state() if _counselor is not None else {}
+        if COUNSELOR_MODE == "direct_control":
+            return _counselor_llm.direct_control_mode(game_state)
+        else:
+            return _counselor_llm.counselor_mode(game_state)
+    except Exception as e:
+        logger.error(f"counselor LLM error: {e}")
+        return None
+
+
+def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
+    """Apply the finished counselor LLM turn: say recommendations or execute actions."""
+    try:
+        response = future.result()
+        if response is None:
+            return
+
+        # Say the reasoning and recommendations in-game
+        msg = f"Counselor ({COUNSELOR_MODE}): {response.reasoning}"
+        if response.warnings:
+            msg += " | Warnings: " + "; ".join(response.warnings)
+        if response.recommendations:
+            if COUNSELOR_MODE == "direct_control":
+                actions_str = "; ".join(f"{r.get('tool', '?')}" for r in response.recommendations[:3])
+                msg += f" | Executing: {actions_str}"
+                # Execute the actions
+                results = _counselor_llm.execute_direct_actions(response.recommendations)
+                for r in results:
+                    status = "OK" if r["success"] else "FAILED"
+                    logger.info(f"Counselor action {status}: {r['tool']} -> {r['result']}")
+            else:
+                actions_str = "; ".join(f"{r.get('action', '?')}" for r in response.recommendations[:3])
+                msg += f" | Advice: {actions_str}"
+
+        _say_visible(client, msg)
+
+        # Log to advice log
+        from smartrim import advice_log
+        days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
+        advice_log.log_advice(
+            run_id=RUN_ID,
+            snapshot_day=day_label or "unknown",
+            days_passed=days_now,
+            trigger="counselor",
+            severity="info",
+            situation=response.reasoning,
+            actions=[{"rank": i+1, "action": r.get("action", r.get("tool", "")), "rationale": r.get("rationale", "")}
+                     for i, r in enumerate(response.recommendations)],
+            linked_lessons=[],
+            auto_paused=False,
+        )
+    except Exception as e:
+        logger.error(f"counselor apply failed: {e}")
+
+
 def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
     """Send an in-game 'say' message, ensuring it actually renders.
 
@@ -748,6 +848,29 @@ def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
         if was_paused:
             with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
                 client.call_tool("set_speed", {"action": "pause"})
+
+
+# Advice rows from the last daily status that was actually shown in game. The
+# say runs off the poll loop (a slow LLM would block it), so it appends here and
+# the next planner turn drains the buffer - one writer for the board either way.
+_ADVICE_ROWS: list[dict] = []
+
+
+def _record_advice_rows(rows) -> int:
+    """Keep the advice rows the player can see, for the planner to act on."""
+    if not rows:
+        return 0
+    _ADVICE_ROWS.append({"rows": [dict(row) for row in rows]})
+    return len(rows)
+
+
+def _drain_advice_rows() -> list[dict]:
+    """Take the pending advice rows (the board owns them after this)."""
+    rows: list[dict] = []
+    for entry in _ADVICE_ROWS:
+        rows.extend(entry.get("rows") or [])
+    _ADVICE_ROWS.clear()
+    return rows
 
 
 def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
@@ -779,6 +902,23 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
         result = _say_visible(client, message)
         if isinstance(result, dict) and result.get("shown"):
             logger.info(f"Daily say ({slot}, hour {hour}): displayed {result.get('chars', 0)} chars")
+            # Every line the player just read is also work the board must be able
+            # to carry out: keep the rows so the planner turn can attach the
+            # capability that performs them ("advice shown, nothing happens" is
+            # the whole reason this wiring exists).
+            _record_advice_rows(
+                _say_daily.advice_rows(
+                    slot,
+                    use_llm=use_llm,
+                    conditions=conditions,
+                    status=status,
+                    alerts=alerts,
+                    research=research,
+                    resources=resources,
+                    colonists_param=colonists.get("colonists", [])
+                    if isinstance(colonists, dict) else [],
+                )
+            )
             return True
         else:
             logger.warning(f"Daily say ({slot}): not shown: {result}")
@@ -809,30 +949,46 @@ except ImportError:  # pragma: no cover - ships with the package
 
 
 def _planner_run_id():
-    """The run the planner's artifacts belong to (never the sentinel)."""
-    return config.resolve_run_id() or RUN_ID
+    """The run the planner's artifacts belong to (never the sentinel).
+
+    ``None`` when no run is known: falling back to RUN_ID yields the
+    "current-run" sentinel, which advice_log then tries to open as a path.
+    """
+    return config.resolve_run_id()
 
 
 def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
-    """Everything ``reflect`` needs, gathered in the loop (the cheap part)."""
-    summary, _situation_now, actions, _linked = _advice_context(
+    """Everything ``reflect`` needs, gathered in the loop (the cheap part).
+
+    Only what a consumer reads: ``reflect`` takes summary/alerts/lessons/board/
+    gaps/vocabulary, and ``_apply_planner`` re-reads vocabulary and gaps. The
+    ranked-advice list used to be computed here (a lesson-store query) and
+    dropped on the floor, along with ``day`` and ``survey``.
+    """
+    summary, _situation_now, _actions, _linked = _advice_context(
         client, status_now, conditions, alerts)
     game_state = _counselor.game_state() if _counselor is not None else {}
     lessons = _situation.load_lessons() if _situation else []
     vocabulary = _tasks.action_vocabulary(capability_registry.get_default())
-    survey = _survey.latest_survey() if _survey is not None else None
-    gaps = _tasks.collect_gaps(summary, game_state, survey=survey)
+    signatures = _tasks.action_signatures(capability_registry.get_default())
+    build_defs = _tasks.build_defs(client)
+    projects = _tasks.research_projects(client)
+    gaps = _tasks.collect_gaps(summary, game_state, survey=_survey.latest_survey() if _survey is not None else None)
     board = _tasks.load_board()
+    # The advice the player was just shown, drained into this turn: a displayed
+    # line the board cannot carry out is the one thing the project exists to fix.
+    advice = _drain_advice_rows()
     return {
         "summary": summary,
         "alerts": alerts,
         "lessons": lessons,
         "board": board,
         "gaps": gaps,
-        "actions": actions,
+        "advice": advice,
         "vocabulary": vocabulary,
-        "day": day_label,
-        "survey": survey,
+        "signatures": signatures,
+        "build_defs": build_defs,
+        "research_projects": projects,
     }
 
 
@@ -853,6 +1009,10 @@ def _submit_planner(state: "PollResult") -> None:
         pending["board"],
         pending["gaps"],
         pending["vocabulary"],
+        action_signatures=pending.get("signatures"),
+        build_defs=pending.get("build_defs"),
+        research_projects=pending.get("research_projects"),
+        advice=pending.get("advice"),
     )
 
 
@@ -876,14 +1036,14 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
     )
     _tasks.expire_stale(board, current_days_passed=days_now)
     # The board's back half: a finished task feeds the advice log once, and a
-    # helped/failed verdict moves the lessons it was ranked from. Same call site
-    # that saves the board, so this stays one writer per artifact.
+    # helped/failed verdict moves the lessons it was ranked from. Runs before
+    # dispatch so its outcome_logged flags are durable no matter what happens
+    # to the writes that follow.
     logged = _tasks.close_board_outcomes(board, run_id=_planner_run_id(),
                                         day=day_label)
     for row in logged:
         logger.info("Task outcome: %s -> %s (%s)", row["task_id"],
                     row["verdict"], row["note"])
-    _tasks.save_board(board)
     logger.info(
         "Planner board: %s (source=%s, errors=%s)",
         _tasks.board_summary(board), stats.get("source"),
@@ -891,9 +1051,20 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
     )
     # Dispatch is an intervention, so observe-only never does it; the gate below
     # is the same kill-switch + dry-run pair the reflex layer uses.
-    if adviser_acts(OBSERVE_ONLY):
-        _tasks.dispatch_plan(board, client=client,
-                            registry=capability_registry.get_default())
+    try:
+        if adviser_acts(OBSERVE_ONLY):
+            _tasks.dispatch_plan(board, client=client,
+                                 registry=capability_registry.get_default(),
+                                 current_day=day_label)
+    except Exception as e:  # a failed write must not cost the board its state
+        logger.error("planner dispatch failed: %s", e)
+    finally:
+        # Saved *after* dispatch, never before: dispatch_plan mutates the board
+        # it is handed (task.executed, retry_count, status). A mutation that
+        # never reaches the file leaves the next poll to reload the
+        # pre-dispatch board, so task_verdict credits nobody and the retry cap
+        # resets every turn.
+        _tasks.save_board(board)
     # Phase 5: a gap with no action has no capability, so ask for one - off the
     # loop, once per gap, and never for a gap we already have a proposal for.
     if _capability_store is not None:
@@ -905,7 +1076,8 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
     # Say the plan on a day-roll or when the top task changes — never per poll.
     top = _tasks.top_task(board)
     top_id = top.id if top is not None else None
-    if top_id and top_id != state.last_plan_top:
+    day_rolled = day_label != state.last_plan_say_day
+    if top_id and (top_id != state.last_plan_top or day_rolled):
         _say_visible(client, _tasks.plan_text(board))
     state.last_plan_top = top_id
     state.last_plan_say_day = day_label
@@ -1154,6 +1326,30 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                     AttributeError, json.JSONDecodeError, RuntimeError) as e:
                 logger.debug(f"planner submit error: {e}")
 
+        # Counselor LLM: run off the poll loop at configured cadence.
+        # Only runs when COUNSELOR_MODE is "counselor" or "direct_control".
+        if COUNSELOR_MODE in ("counselor", "direct_control") and _counselor_llm is not None:
+            global _counselor_future, _counselor_last_poll
+            try:
+                if _counselor_future is None and (
+                    state.poll_count - _counselor_last_poll >= max(1, COUNSELOR_EVERY_POLLS)
+                ):
+                    _counselor_last_poll = state.poll_count
+                    _counselor_future = submit_background(_run_counselor_llm, client, status_now, conditions, alerts, current_day)
+            except (McpError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"counselor submit error: {e}")
+
+        # Apply finished counselor LLM turn
+        if COUNSELOR_MODE in ("counselor", "direct_control") and _counselor_llm is not None and _counselor_future is not None:
+            try:
+                if _counselor_future.done():
+                    _apply_counselor_llm(client, _counselor_future, current_day, status_now)
+                    _counselor_future = None
+            except Exception as e:
+                logger.error(f"counselor apply error: {e}")
+                _counselor_future = None
+
         urgent = [a for a in alerts if a.get("type") == "urgent"]
         _sig = tuple(sorted((a.get("type"), a.get("category"), a.get("message")) for a in alerts))
         if _sig != state.last_sig:
@@ -1256,6 +1452,10 @@ def _write_run_meta(client: McpClient, run_id: str) -> str | None:
         "biome": info.get("biome"),
         "map_name": info.get("name"),
         "map_size": [size[0], size[1]] if all(size) else None,
+        # The schema lets an operator add a biome after the fact; the monitor
+        # stamping "monitor" here keeps the two from being confused, and lets a
+        # manual close_run marker carry the same provenance.
+        "biome_source": "monitor" if info.get("biome") else None,
     }
     path = config.run_file("meta.json", run_id, create=True)
     if not path:
@@ -1290,6 +1490,10 @@ def main() -> None:
     else:
         logger.info("Planner task board: TASK_BOARD=%s every %s poll(s)",
                     TASK_BOARD, PLANNER_EVERY_POLLS)
+    if COUNSELOR_MODE != "off":
+        logger.info("Counselor LLM: mode=%s every %s poll(s)", COUNSELOR_MODE, COUNSELOR_EVERY_POLLS)
+    else:
+        logger.info("Counselor LLM: disabled")
     if not _acquire_lock():
         return
     write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)

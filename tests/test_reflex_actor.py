@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import ClassVar
 
 from smartrim.reflex_actor import (
+    ReflexAction,
     ReflexActor,
     close_action_outcomes,
     load_reflex_actions,
@@ -56,6 +57,12 @@ class _FakeCounselor:
         self.zones_error = None          # set to a string to simulate list_zones failure
         self.food_zone_created = True
         self.start_food_zone_result = None    # tuple override, e.g. (True, "growing zone created")
+        self.cooler_result = None            # tuple override for place_freezer_cooler
+        self.cooler_result_default = (True, "cooler already in the freezer room")
+        self.bed_pairs = []                  # [(colonist, bed_id)] for assign_beds
+        self.assign_bed_result = True
+        self.weapons = []                    # ground weapons for the equip reflex
+        self.pawn_weapons = {}               # id -> weapon label (None = unarmed)
         self.research_project_set = True
 
     def say(self, message):
@@ -87,6 +94,32 @@ class _FakeCounselor:
         if self.zones_error:
             return {"error": self.zones_error}
         return {"zones": self.zone_list}
+
+    def place_freezer_cooler(self, label="freezer"):
+        self.calls.append(("place_freezer_cooler", label))
+        if self.cooler_result is not None:
+            return self.cooler_result
+        return self.cooler_result_default
+
+    def unassigned_colonists_ready_for_beds(self):
+        self.calls.append(("unassigned_colonists_ready_for_beds",))
+        return list(self.bed_pairs)
+
+    def assign_bed(self, bed_id, pawn_id):
+        self.calls.append(("assign_bed", bed_id, pawn_id))
+        return self.assign_bed_result
+
+    def pawn_weapon(self, pawn_id):
+        self.calls.append(("pawn_weapon", pawn_id))
+        return self.pawn_weapons.get(str(pawn_id))
+
+    def ground_weapons(self, *a, **kw):
+        self.calls.append(("ground_weapons",))
+        return list(self.weapons)
+
+    def equip_weapon(self, pawn_id, item):
+        self.calls.append(("equip_weapon", pawn_id, item))
+        return {"equipped": True}
 
     def start_food_zone(self):
         self.calls.append(("start_food_zone",))
@@ -120,19 +153,20 @@ class _Env:
 
 
 class TestReflexWhitelist(unittest.TestCase):
-    def test_loads_eleven_actions(self):
+    def test_loads_every_action_live(self):
         actions = {a.id: a for a in load_reflex_actions()}
-        self.assertEqual(len(actions), 11)
+        self.assertEqual(len(actions), 15)
         ids = set(actions)
         self.assertEqual(ids, {"draft-and-focus-fire", "designate-firefighting",
                                "assign-beds-to-unassigned", "ensure-beds",
+                               "ensure-beds-when-short", "idle-ensure-food-supply",
                                "ensure-walls", "ensure-stockpile", "ensure-power",
-                               "rescue-downed", "prioritize-treatment",
-                               "ensure-food-supply", "set-research-project"})
-        live = {"draft-and-focus-fire", "ensure-beds", "ensure-walls",
-                "ensure-stockpile", "ensure-food-supply", "set-research-project"}
-        for a in actions.values():
-            self.assertEqual(a.dry_run, a.id not in live, a.id)
+                               "equip-unarmed-combatant", "rescue-downed",
+                               "prioritize-treatment", "ensure-food-supply",
+                               "ensure-work-types", "set-research-project"})
+        # The operator asked for an autonomous run: no reflex may be a dry run.
+        for action in actions.values():
+            self.assertFalse(action.dry_run, action.id)
         raid = {"label": "Raid incoming!", "category": "game_alert", "message": "Raid incoming!"}
         fire = {"label": "Fire!", "category": "game_alert", "message": "A fire has broken out"}
         idle = {"label": "1 colonist idle", "category": "idle_colonist", "message": "1 colonist idle"}
@@ -153,23 +187,40 @@ class TestReflexWhitelist(unittest.TestCase):
             "designate-firefighting": ["designate"],
             "assign-beds-to-unassigned": ["assign_building"],
             "ensure-beds": ["build"],
+            "ensure-beds-when-short": ["build", "list_things", "list_colonists",
+                                       "list_zones", "do_thing_action"],
+            "idle-ensure-food-supply": ["designate", "set_growing_zone", "add_bill"],
             "ensure-walls": ["build"],
-            "ensure-stockpile": ["designate"],
-            "ensure-power": [],
+            "ensure-stockpile": ["designate", "build", "list_things",
+                                 "list_colonists", "list_architect",
+                                 "list_power_grids", "do_thing_action",
+                                 "rename_zone", "set_stockpile_filter",
+                                 "set_stockpile_priority"],
+            "ensure-power": ["list_colonists", "list_power_grids", "list_architect",
+                              "list_things", "build", "do_thing_action"],
+            "equip-unarmed-combatant": ["list_things", "get_pawn", "manage_gear"],
             "rescue-downed": ["order_pawn"],
             "prioritize-treatment": ["set_work_priority"],
-            "ensure-food-supply": ["designate", "set_growing_zone", "add_bill"],
+            "ensure-food-supply": ["designate", "set_growing_zone", "add_bill",
+                                   "list_zones", "list_colonists", "list_things",
+                                   "list_architect", "list_power_grids", "build",
+                                   "rename_zone", "set_stockpile_filter",
+                                   "set_stockpile_priority"],
+            "ensure-work-types": ["list_colonists", "get_pawn", "set_work_priority"],
             "set-research-project": ["set_research"],
         }
         self.assertEqual({aid: action.tools for aid, action in actions.items()}, expected)
 
     def test_declared_tools_are_allowed_by_shipped_policy(self):
-        from smartrim.registry import load_policy
+        from smartrim.registry import is_read_only, load_policy
 
         allow = set(load_policy()["allow"])
         for action in load_reflex_actions():
             for name in action.tools:
-                self.assertIn(name, allow, f"{action.id} declares {name}")
+                # Reads are always allowed by the naming convention; writes must
+                # be listed in the policy overlay.
+                self.assertTrue(name in allow or is_read_only(name),
+                                f"{action.id} declares {name}")
 
 
 class TestAlertPreconditionWiring(unittest.TestCase):
@@ -241,10 +292,27 @@ class TestAttemptCooldown(unittest.TestCase):
                            human_action_file=self.human_file, lock_file=self.lock_file,
                            pause_file=self.pause_file, counselor_mod=_FakeCounselor())
 
-    def _record(self, alert_id, executed=False, precondition_result=True, seconds_ago=10):
+    def _cooking_actor(self, counselor):
+        """An actor whose recipe runs are faked as no-ops.
+
+        The default recipe runner talks to the live MCP server: without this a
+        test that fires a recipe-driven reflex builds things in the *real*
+        colony (and a real campfire/shelves make the outcome timing-dependent).
+        A no-op keeps the first attempt non-executed, so the cooldown - and not
+        the already-acted dedupe - is what the repeat tests.
+        """
+        return ReflexActor(run_id="run-x", actions_file=self.actions_file,
+                           human_action_file=self.human_file, lock_file=self.lock_file,
+                           pause_file=self.pause_file, counselor_mod=counselor,
+                           recipe_runner=lambda rid: {
+                               "ok": False, "executed": False,
+                               "detail": f"{rid} made no change"})
+
+    def _record(self, alert_id, executed=False, precondition_result=True, seconds_ago=10,
+                run_id="run-x"):
         stamp = (datetime.now() - timedelta(seconds=seconds_ago)).isoformat()
         with open(self.actions_file, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"timestamp": stamp, "run_id": "run-x", "alert_id": alert_id,
+            f.write(json.dumps({"timestamp": stamp, "run_id": run_id, "alert_id": alert_id,
                                 "action": "ensure_food_supply",
                                 "precondition_result": precondition_result,
                                 "executed": executed}) + "\n")
@@ -264,13 +332,46 @@ class TestAttemptCooldown(unittest.TestCase):
         actor = self._actor()
         self.assertFalse(actor._in_cooldown("food_low|Food stock low (17 units)", "ensure_food_supply"))
 
+    def test_cooldown_ignores_another_runs_attempt(self):
+        """The ledger is one file per run, but run-002's rows demonstrably name
+        run-003: a stale run must not mute this run's first action."""
+        self._record("food_low|Food stock low (12 units)", run_id="run-other")
+        actor = self._actor()
+        self.assertFalse(actor._in_cooldown("food_low|Food stock low (12 units)", "ensure_food_supply"))
+
+    def test_an_unknown_precondition_fails_closed(self):
+        """A typo in reflex.yaml used to drop the guard (all([]) is True) and
+        fire the action with no precondition at all."""
+        action = ReflexAction(aid="typo", action_type="ensure_stockpile",
+                              dry_run=True, preconditions=["has_no_bedz"])
+        actor = self._actor()
+        self.assertFalse(actor._preconditions_pass(action, {"alerts": []}))
+
+    def test_a_known_precondition_still_gates(self):
+        action = ReflexAction(aid="fine", action_type="ensure_stockpile",
+                              dry_run=True, preconditions=["has_no_stockpile"])
+        actor = self._actor()
+        self.assertTrue(actor._preconditions_pass(
+            action, {"zones": [], "alerts": []}))
+        self.assertFalse(actor._preconditions_pass(
+            action, {"zones": [{"kind": "stockpile"}], "alerts": []}))
+
+    def test_a_non_dict_alert_does_not_abort_the_pass(self):
+        """has_unassigned_colonist was the one predicate without an isinstance
+        guard; a stray non-dict alert raised out of evaluate() and skipped every
+        remaining action for that poll."""
+        action = ReflexAction(aid="idle", action_type="assign_beds",
+                              dry_run=True,
+                              preconditions=["has_unassigned_colonist"])
+        actor = self._actor()
+        self.assertFalse(actor._preconditions_pass(
+            action, {"alerts": ["loose string", None], "colonists": []}))
+
     def test_cooldown_skips_repeat_say(self):
         counselor = _FakeCounselor()
         counselor.zone_list = [{"id": 1, "kind": "growing", "plant": "Plant_Rice"}]
         counselor.cooking_bill_added = False
-        actor = ReflexActor(run_id="run-x", actions_file=self.actions_file,
-                            human_action_file=self.human_file, lock_file=self.lock_file,
-                            pause_file=self.pause_file, counselor_mod=counselor)
+        actor = self._cooking_actor(counselor)
         alerts = [{"type": "warning", "category": "food_low",
                    "message": "Food stock low (17 units)"}]
         game_state = {"colonists": [], "alerts": [], **_INFRA_PRESENT}
@@ -345,7 +446,7 @@ class TestPreconditions(unittest.TestCase):
             "has_raid_alert", "has_fire_alert", "has_unassigned_colonist",
             "has_shooter_above_5", "none_drafted",
             "has_wounded_colonist", "has_downed_colonist", "has_food_alert",
-            "has_research_idle_alert",
+            "has_research_idle_alert", "has_unarmed_combatant",
             "has_no_beds", "has_no_walls", "has_no_stockpile", "has_no_power",
         })
 
@@ -372,6 +473,51 @@ class TestPreconditions(unittest.TestCase):
         self.assertFalse(has_no_walls(full))
         self.assertFalse(has_no_stockpile(full))
         self.assertFalse(has_no_power(full))
+
+    def test_infra_gap_preconditions_read_the_real_payload_shapes(self):
+        """The reflexes and survey_._power must agree on one payload shape."""
+        from smartrim.reflex_preconditions import (
+            has_no_beds,
+            has_no_power,
+            has_no_walls,
+        )
+
+        live_power = {"loaded": True, "nets": [{"id": 1, "gainWatts": 720}]}
+        self.assertFalse(has_no_power({"power": live_power}))
+        # A colony with a bed and a wall is not a "no beds"/"no walls" colony,
+        # whatever shape the buildings list arrives in.
+        built = {
+            "beds": [{"label": "double bed", "defName": "DoubleBed"}],
+            "walls": [{"label": "wall", "defName": "Wall"}],
+        }
+        self.assertFalse(has_no_beds(built))
+        self.assertFalse(has_no_walls(built))
+
+    def test_a_failed_read_is_not_a_gap(self):
+        """Main menu, loading screen, frozen game: the tools answer
+        "No colony is currently loaded", which is not "no beds on the map"."""
+        from smartrim.reflex_preconditions import (
+            has_no_beds,
+            has_no_power,
+            has_no_stockpile,
+            has_no_walls,
+        )
+
+        main_menu = {
+            "beds": [], "walls": [], "zones": [],
+            "power": {"ok": False, "message": "No colony is currently loaded."},
+            "sections_ok": {"beds": False, "walls": False,
+                            "zones": False, "power": False},
+        }
+        self.assertFalse(has_no_beds(main_menu))
+        self.assertFalse(has_no_walls(main_menu))
+        self.assertFalse(has_no_stockpile(main_menu))
+        self.assertFalse(has_no_power(main_menu))
+        # Without the readability signal (a hand-built state) the old
+        # behaviour stands: an empty section is a gap.
+        empty = {}
+        self.assertTrue(has_no_beds(empty))
+        self.assertTrue(has_no_power(empty))
 
     def test_has_downed_colonist(self):
         self.assertTrue(has_downed_colonist({"colonists": [{"downed": True}]}))
@@ -452,7 +598,14 @@ class TestReflexActor(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["skipped_reason"], "kill_switch")
         self.assertEqual(counselor.calls, [])
-        self.assertEqual(self._read_actions(), [])
+        # Nothing executed, but the refusal itself is on the record — that is
+        # what a reviewer of the safety model needs to see.
+        rows = self._read_actions()
+        self.assertEqual([r["skipped_reason"] for r in rows], ["kill_switch"])
+        self.assertTrue(all(r["executed"] is False for r in rows))
+        # ...once, not once per poll.
+        actor.evaluate(gs["alerts"], {}, gs)
+        self.assertEqual(len(self._read_actions()), 1)
 
     def test_live_mode_executes_draft(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
@@ -525,7 +678,9 @@ class TestReflexActor(unittest.TestCase):
         finally:
             registry._set_default(None)
 
-    def test_action_dry_run_flag_holds_when_env_is_live(self):
+    def test_actions_execute_when_env_is_live(self):
+        # The operator asked for an autonomous run: the whitelist must not be
+        # dry-run any more, so a live env actually attempts the action.
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
         counselor = _FakeCounselor()
         actor = self._live_actor(counselor)
@@ -535,9 +690,13 @@ class TestReflexActor(unittest.TestCase):
         results = [r for r in actor.evaluate(gs["alerts"], {}, gs)
                    if r["action_id"] == "designate-firefighting"]
         self.assertEqual(len(results), 1)
-        self.assertTrue(results[0]["dry_run"])
-        self.assertFalse(results[0]["executed"])
-        self.assertNotIn("firefighting", [c[0] for c in counselor.calls])
+        self.assertFalse(results[0]["dry_run"])
+        # The intent is said to the player either way; the executor still
+        # refuses a blind fire designation, so nothing is written to the map.
+        self.assertEqual([c[0] for c in counselor.calls], ["say"])
+        rows = self._read_actions()
+        self.assertFalse(rows[-1]["dry_run"])
+        self.assertFalse(rows[-1]["executed"])
 
     def test_human_action_window_defers(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
@@ -554,7 +713,11 @@ class TestReflexActor(unittest.TestCase):
         results = actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(results[0]["skipped_reason"], "human_window")
         self.assertEqual(counselor.calls, [])
-        self.assertEqual(self._read_actions(), [])
+        # The deferral is audited once (the human's action is the reason the
+        # sidecar stood down), and no execution is recorded.
+        rows = self._read_actions()
+        self.assertEqual([r["skipped_reason"] for r in rows], ["human_window"])
+        self.assertTrue(all(r["executed"] is False for r in rows))
 
     def test_human_action_window_expired_after_60s(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
@@ -641,10 +804,9 @@ class TestReflexActor(unittest.TestCase):
         }
         actor.evaluate(gs["alerts"], {}, gs)
         actor.evaluate(gs["alerts"], {}, gs)  # same poll situation again
-        recs = self._read_actions()
-        self.assertEqual(len(recs), 1)  # no duplicate action record
+        executed_rows = [r for r in self._read_actions() if r["executed"]]
+        self.assertEqual(len(executed_rows), 1)  # no duplicate action record
         self.assertEqual(counselor.calls[0][0], "say")  # say only once
-
     def test_failed_attempt_does_not_block_retry(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
         counselor = _FakeCounselor()
@@ -677,6 +839,46 @@ class TestReflexActor(unittest.TestCase):
         self.assertEqual(counselor.calls[-1][2], "B")
         self.assertEqual(counselor.calls[-1][3], "Rescue")
 
+    def test_exec_ensure_stockpile_also_builds_the_freezer(self):
+        # Storage and the freezer are one reflex: the room goes up on the first
+        # pass, and the cooler is placed on a later turn once the walls stand.
+        counselor = _FakeCounselor()
+        counselor.cooler_result = (True, "cooler placed at (7,4)")
+        ran = []
+
+        def runner(recipe_id):
+            ran.append(recipe_id)
+            return {"ok": True, "executed": True, "detail": f"{recipe_id} done"}
+
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor,
+                            recipe_runner=runner)
+        self.assertTrue(actor._exec_ensure_stockpile({}))
+        self.assertEqual(ran, ["ensure-stockpile", "ensure-freezer"])
+        self.assertIn(("place_freezer_cooler", "freezer"), counselor.calls)
+
+    def test_exec_ensure_stockpile_reports_a_deferred_freezer_quietly(self):
+        # "not possible yet" (no cooler research, no power net) is a deferral,
+        # not a failure: it must not turn the storage action into an error.
+        counselor = _FakeCounselor()
+        counselor.cooler_result = (False, "no freezer zone to cool")
+        ran = []
+
+        def runner(recipe_id):
+            ran.append(recipe_id)
+            if recipe_id == "ensure-freezer":
+                return {"ok": False, "executed": False,
+                        "detail": "freezer not possible yet (needs the cooler and a power net)"}
+            return {"ok": True, "executed": True, "detail": "stockpile room built"}
+
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor,
+                            recipe_runner=runner)
+        self.assertTrue(actor._exec_ensure_stockpile({}))
+        self.assertIsNone(actor.last_error)
+
     def test_exec_ensure_food_supply_starts_farm_and_cook_bill(self):
         counselor = _FakeCounselor()
         counselor.zone_list = [
@@ -694,8 +896,8 @@ class TestReflexActor(unittest.TestCase):
                             recipe_runner=runner)
         self.assertTrue(actor._exec_ensure_food_supply({"colonists": []}))
         names = [call[0] for call in counselor.calls]
-        self.assertEqual(names, ["zones", "start_food_zone"])
-        self.assertEqual(ran, ["ensure-cooking-bill"])
+        self.assertEqual(names, ["zones", "start_food_zone", "place_freezer_cooler"])
+        self.assertEqual(ran, ["ensure-cooking-bill", "ensure-freezer"])
 
     def test_exec_ensure_food_supply_skips_farm_when_food_crop_exists(self):
         counselor = _FakeCounselor()
@@ -715,7 +917,7 @@ class TestReflexActor(unittest.TestCase):
         self.assertFalse(actor._exec_ensure_food_supply({"colonists": []}))
         names = [call[0] for call in counselor.calls]
         self.assertNotIn("start_food_zone", names)
-        self.assertEqual(ran, ["ensure-cooking-bill"])
+        self.assertEqual(ran, ["ensure-cooking-bill", "ensure-freezer"])
 
     def test_exec_prioritize_treatment_picks_best_medic(self):
         counselor = _FakeCounselor()
@@ -751,6 +953,51 @@ class TestReflexActor(unittest.TestCase):
         self.assertEqual(recs[0]["precondition_result"], False)
         self.assertEqual(recs[0]["executed"], False)
 
+    def test_exec_assign_beds_pairs_free_beds_with_unassigned_colonists(self):
+        # The alert used to be answered with "assignment is manual": the sidecar
+        # read no bed owner. assign_building's own candidate list is that mapping.
+        counselor = _FakeCounselor()
+        counselor.bed_pairs = [({"id": "Human153", "name": "Hicklin"}, "Bed47228")]
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor)
+        self.assertTrue(actor._exec_assign_beds({}))
+        self.assertIn(("assign_bed", "Bed47228", "Human153"), counselor.calls)
+
+    def test_exec_assign_beds_reports_when_nothing_can_be_paired(self):
+        counselor = _FakeCounselor()
+        counselor.bed_pairs = []
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor)
+        self.assertFalse(actor._exec_assign_beds({}))
+        self.assertIn("no free bed", actor.last_error)
+
+    def test_exec_assign_beds_reports_when_the_game_refuses(self):
+        counselor = _FakeCounselor()
+        counselor.bed_pairs = [({"id": "Human153", "name": "Hicklin"}, "Bed47228")]
+        counselor.assign_bed_result = False
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor)
+        self.assertFalse(actor._exec_assign_beds({}))
+        self.assertIn("refused", actor.last_error)
+
+    def test_exec_equip_weapon_arms_every_unarmed_fighter(self):
+        # One colonist used to be armed and two left bare-handed, while the
+        # "Combatant unarmed" alert stayed up.
+        counselor = _FakeCounselor()
+        counselor.weapons = [{"id": "W1", "def": "Gun_Revolver"},
+                              {"id": "W2", "def": "Gun_Pistol"}]
+        counselor.pawn_weapons = {"A": None, "B": None}
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor)
+        gs = {"colonists": [{"id": "A", "name": "A"}, {"id": "B", "name": "B"}]}
+        self.assertTrue(actor._exec_equip_weapon(gs))
+        armed = [c for c in counselor.calls if c[0] == "equip_weapon"]
+        self.assertEqual(armed, [("equip_weapon", "A", "W1"), ("equip_weapon", "B", "W2")])
+
     def test_close_action_outcomes_reuses_close_advice(self):
         _write(self.actions_file,
                json.dumps({"run_id": "test-run", "executed": True, "alert_id": "game_alert|Low food alert",
@@ -783,6 +1030,10 @@ class TestEnsureFoodSupply(unittest.TestCase):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
         self.ran = []
         self.cooking_run = {"ok": True, "executed": True, "detail": "bill added"}
+        # The freezer gates itself on the cooler research and a power net, so a
+        # colony without those gets this deferral, not a failure.
+        self.freezer_run = {"ok": False, "executed": False,
+                            "detail": "freezer not possible yet (needs the cooler and a power net)"}
 
     def tearDown(self):
         self.env.restore()
@@ -790,6 +1041,8 @@ class TestEnsureFoodSupply(unittest.TestCase):
 
     def _runner(self, recipe_id):
         self.ran.append(recipe_id)
+        if recipe_id == "ensure-freezer":
+            return dict(self.freezer_run)
         return dict(self.cooking_run)
 
     def _actor(self, counselor):

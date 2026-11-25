@@ -4,8 +4,6 @@ import shutil
 import tempfile
 import unittest
 
-SIDECAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sidecar")
-
 from smartrim import evaluate, monitor
 
 
@@ -44,7 +42,7 @@ class TestEvaluate(unittest.TestCase):
             path = os.path.join(dest, f"day-{label}.json")
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(snap, fh)
-        final = os.path.join(dest, f"day-end-day-{days}.json")
+        final = os.path.join(dest, f"end-day-{days}.json")
         with open(final, "w", encoding="utf-8") as fh:
             json.dump(snaps[-1], fh)
         marker = {

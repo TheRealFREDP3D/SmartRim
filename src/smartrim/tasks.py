@@ -50,6 +50,13 @@ MAX_OPEN_TASKS = int(os.getenv("TASK_MAX_OPEN", "24"))
 MAX_PROPOSALS = int(os.getenv("TASK_MAX_PROPOSALS", "6"))
 # Dispatches (reads are free) a planner turn may spend.
 DISPATCH_BUDGET = int(os.getenv("PLANNER_DISPATCH_BUDGET", "8"))
+# The reflex layer's cooldown (reflex_actor.ATTEMPT_COOLDOWN_SECONDS, 600s by
+# default): the window in which a planner dispatch of the same action would be
+# a repeat of work the reflex already did.
+REFLEX_COOLDOWN_SECONDS = int(os.getenv("REFLEX_COOLDOWN_SECONDS", "600"))
+# Ledger of reflex-layer attempts (the same file reflex_actor writes); tests
+# override it.
+ACTIONS_FILE: str | None = None
 
 # Gap category -> the recipe that fixes it, when one exists. A gap with no
 # recipe still becomes a task; it just has no action to dispatch.
@@ -57,6 +64,10 @@ GAP_ACTIONS = {
     "no_beds": "ensure-beds",
     "no_walls": "ensure-walls",
     "no_stockpile": "ensure-stockpile",
+    # Generating power needs no research at all (a fueled generator and a wind
+    # turbine are unlocked from the start); only the *battery* is gated, so the
+    # gap is something a recipe can actually build.
+    "no_power": "ensure-power",
 }
 
 
@@ -72,6 +83,11 @@ class Task:
     evidence: str = ""
     action: str = ""
     rationale: str = ""
+    # The tool arguments the planner attached to the action (e.g. build's
+    # def/x/z). A task with an action but no arguments used to dispatch `{}`,
+    # so every parameterised tool failed server-side with "'def' is required"
+    # while the ledger recorded it as a plain dispatch.
+    arguments: dict = field(default_factory=dict)
     lesson_ids: list[str] = field(default_factory=list)
     day: str | None = None
     created_at: str = ""
@@ -95,6 +111,8 @@ class Task:
             return None
         known = set(cls.__dataclass_fields__)
         clean = {key: value for key, value in data.items() if key in known}
+        if not isinstance(clean.get("arguments"), dict):
+            clean.pop("arguments", None)
         task = cls(**clean)
         if task.status not in STATUSES:
             task.status = STATUS_OPEN
@@ -126,6 +144,56 @@ def evidence_key(category, evidence) -> str:
         f"{_normalize(category)}|{_normalize(evidence)}".encode()
     ).hexdigest()
     return digest[:12]
+
+
+# Arguments that name *what* an action would touch. Two proposals with the same
+# action and the same target are the same work however differently the model
+# worded it; a different def/project/item is different work.
+_TARGET_ARGS = ("def", "project", "item", "op", "target", "designator")
+
+# A resolved no-op ("meal bill already present") suppresses the same action for
+# an hour instead of letting the next poll re-plan it from the unchanged alert.
+ACTION_SUPPRESS_SECONDS = int(os.getenv("PLANNER_ACTION_SUPPRESS_SECONDS", "3600"))
+
+
+def action_key(action, arguments=None) -> str:
+    """Identity of a proposed action: what would run, and on what.
+
+    The planner used to dedupe only by category + evidence text, and the model
+    rewords the same work every poll ("Establish cooking bill", "Ensure cooking
+    bill for meals", "Cook survival meals"). run-040 carried six near-identical
+    cooking tasks and nine "Build defensive cover" tasks, all the same action -
+    the plan read like a broken record and each copy burned its own retries.
+    """
+    action = _normalize(action)
+    if not action:
+        return ""
+    args = arguments if isinstance(arguments, dict) else {}
+    target = "|".join(
+        f"{name}={_normalize(args.get(name))}"
+        for name in _TARGET_ARGS
+        if args.get(name) not in (None, "")
+    )
+    return f"{action}#{target}" if target else action
+
+
+def _recently_resolved(board, key, now=None):
+    """The action key already resolved inside the suppression window."""
+    if not key:
+        return None
+    now = now or datetime.now()
+    for task in board:
+        if task.status == STATUS_OPEN or task.executed:
+            continue
+        if action_key(task.action, task.arguments) != key:
+            continue
+        try:
+            when = datetime.fromisoformat(str(task.updated_at))
+        except (TypeError, ValueError):
+            continue
+        if (now - when).total_seconds() < ACTION_SUPPRESS_SECONDS:
+            return task
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -180,9 +248,27 @@ def open_tasks(tasks) -> list[Task]:
     return [task for task in tasks if task.status == STATUS_OPEN]
 
 
+def _clean_arguments(arguments) -> dict:
+    """A JSON-object of tool arguments, or nothing.
+
+    The planner's reply is the only untrusted source of these: keep it a flat
+    object of scalars so a malformed payload (list, string, nested junk) becomes
+    "no arguments" rather than reaching the MCP server as a broken call.
+    """
+    if not isinstance(arguments, dict):
+        return {}
+    out = {}
+    for key, value in arguments.items():
+        if not isinstance(key, str) or not key:
+            continue
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            out[key] = value
+    return out
+
+
 def make_task(title, category="other", tier="normal", evidence="", action="",
               rationale="", lesson_ids=None, day=None, days_passed=None,
-              now=None) -> Task:
+              now=None, arguments=None) -> Task:
     stamp = _now(now)
     category = category if category in CATEGORIES else "other"
     return Task(
@@ -193,6 +279,7 @@ def make_task(title, category="other", tier="normal", evidence="", action="",
         evidence=str(evidence or title),
         action=str(action or ""),
         rationale=str(rationale or ""),
+        arguments=_clean_arguments(arguments),
         lesson_ids=[str(x) for x in (lesson_ids or [])],
         day=day,
         created_at=stamp,
@@ -241,9 +328,40 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
                 existing.lesson_ids = [str(x) for x in
                                        (candidate.get("lesson_ids") or existing.lesson_ids)]
                 existing.action = action or existing.action
+                if candidate.get("arguments"):
+                    existing.arguments = _clean_arguments(candidate["arguments"])
                 existing.updated_at = _now(now)
                 updated += 1
             continue
+        # Same work, different wording: fold the proposal into the open task
+        # that would run the same action on the same target instead of adding a
+        # near-duplicate. This is what collapsed run-040's six "cooking bill"
+        # tasks and nine "defensive cover" tasks to one each.
+        akey = action_key(action, candidate.get("arguments"))
+        if akey:
+            twin = next(
+                (task for task in board
+                 if task.status == STATUS_OPEN
+                 and action_key(task.action, task.arguments) == akey),
+                None,
+            )
+            if twin is not None:
+                twin.title = str(candidate.get("title")).strip() or twin.title
+                twin.tier = str(candidate.get("tier") or twin.tier)
+                if twin.tier not in TIER_ORDER:
+                    twin.tier = "normal"
+                twin.rationale = str(candidate.get("rationale") or twin.rationale)
+                twin.lesson_ids = [str(x) for x in
+                                   (candidate.get("lesson_ids") or twin.lesson_ids)]
+                if candidate.get("arguments"):
+                    twin.arguments = _clean_arguments(candidate["arguments"])
+                twin.updated_at = _now(now)
+                updated += 1
+                continue
+            if _recently_resolved(board, akey, now=datetime.now()):
+                # Already done and nothing has changed: re-adding it would only
+                # repeat the advice and burn attempts on a no-op.
+                continue
         if open_tasks(board) and len(open_tasks(board)) >= cap:
             break
         task = make_task(
@@ -252,6 +370,7 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
             action=action, rationale=candidate.get("rationale") or "",
             lesson_ids=candidate.get("lesson_ids"), day=day,
             days_passed=days_passed, now=now,
+            arguments=candidate.get("arguments"),
         )
         board.append(task)
         by_id[task.id] = task
@@ -332,11 +451,34 @@ def top_task(board) -> Task | None:
 
 
 def plan_text(board, limit=3) -> str:
-    """One-line plan for the in-game say channel."""
-    tasks = rank(board, limit=limit)
-    if not tasks:
-        return "Plan: nothing open."
-    parts = [f"{i}. {task.title}" for i, task in enumerate(tasks, 1)]
+    """One-line plan for the in-game say channel.
+
+    Actionable tasks come first: an advice-only task (empty ``action``) can
+    never make a colonist move, and announcing it read as a plan the colony
+    ignored. Duplicate wording of the same action is collapsed, so the say
+    never drones "1. cooking bill 2. cooking bill 3. cooking".
+    """
+    tasks = rank(board)
+    actionable = [task for task in tasks if task.action]
+    seen = set()
+    picked = []
+    for task in actionable:
+        key = action_key(task.action, task.arguments)
+        if key in seen:
+            continue
+        seen.add(key)
+        picked.append(task)
+        if len(picked) >= limit:
+            break
+    if not picked:
+        # Nothing the sidecar can do itself. Saying these as a numbered "plan"
+        # is what made the colony look deaf: an operator can only react if the
+        # line says it needs one.
+        notes = [task.title for task in tasks if task.title][:limit]
+        if not notes:
+            return "Plan: nothing open."
+        return "Needs an operator: " + "; ".join(notes)
+    parts = [f"{i}. {task.title}" for i, task in enumerate(picked, 1)]
     return "Plan: " + "; ".join(parts)
 
 
@@ -409,6 +551,36 @@ def gap_keys(gaps) -> set[str]:
     }
 
 
+# Advice and alert wording -> the capability that actually carries it out. The
+# advice a player reads in-game and the work a colonist performs used to be two
+# different lists: "Arm unarmed combatant" sat on the board with no action and
+# "Start electricity research" named a tool and no project, so both read as a
+# plan the colony ignored. This table is the one vocabulary the say channel, the
+# board and the dispatcher all use.
+ADVICE_ACTIONS = (
+    (("research", "study", "analyze", "analyse"), "ensure-beds"),
+    (("bed", "sleep", "bunk"), "ensure-beds"),
+    (("cooler", "freezer", "refrigerat"), "ensure-freezer"),
+    (("cook", "meal", "stove", "kitchen", "bill"), "ensure-cooking-bill"),
+    (("food", "crop", "rice", "farm", "grow", "harvest"), "ensure-food-supply"),
+    (("wall", "defen", "cover", "shelter"), "ensure-walls"),
+    (("stockpile", "storage", "shelf", "store"), "ensure-stockpile"),
+)
+
+
+def advice_action(text):
+    """The capability that carries out this advice, or "" when there is none.
+
+    Returns "" rather than guessing: an action the sidecar cannot perform is
+    better kept as a log entry than shown in game as a task nobody does.
+    """
+    words = str(text or "").lower()
+    for keys, action in ADVICE_ACTIONS:
+        if any(key in words for key in keys):
+            return action
+    return ""
+
+
 def deterministic_candidates(summary, alerts, actions, lessons=None,
                              gaps=None) -> list[dict]:
     """Rule-based proposals: the planner's fallback when there is no LLM.
@@ -426,7 +598,7 @@ def deterministic_candidates(summary, alerts, actions, lessons=None,
             "category": "other",
             "tier": "normal",
             "evidence": f"advice:{text}",
-            "action": "",
+            "action": advice_action(text),
             "rationale": str(action.get("rationale") or ""),
             "lesson_ids": [action["lesson_id"]] if action.get("lesson_id") else [],
             "kind": "advice",
@@ -446,7 +618,46 @@ def deterministic_candidates(summary, alerts, actions, lessons=None,
             "rationale": "Live alert from the game.",
             "kind": "advice",
         })
-    return candidates[:MAX_PROPOSALS]
+    # Gaps are facts, not suggestions: every one of them is kept. The cap
+    # applies to the derived rows (advice, then alerts) - with MAX_PROPOSALS at
+    # 6, a seventh gap used to truncate a survey finding off the board.
+    advice_candidates = []
+    for action in actions or []:
+        if not isinstance(action, dict):
+            continue
+        text = str(action.get("action") or "").strip()
+        if not text:
+            continue
+        advice_candidates.append({
+            "title": text,
+            "category": "other",
+            "tier": "normal",
+            "evidence": f"advice:{text}",
+            "action": advice_action(text),
+            "rationale": str(action.get("rationale") or ""),
+            "lesson_ids": [action["lesson_id"]] if action.get("lesson_id") else [],
+            "kind": "advice",
+        })
+    alert_candidates = []
+    for alert in alerts or []:
+        if not isinstance(alert, dict) or alert.get("type") not in ("urgent", "warning"):
+            continue
+        message = str(alert.get("message") or "").strip()
+        if not message:
+            continue
+        alert_candidates.append({
+            "title": message,
+            "category": "other",
+            "tier": "urgent" if alert.get("type") == "urgent" else "normal",
+            "evidence": f"alert:{message}",
+            "action": "",
+            "rationale": "Live alert from the game.",
+            "kind": "advice",
+        })
+    derived = advice_candidates + alert_candidates
+    room = max(0, MAX_PROPOSALS - len(gaps or []))
+    candidates = list(gaps or []) + derived[:room]
+    return candidates
 
 
 def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], list[str]]:
@@ -487,6 +698,7 @@ def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], lis
             "tier": tier if tier in TIER_ORDER else "normal",
             "evidence": str(item.get("evidence") or title),
             "action": action,
+            "arguments": _clean_arguments(item.get("arguments")),
             "rationale": str(item.get("rationale") or ""),
             "lesson_ids": [str(x) for x in lessons],
         })
@@ -513,18 +725,32 @@ def _extract_json(text):
         return None
 
 
-def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary) -> str:
+def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary,
+                 action_signatures=None, build_defs=None,
+                 research_projects=None) -> str:
     """Compact planner prompt: state, gaps, current board, and the action list."""
     open_now = rank(board, limit=8)
     resolved = [t for t in board if t.status == STATUS_RESOLVED][-5:]
+    # When the catalog is known, spell out each action's required arguments
+    # ("build(def,x,z)"): a bare name left the model guessing, and every
+    # parameterised tool came back "'def' is required".
+    if action_signatures:
+        actions_line = ", ".join(
+            sorted(action_signatures.get(name, name) for name in action_vocabulary))
+    else:
+        actions_line = json.dumps(sorted(action_vocabulary))
     lines = [
         "You are the planner for a RimWorld colony sidecar.",
         ("Return JSON only: {\"tasks\": [{\"title\": str, \"category\": "
          f"{list(CATEGORIES)}, \"tier\": {list(TIERS)}, \"evidence\": str, "
-         "\"action\": str, \"rationale\": str, \"lesson_ids\": [str]}]}"),
+         "\"action\": str, \"arguments\": {str: str|int|bool}, \"rationale\": str, "
+         "\"lesson_ids\": [str]}]}"),
         ("Rules: at most 6 tasks; one task per distinct problem; keep evidence "
          "stable and short (it is the dedupe key); action must be one of the "
-         "listed ids or empty; never invent tool names."),
+         "listed ids or empty; never invent tool names; when an action takes "
+         "arguments, fill in \"arguments\" with their values (see the names in "
+         "parentheses) - an action with no arguments is skipped; when naming a "
+         "build target, use ONLY a def listed under BUILD DEFS."),
         "",
         "COLONY: " + json.dumps(summary or {}, default=str)[:1200],
         "ALERTS: " + json.dumps([a.get("message") for a in (alerts or [])
@@ -534,8 +760,16 @@ def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary) -> st
         "RECENTLY RESOLVED: " + json.dumps([t.title for t in resolved])[:400],
         "LESSONS: " + json.dumps([str((lesson.get("title") or "")[:80])
                                   for lesson in (lessons or [])[:8]])[:600],
-        "ACTIONS: " + json.dumps(sorted(action_vocabulary))[:1200],
+        "ACTIONS: " + actions_line[:1200],
     ]
+    if build_defs:
+        defs_line = ", ".join(
+            f'{name}("{label}")' for name, label in sorted(build_defs.items()))
+        lines.append("BUILD DEFS: " + defs_line[:1600])
+    if research_projects:
+        projects_line = ", ".join(
+            f'{name}("{label}")' for name, label in sorted(research_projects.items()))
+        lines.append("RESEARCH: " + projects_line[:900])
     return "\n".join(lines)
 
 
@@ -552,8 +786,168 @@ def _default_generate():
     return lambda prompt, **kw: _llm.generate(prompt, task="reflexion", **kw)
 
 
+# Architect categories whose buildables a colony actually places early. The
+# full Build-def vocabulary is fetchable from the game (list_architect per
+# category); this is what the planner prompt shows and the gate accepts.
+BUILD_DEF_CATEGORIES = ("Structure", "Production", "Furniture", "Power",
+                        "Security", "Temperature", "Misc", "Orders")
+BUILD_DEF_CACHE_TTL = 900  # seconds: the def list changes only with research
+_BUILD_DEF_CACHE: dict = {"fetched_at": 0.0, "defs": {}}
+
+
+def build_defs(client, categories=None) -> dict[str, str]:
+    """Every buildable def the game currently offers, as {defName: label}.
+
+    Read from the server's own Architect lists (``list_architect``), so the
+    planner names defs that exist - a model that said ``dining_table`` was
+    inventing a name, and the game rejected it ("Unknown build def"). Cached
+    briefly: the list only grows as research unlocks things.
+    """
+    import time
+
+    cats = list(categories or BUILD_DEF_CATEGORIES)
+    now = time.time()
+    cached = _BUILD_DEF_CACHE["defs"]
+    if cached and now - _BUILD_DEF_CACHE["fetched_at"] < BUILD_DEF_CACHE_TTL:
+        return cached
+    if client is None:
+        return cached or {}
+    found: dict[str, str] = {}
+    for category in cats:
+        try:
+            payload = client.call_tool("list_architect", {"category": category})
+        except Exception:  # one dead category must not lose the vocabulary
+            continue
+        if not isinstance(payload, dict) or payload.get("error"):
+            continue
+        for row in payload.get("designators") or []:
+            if not isinstance(row, dict) or row.get("type") != "Designator_Build":
+                continue
+            def_name = str(row.get("buildDef") or "")
+            if def_name:
+                found.setdefault(def_name, str(row.get("label") or def_name))
+    if found:  # keep a failed refresh from wiping a good cache
+        _BUILD_DEF_CACHE["defs"] = found
+        _BUILD_DEF_CACHE["fetched_at"] = now
+    return _BUILD_DEF_CACHE["defs"] or found
+
+
+def _unknown_build_def(arguments, vocabulary) -> str | None:
+    """The ``def`` a build task names that the game does not have, if any."""
+    if not vocabulary:
+        return None
+    def_name = str((arguments or {}).get("def") or "")
+    if def_name and def_name not in vocabulary:
+        return def_name
+    return None
+
+
+_RESEARCH_CACHE: dict = {"fetched_at": 0.0, "projects": {}}
+
+
+def research_projects(client) -> dict[str, str]:
+    """Every currently available research project, as {defName: label}.
+
+    ``set_research`` without a project answers in list mode - a project is
+    never actually selected. Naming the real ones (fetched read-only from
+    ``get_research``, cached) is the only way the planner can start research.
+    """
+    import time
+
+    now = time.time()
+    cached = _RESEARCH_CACHE["projects"]
+    if cached and now - _RESEARCH_CACHE["fetched_at"] < BUILD_DEF_CACHE_TTL:
+        return cached
+    if client is None:
+        return cached or {}
+    try:
+        payload = client.call_tool("get_research", {})
+    except Exception:  # one failed read must not lose a good cache
+        return cached or {}
+    if not isinstance(payload, dict) or payload.get("error"):
+        return cached or {}
+    found = {}
+    for row in payload.get("available") or []:
+        if isinstance(row, dict) and row.get("defName"):
+            found[str(row["defName"])] = str(row.get("label") or row["defName"])
+    if found:
+        _RESEARCH_CACHE["projects"] = found
+        _RESEARCH_CACHE["fetched_at"] = now
+    return _RESEARCH_CACHE["projects"] or found
+
+
+_GEAR_CACHE: dict = {"fetched_at": 0.0, "items": {}}
+
+
+def gear_items(client) -> dict[str, str]:
+    """Every item def on the map, as {defName: label} (cached briefly).
+
+    ``manage_gear`` takes a ThingID or a defName. The planner kept sending
+    "weapon" / "steel longsword" - neither is a def - so the equip task
+    "dispatched" and nothing happened. This is the vocabulary that lets the
+    gate reject (or resolve) the name before the game sees it.
+    """
+    import time
+
+    now = time.time()
+    cached = _GEAR_CACHE["items"]
+    if cached and now - _GEAR_CACHE["fetched_at"] < BUILD_DEF_CACHE_TTL:
+        return cached
+    if client is None:
+        return cached or {}
+    try:
+        payload = client.call_tool(
+            "list_things", {"category": "item", "summary": True, "confirm": True})
+    except Exception:
+        return cached or {}
+    found: dict[str, str] = {}
+    if isinstance(payload, dict):
+        for group in payload.get("groups") or []:
+            if not isinstance(group, dict):
+                continue
+            def_name = str(group.get("def") or "")
+            if def_name:
+                found.setdefault(def_name, str(group.get("label") or def_name))
+    if found:  # keep a failed refresh from wiping a good cache
+        _GEAR_CACHE["items"] = found
+        _GEAR_CACHE["fetched_at"] = now
+    return _GEAR_CACHE["items"] or found
+
+
+def resolve_gear_item(arguments, vocabulary) -> tuple[str | None, str | None]:
+    """Resolve a ``manage_gear`` item to a real defName.
+
+    Returns ``(defName, None)`` on success, ``(None, problem)`` otherwise. The
+    server accepts a ThingID ("MeleeWeapon_Knife123") or a defName; a model
+    phrase like "steel longsword" is neither, so it is mapped by label when the
+    match is unambiguous and rejected when it is not.
+    """
+    item = str((arguments or {}).get("item") or "").strip()
+    if not item:
+        return None, "(none named)"
+    if not vocabulary:
+        return item, None  # no catalog (tests/offline): let the game decide
+    lower = item.lower()
+    for def_name in vocabulary:
+        if def_name == item:
+            return def_name, None
+        if item.startswith(def_name) and item[len(def_name):].isdigit():
+            return def_name, None
+    label_hits = sorted({d for d, label in vocabulary.items()
+                         if lower == label.lower() or lower in label.lower()})
+    if len(label_hits) == 1:
+        return label_hits[0], None
+    def_hits = sorted({d for d in vocabulary if lower in d.lower()})
+    if len(def_hits) == 1:
+        return def_hits[0], None
+    if len(label_hits) > 1 or len(def_hits) > 1:
+        return None, f"ambiguous gear item: {item}"
+    return None, f"unknown gear item: {item}"
+
+
 def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
-            generate=None) -> dict:
+            generate=None, action_signatures=None, build_defs=None,
+            research_projects=None, advice=None) -> dict:
     """Compute one planner turn. No board writes, no dispatch — pure compute.
 
     Returns ``{"tasks", "plan", "source", "errors"}``. Any LLM problem (none
@@ -564,13 +958,18 @@ def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
     (or any callable) to force one path.
     """
     gaps = list(gaps or [])
+    # The rows the player was shown by the daily status: '' rows are dropped,
+    # advice_action() leaves lines it cannot carry out without an action.
+    advice = [row for row in (advice or []) if isinstance(row, dict)]
     generate = _default_generate() if generate is None else generate
     errors = []
     proposals = []
     source = "fallback"
     if generate:
         prompt = build_prompt(summary, alerts, lessons, board, gaps,
-                              action_vocabulary)
+                              action_vocabulary, action_signatures,
+                              build_defs=build_defs,
+                              research_projects=research_projects)
         try:
             payload = _extract_json(generate(prompt))
         except Exception as e:  # an LLM outage must never stop the planner
@@ -585,7 +984,15 @@ def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
                 source = "llm"
     if source != "llm":
         proposals = deterministic_candidates(
-            summary, alerts, [], gaps=gaps)
+            summary, alerts, advice, gaps=gaps)
+    else:
+        # The model's plan, plus every displayed advice row that maps to a
+        # capability and the model did not already cover: advice the player can
+        # read is advice the board has to be able to run.
+        covered = {p.get("action") for p in proposals if p.get("action")}
+        proposals.extend(row for row in deterministic_candidates(
+            summary, [], advice, gaps=[]) if row.get("action")
+            and row.get("action") not in covered)
     return {
         "tasks": proposals,
         "plan": _plan_from_proposals(proposals),
@@ -621,30 +1028,150 @@ def apply_plan(board, result, day=None, days_passed=None, known_actions=None,
     return board, stats
 
 
+def _reflex_paused(current_day=None) -> bool:
+    """True when the operator has paused sidecar actions (``reflex pause``).
+
+    Mirrors ReflexActor._paused, including its fail-closed reading of a
+    malformed pause file and the one-in-game-day expiry on a day roll, so the
+    planner cannot write while the reflex layer is suspended.
+    """
+    import json
+    import os
+
+    if not _env_flag("REFLEX_PAUSE", "1"):
+        return False
+    path = config.REFLEX_PAUSE_FILE
+    if not path or not os.path.exists(path):
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return True
+    if not isinstance(data, dict):
+        return True
+    day = data.get("day")
+    if day is None:
+        return True  # indefinite pause, cleared by `reflex resume`
+    return not (current_day is not None and str(day) != str(current_day))
+
+
+def _missing_required(spec, arguments) -> list[str]:
+    """Required schema properties the task's arguments do not provide.
+
+    The introspected catalog carries each tool's ``inputSchema``; a task whose
+    action names a tool but omits a required argument is a planning error, not
+    a game error - catching it here keeps the ledger honest ("missing required
+    arguments: def") instead of quoting the server's rejection.
+
+    ``build`` adds its own rule below (a def with no target).
+    """
+    schema = getattr(spec, "schema", None) if spec is not None else None
+    if not isinstance(schema, dict):
+        return []
+    name = getattr(spec, "name", "")
+    arguments = arguments or {}
+    # ``build`` declares no single required field, yet a def with no target is
+    # exactly what the game rejects ("Provide a target: 'x'+'z', or a
+    # rectangle ..."), and exactly the shape an LLM emits for "build a cooler":
+    # an unanimous no-op in the ledger.
+    if name == "build" and arguments.get("def") and not (
+            arguments.get("x") or arguments.get("z")
+            or arguments.get("minX") or arguments.get("minZ")):
+        return ["x+z (or minX/minZ)"]
+    required = schema.get("required")
+    if not isinstance(required, list) or not required:
+        return []
+    have = set(arguments)
+    return [str(name_) for name_ in required if str(name_) not in have]
+
+
+def _reflex_recently_acted(action, window_seconds=None) -> float | None:
+    """Seconds since the reflex layer executed this same action, or None.
+
+    Both layers act on the same gap detectors, so without this the planner
+    repeats a reflex's work minutes later - the reflex placed three beds, the
+    planner placed a fourth. Only an *executed* reflex attempt counts, and only
+    inside the reflex cooldown window, so a genuinely new need later still gets
+    planned.
+    """
+    import os
+    from datetime import datetime
+
+    window = REFLEX_COOLDOWN_SECONDS if window_seconds is None else window_seconds
+    if window <= 0:
+        return None
+    path = ACTIONS_FILE or config.actions_file(create=True)
+    if not path or not os.path.exists(path):
+        return None
+    needle = str(action or "").replace("-", "_").strip().lower()
+    if not needle:
+        return None
+    cutoff = datetime.now().timestamp() - window
+    for rec in _read_ledger(path):
+        if rec.get("executed") is not True:
+            continue
+        name = str(rec.get("action") or "").replace("-", "_").strip().lower()
+        if name != needle:
+            continue
+        try:
+            when = datetime.fromisoformat(str(rec.get("timestamp"))).timestamp()
+        except (TypeError, ValueError):
+            continue
+        if when >= cutoff:
+            return max(0.0, datetime.now().timestamp() - when)
+    return None
+
+
+def _read_ledger(path):
+    import json
+
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict):
+                    rows.append(rec)
+    except OSError:
+        return []
+    return rows
+
+
 def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=None,
                   audit_path=None, human_recent=None, dry_run=None,
-                  kill=None, rank_limit=5) -> list[dict]:
+                  kill=None, rank_limit=5, current_day=None) -> list[dict]:
     """Dispatch the top tasks' actions through the registry gate.
 
     Same posture as the reflex layer: a forbidden tool is skipped, and an action
-    only executes when policy allows it *and* the kill switch and dry-run flags
-    are off. A task's action is either a registry tool (dispatched through
-    ``registry.dispatch``) or a recipe id (run through ``recipes.run_recipe_id``,
-    whose own ``policy`` decides dry or live). Every attempt is audited as
-    ``actor=planner``.
+    only executes when policy allows it *and* the reflex kill switch, dry-run
+    flag, and operator pause are all clear. A task's action is either a registry
+    tool (dispatched through ``registry.dispatch``) or a recipe id (run through
+    ``recipes.run_recipe_id``, whose own ``policy`` decides dry or live). Every
+    attempt is audited as ``actor=planner``.
     """
     from smartrim import recipes
     from smartrim import registry as capability_registry
 
     reg = registry or capability_registry.get_default()
-    recipe_ids = set(recipes.load_recipes(recipes_dir))
+    recipe_map = recipes.load_recipes(recipes_dir)
     budget = DISPATCH_BUDGET if budget is None else budget
     kill = _env_flag("REFLEX_KILL", True) if kill is None else kill
     dry = _env_flag("REFLEX_DRY_RUN", True) if dry_run is None else dry_run
     if human_recent is None:
         human_recent = _human_recent()
+    # An operator who paused sidecar actions paused *sidecar actions*: the
+    # planner writes to the game through the same reflex machinery, so it obeys
+    # the same switch instead of only the kill/dry-run pair.
+    paused = _reflex_paused(current_day)
     results = []
-    if reg is None and not recipe_ids:
+    if reg is None and not recipe_map:
         return results
     for task in rank(board, limit=rank_limit):
         if len(results) >= budget:
@@ -653,35 +1180,126 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
         if not action:
             continue
         tool_known = reg is not None and reg.knows(action)
-        recipe_known = action in recipe_ids
+        recipe_known = action in recipe_map
         if not (tool_known or recipe_known):
             continue
+        # A recipe's own policy is what run_recipe resolves to; hardcoding
+        # "allow" here meant the policy_forbidden branch could never fire for
+        # recipes, so the ledger claimed a policy the run never had.
+        recipe_policy = recipe_map[action].policy if recipe_known else ""
+        # The reflex layer shares these gap detectors: if it executed this
+        # action inside its cooldown window, the planner stands down instead of
+        # doing the same work again (beds built twice: 4 for 3 colonists).
+        reflex_age = _reflex_recently_acted(action)
+        if reflex_age is not None:
+            note = f"reflex handled this {reflex_age:.0f}s ago"
+            record = {
+                "timestamp": _now(),
+                "run_id": config.resolve_run_id() or None,
+                "actor": "planner",
+                "task_id": task.id,
+                "action": action,
+                "kind": "tool" if tool_known else "recipe",
+                "policy": reg.policy_for(action) if tool_known else recipe_policy,
+                "dry_run": True,
+                "executed": False,
+                "skipped_reason": note,
+            }
+            results.append(record)
+            _audit(record, audit_path)
+            continue
+        # A recipe's own policy is what run_recipe resolves to; hardcoding
+        # "allow" here meant the policy_forbidden branch could never fire for
+        # recipes, so the ledger claimed a policy the run never had.
+        recipe_policy = recipe_map[action].policy if recipe_known else ""
         record = {
             "timestamp": _now(),
             # The resolved run id, never the unallocated-run sentinel: the audit
             # row names the run it belongs to, and "current-run" names nothing.
-            "run_id": config.resolve_run_id() or config.RUN_ID,
+            "run_id": config.resolve_run_id() or None,
             "actor": "planner",
             "task_id": task.id,
             "action": action,
             "kind": "tool" if tool_known else "recipe",
-            "policy": reg.policy_for(action) if tool_known else "allow",
+            "policy": reg.policy_for(action) if tool_known else recipe_policy,
             "dry_run": True,
             "executed": False,
             "skipped_reason": None,
         }
         if record["policy"] == capability_registry.POLICY_FORBID:
             record["skipped_reason"] = "policy_forbidden"
+        elif paused:
+            record["skipped_reason"] = "paused"
         elif human_recent:
             record["skipped_reason"] = "human_window"
         elif kill:
             record["skipped_reason"] = "kill_switch"
         elif not dry:
             record["dry_run"] = False
-            record["skipped_reason"] = "policy_dry_run"   # until proven otherwise
             note = "dispatched"
             if tool_known:
-                outcome = reg.dispatch(action, {}, actor="planner", client=client)
+                # Gate BEFORE dispatch: the introspected schema knows which
+                # arguments the tool requires, and a call that would come
+                # straight back "'def' is required" is recorded as what it is
+                # instead of burning a game round-trip and a task attempt on it.
+                missing = _missing_required(reg.get(action), task.arguments)
+                if missing:
+                    note = f"missing required arguments: {', '.join(missing)}"
+                    record["skipped_reason"] = note
+                    mark_attempted(board, task.id, note=note)
+                    results.append(record)
+                    _audit(record, audit_path)
+                    continue
+                # An invented build def reaches the game as a rejection
+                # ("Unknown build def"); gate it against the real Architect
+                # list (cached) so the ledger says which name was bogus. Only
+                # def-bearing actions pay for the vocabulary lookup.
+                bad_def = None
+                if (task.arguments or {}).get("def"):
+                    bad_def = _unknown_build_def(task.arguments, build_defs(client))
+                if bad_def:
+                    note = f"unknown build def: {bad_def}"
+                    record["skipped_reason"] = note
+                    mark_attempted(board, task.id, note=note)
+                    results.append(record)
+                    _audit(record, audit_path)
+                    continue
+                # Same shape for research: a project the game does not offer
+                # comes back an error, and none selected means no research.
+                bad_project = None
+                if action == "set_research":
+                    project = str((task.arguments or {}).get("project") or "")
+                    if not project:
+                        bad_project = "(none named)"
+                    else:
+                        known = research_projects(client)
+                        if known and project not in known:
+                            bad_project = project
+                if bad_project:
+                    note = f"unknown research project: {bad_project}"
+                    record["skipped_reason"] = note
+                    mark_attempted(board, task.id, note=note)
+                    results.append(record)
+                    _audit(record, audit_path)
+                    continue
+                # Gear: manage_gear needs a pawn and a *real* item. "weapon" and
+                # "steel longsword" are not defs, so the equip "dispatched" and
+                # the pawn stayed empty-handed. Resolve to a def, or skip with
+                # the exact reason instead of pretending the order happened.
+                if action == "manage_gear":
+                    args = task.arguments or {}
+                    item_def, problem = resolve_gear_item(args, gear_items(client))
+                    if not (args.get("id") or args.get("name")):
+                        problem = "manage_gear needs a pawn id or name"
+                    if problem:
+                        record["skipped_reason"] = problem
+                        mark_attempted(board, task.id, note=problem)
+                        results.append(record)
+                        _audit(record, audit_path)
+                        continue
+                    task.arguments["item"] = item_def
+                outcome = reg.dispatch(action, task.arguments or {},
+                                       actor="planner", client=client)
                 failed = bool(isinstance(outcome, dict) and outcome.get("error"))
                 planned = bool(isinstance(outcome, dict) and outcome.get("dry_run"))
                 record["executed"] = not (failed or planned)
@@ -690,19 +1308,38 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
             else:
                 run = recipes.run_recipe_id(action, client=client, actor="planner",
                                             directory=recipes_dir, registry=reg)
+                if run.get("noop"):
+                    # The need is already met ("meal bill already present"):
+                    # that is a resolved task, not a failed attempt. Without
+                    # this the board retried the same cooking bill three times
+                    # and then re-planned it from the still-low food alert.
+                    task.status = STATUS_RESOLVED
+                    task.executed = False
+                    task.updated_at = _now()
+                    record["executed"] = True
+                    record["skipped_reason"] = "already_satisfied"
+                    record["detail"] = run.get("detail")
+                    results.append(record)
+                    _audit(record, audit_path)
+                    continue
                 record["executed"] = bool(run.get("executed"))
                 record["detail"] = run.get("detail")
                 note = str(run.get("detail") or "dispatched")
             if record["executed"]:
                 record["skipped_reason"] = None
                 task.executed = True
+            else:
+                # An attempt that was made and failed is not a policy skip: the
+                # ledger has to say what actually happened.
+                record["skipped_reason"] = note or "dispatch_failed"
             # Every attempt the loop actually made is an attempt: the retry cap
             # exists so a task the sidecar keeps working on stops consuming it.
             mark_attempted(board, task.id, note=note)
         else:
             record["skipped_reason"] = "dry_run"
             if tool_known:
-                record.update(reg.dispatch(action, {}, actor="planner"))
+                record.update(reg.dispatch(action, task.arguments or {},
+                                           actor="planner"))
             else:
                 run = recipes.run_recipe_id(action, client=client, actor="planner",
                                             dry_run=True, directory=recipes_dir,
@@ -765,6 +1402,12 @@ def close_board_outcomes(board, run_id=None, day=None, now=None) -> list[dict]:
             days_passed=task.days_passed,
             event_cause="planner task",
         )
+        if advice_id is None:
+            # No run to record against yet: leave outcome_logged clear so the
+            # verdict is written once a run actually exists, instead of being
+            # silently dropped on a fresh checkout.
+            logger_planner_skip(task)
+            continue
         advice_log.update_outcome(advice_id, verdict, note)
         outcomes.apply_verdict(task.lesson_ids, verdict, run_id=run_id)
         # A task that followed a blueprint also teaches that blueprint: the same
@@ -790,6 +1433,15 @@ def logger_blueprint_skip(task) -> None:
 
     logging.getLogger(__name__).debug(
         "blueprint verdict skipped for task %s (blueprint store unavailable)",
+        getattr(task, "id", "?"))
+
+
+def logger_planner_skip(task) -> None:
+    """No run to log into yet: the verdict waits rather than being dropped."""
+    import logging
+
+    logging.getLogger(__name__).debug(
+        "task verdict for %s deferred (no active run to record it in)",
         getattr(task, "id", "?"))
 
 
@@ -831,6 +1483,33 @@ def action_vocabulary(registry, recipes_dir=None) -> set[str]:
     return vocabulary
 
 
+def action_signatures(registry, recipes_dir=None) -> dict[str, str]:
+    """Each dispatchable action rendered with its required arguments.
+
+    ``{"build": "build(def,x,z)", "set_research": "set_research(project)"}`` -
+    the prompt shows these so the planner can fill in ``arguments`` instead of
+    naming a bare tool and watching dispatch fail on the server's validation.
+    Recipe ids carry no arguments and render plain.
+    """
+    from smartrim import recipes
+
+    signatures = {}
+    if registry is not None:
+        for spec in registry.tools():
+            policy = registry.policy_for(spec.name)
+            if policy not in ("allow", "dry-run"):
+                continue
+            required = []
+            schema = spec.schema if isinstance(spec.schema, dict) else {}
+            if isinstance(schema.get("required"), list):
+                required = [str(name) for name in schema["required"]]
+            signatures.setdefault(spec.name, f"{spec.name}({','.join(required)})")
+    with contextlib.suppress(OSError, ValueError):
+        for recipe_id in recipes.load_recipes(recipes_dir):
+            signatures.setdefault(recipe_id, recipe_id)
+    return signatures
+
+
 __all__ = [
     "BOARD_FILE",
     "DISPATCH_BUDGET",
@@ -840,10 +1519,12 @@ __all__ = [
     "STATUS_RESOLVED",
     "TIER_ORDER",
     "Task",
+    "action_signatures",
     "action_vocabulary",
     "apply_plan",
     "board_file",
     "board_summary",
+    "build_defs",
     "build_prompt",
     "close_board_outcomes",
     "close_cleared",
@@ -861,6 +1542,7 @@ __all__ = [
     "plan_text",
     "rank",
     "reflect",
+    "research_projects",
     "save_board",
     "top_task",
     "validate_plan",

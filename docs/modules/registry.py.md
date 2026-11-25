@@ -4,24 +4,30 @@
 overlay, shared by the reflex actor, recipes, and (Phase 4) the planner.
 
 ## Why
-RimMolt answers `tools/list` with 114 tools across 20 categories, each with a
-JSON schema and an LLM-facing description. Hardcoding a subset meant a
-hand-rotted allow-list (`READ_ONLY_TOOLS`, already stale) and new tools never
-being reachable. The registry reads the catalog instead.
+RimMolt answers `tools/list` with 114 tools, each carrying a JSON schema and an
+LLM-facing description. Hardcoding a subset meant a hand-rotted allow-list
+(`READ_ONLY_TOOLS`, already stale) and new tools never being reachable. The
+registry reads the catalog instead. The catalog's own `category` field is `null`
+for every tool in the cache (`runtime/control/catalog.json`), so no category count
+is verifiable — tools are classified by name, not by category.
 
 ## Policy overlay (`memory/capability_policy.yaml`, committed)
 ```yaml
 allow:   [build, designate, add_bill, set_research, ...]   # writes that may run live
 forbid:  [save_game, load_game, return_to_title, main_menu] # session-level ops
 ```
-Effective policy per tool (`policy_for`):
+Effective policy per tool (`policy_for`) — `forbid` is checked **before** the read
+convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
 
 | Order | Verdict | Meaning |
 |-------|---------|---------|
-| 1 | `read` | Name matches the read convention (`get_/list_/read_/inspect_/search_/find_`, plus `help`, `learning_helper`, `entity_codex`, `room_graph`, `screenshot`) — always allowed |
-| 2 | `forbid` | In `forbid`: refuse |
+| 1 | `forbid` | In `forbid` (`memory/capability_policy.yaml`): refuse, whatever else says otherwise |
+| 2 | `read` | Name matches the read convention (`get_/list_/read_/inspect_/search_/find_`, plus `help`, `learning_helper`, `entity_codex`, `room_graph`, `screenshot`) — always allowed |
 | 3 | `allow` | In `allow`: writes may execute |
 | 4 | `dry-run` | Everything else: intent only, nothing is sent |
+
+On the live catalog that resolves to 114 tools: 48 read, 12 allow, 49 dry-run,
+5 forbid.
 
 Reads are classified by naming convention, not by hand: that is what keeps the
 registry honest when the server adds tools.

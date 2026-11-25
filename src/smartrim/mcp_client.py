@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 from typing import Any
 
@@ -18,6 +19,11 @@ class McpClient:
         self.delay = delay
         self.max_retries = max_retries
         self._last_call = 0.0
+        # The monitor hands one client to its background worker while the poll
+        # loop keeps using it, so id assignment and throttling must be atomic:
+        # an unsynchronized `self.id_counter += 1` puts two in-flight requests
+        # on the wire with the same JSON-RPC id.
+        self._rpc_lock = threading.Lock()
 
     def ping(self, timeout: float = 1.5) -> tuple[bool, str | None]:
         """Quick check if MCP server is reachable.
@@ -64,13 +70,17 @@ class McpClient:
         self._last_call = time.time()
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-        self.id_counter += 1
-        payload = {
-            "jsonrpc": "2.0",
-            "id": self.id_counter,
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments or {}},
-        }
+        with self._rpc_lock:
+            self.id_counter += 1
+            payload = {
+                "jsonrpc": "2.0",
+                "id": self.id_counter,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments or {}},
+            }
+            self._throttle()
+        # The request itself runs outside the lock: a 30s timeout on one call
+        # must not stall every other call the sidecar wants to make.
         last_err = None
         max_attempts = self.max_retries if registry.is_read_only(name) else 1
         for attempt in range(max_attempts):

@@ -96,6 +96,31 @@ def test_close_run_writes_inconclusive_marker():
     assert runmarker.validate_marker(marker) == []
 
 
+def test_close_run_carries_the_map_biome_from_meta():
+    """schemas/end.schema.json documents biome/map_name/biome_source as coming
+    from runtime/<run>/meta.json; a manual close used to drop all three, so
+    every abandoned-run marker reported biome: null."""
+    _make_run("run-904-adv")
+    with open(os.path.join(config.run_dir("run-904-adv"), "meta.json"), "w") as fh:
+        json.dump({"run_id": "run-904-adv", "biome": "temperate forest",
+                   "map_name": "Home", "biome_source": "monitor"}, fh)
+    with open(runmarker.close_run("run-904-adv", stop_reason="manual_close"),
+              encoding="utf-8") as fh:
+        marker = json.load(fh)
+    assert marker["biome"] == "temperate forest"
+    assert marker["map_name"] == "Home"
+    assert marker["biome_source"] == "monitor"
+
+
+def test_close_run_without_meta_has_no_biome():
+    _make_run("run-905-adv")
+    with open(runmarker.close_run("run-905-adv", stop_reason="manual_close"),
+              encoding="utf-8") as fh:
+        marker = json.load(fh)
+    assert marker["biome"] is None and marker["map_name"] is None
+    assert runmarker.validate_marker(marker) == []
+
+
 def test_close_run_refuses_without_data():
     os.makedirs(config.run_dir("run-902-adv"))
     with pytest.raises(FileNotFoundError):

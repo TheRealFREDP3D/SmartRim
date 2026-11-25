@@ -6,6 +6,8 @@ and to call the same promote/reject functions the CLI calls.
 """
 
 
+import json
+
 import pytest
 
 from smartrim import capability_store, config, data, recipes, tasks
@@ -78,6 +80,41 @@ class TestRegistryLoader:
         assert payload["tools"] == []
         assert payload["counts"] == {}
 
+    def test_the_capability_page_sees_the_shipped_policy(self, monkeypatch, tmp_path):
+        """The offline fallback used to carry no policy overlay, so the dashboard
+        labelled every write tool 'dry-run' and nothing 'forbid'."""
+        monkeypatch.setattr(data, "McpClient", None)   # force the cache path
+        cache = tmp_path / "catalog.json"
+        reg = CapabilityRegistry(
+            tools=[{"name": "build", "description": "Build.", "inputSchema": {}},
+                   {"name": "save_game", "description": "Save.", "inputSchema": {}}],
+            policy={"allow": ["build"], "forbid": ["save_game"]},
+            cache_path=str(cache))
+        reg.save_cache()
+        monkeypatch.setattr(config, "CATALOG_CACHE_FILE", str(cache))
+        payload = data.load_capability_registry()
+        policies = {t["name"]: t["policy"] for t in payload["tools"]}
+        assert policies["build"] == "allow"
+        assert policies["save_game"] == "forbid"
+        assert payload["counts"]["forbid"] == 1
+
+
+def test_snapshots_sort_by_day_number_not_alphabetically(monkeypatch, tmp_path):
+    """A string sort put day-10 before day-9, scrambling the dashboard."""
+    snapshots = tmp_path / "snapshots"
+    snapshots.mkdir()
+    for day in ("9th of Septober, 5500", "10th of Septober, 5500",
+                "2nd of Aprimay, 5500"):
+        with open(snapshots / f"day-{day}.json", "w", encoding="utf-8") as fh:
+            json.dump({"day": day}, fh)
+    monkeypatch.setattr(config, "snapshots_dir",
+                        lambda run_id=None, create=False: str(snapshots))
+    loaded = data.load_run_snapshots("run-sort-test")
+    assert [s["day"] for s in loaded] == [
+        "2nd of Aprimay, 5500", "9th of Septober, 5500", "10th of Septober, 5500"]
+
+
+class TestRegistryLoaderContinued:
     def test_uses_the_cache_when_the_server_is_absent(self, monkeypatch, tmp_path):
         registry = _catalog_registry()
         monkeypatch.setattr(data, "McpClient", None)

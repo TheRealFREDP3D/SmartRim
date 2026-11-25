@@ -72,6 +72,47 @@ class TestReflexChecks(unittest.TestCase):
         alerts = run_reflex_checks(client)
         self.assertIsInstance(alerts, list)
 
+    def test_raw_ingredients_are_not_food(self):
+        """run-005 starved with a full pantry: 100 rice is not 100 meals.
+
+        The reflex check counted rice/corn/potato/berry/meat into the meal
+        total, while normalize_snapshot in the same module refused to — so the
+        monitor reported plenty of food and starvation at the same time.
+        """
+        only_raw = {
+            "status": {"colonistCount": 2, "daysPassed": 3, "loaded": True},
+            "conditions": {"date": "3rd of Aprimay, 5500", "hour": 6},
+            "colonists": {"colonists": []},
+            "resources": {"resources": [
+                {"defName": "RawRice", "count": 400},
+                {"defName": "RawPotatoes", "count": 200},
+                {"defName": "Meat", "count": 50},
+            ]},
+        }
+        alerts = run_reflex_checks(FakeClient(only_raw))
+        cats = [a.get("category") for a in alerts]
+        self.assertIn("food_low", cats, f"raw stock must not read as meals: {alerts}")
+
+        meals = {
+            "status": {"colonistCount": 2, "daysPassed": 3, "loaded": True},
+            "conditions": {"date": "3rd of Aprimay, 5500", "hour": 6},
+            "colonists": {"colonists": []},
+            "resources": {"resources": [
+                {"defName": "MealSimple", "count": 40},
+                {"defName": "RawRice", "count": 400},
+            ]},
+        }
+        alerts = run_reflex_checks(FakeClient(meals))
+        self.assertNotIn("food_low", [a.get("category") for a in alerts])
+
+    def test_ready_to_eat_food_counts_only_meals(self):
+        counts = monitor._ready_to_eat_food({
+            "MealSimple": 12, "MealFine": 3, "Pemmican": 5,
+            "Kibble": 7, "PackagedSurvivalMeal": 2, "NutrientPaste": 4,
+            "RawRice": 400, "Meat": 50, "WoodLog": 900, "junk": "x",
+        })
+        self.assertEqual(counts, 12 + 3 + 5 + 7 + 2 + 4)
+
 
 class TestNormalizeSnapshot(unittest.TestCase):
     def test_normalize_adds_summary(self):

@@ -16,7 +16,7 @@ short expression vocabulary for guards and verification::
 
 Expressions are a fixed grammar (literals, names, arithmetic, comparisons,
 ``and``/``or``/``not``, calls to the source/builtin tables, dict-field access)
-— never Python. Sources are the read-only data providers (``things``, ``bills``,
+--- never Python. Sources are the read-only data providers (``things``, ``bills``,
 ``zones``, ``colonists``, ``center``, ``free_cells``, ...). A source whose logic
 is genuinely complex (colony centre, free construction cells) is a registered
 callable: the escape hatch the plan allows.
@@ -34,6 +34,7 @@ from smartrim import config
 from smartrim import registry as capability_registry
 from smartrim.logging_config import get_logger
 from smartrim.mcp_client import McpClient, McpError
+from smartrim.survey import cell_grid
 
 logger = get_logger(__name__)
 
@@ -280,10 +281,27 @@ def _filter(items, **where):
     return out
 
 
+def _legal_category(category) -> str:
+    """Reject a category the server would silently ignore.
+
+    An out-of-enum ``category`` is dropped by the server, which turns "count
+    the walls" into "count the whole map" --- the exact failure that kept
+    has_no_beds / has_no_walls permanently False. Fail loudly instead.
+    """
+    if category is None:
+        return None
+    text = str(category)
+    if text not in THING_CATEGORIES:
+        raise _ExprError(
+            f"list_things has no category {text!r}; use one of "
+            f"{sorted(THING_CATEGORIES)} and filter on label/def")
+    return text
+
+
 def _source_things(ctx, category=None, limit=None, **where):
     args = {}
     if category is not None:
-        args["category"] = category
+        args["category"] = _legal_category(category)
     def_name = where.pop("def", None)
     if def_name is not None:
         args["defName"] = str(def_name)
@@ -304,7 +322,7 @@ def _source_things_summary(ctx, **where):
     for key in ("category", "faction"):
         value = where.pop(key, None)
         if value is not None:
-            args[key] = str(value)
+            args[key] = str(value) if key == "faction" else _legal_category(value)
     if "mapIndex" in where:
         args["mapIndex"] = int(where.pop("mapIndex"))
     groups = _as_list(ctx.read("list_things", args), ("groups",))
@@ -348,22 +366,130 @@ def _mean_cell(items):
     }
 
 
-def _source_center(ctx):
-    """Where the colony is: colonist positions, else zone centres, else beds.
+def _map_center(ctx):
+    """The map's centre cell, or None when the size cannot be read.
 
-    RimMolt's ``list_colonists`` does not always carry coordinates, so the
-    fallbacks are what make placement recipes work on a live colony at all.
+    ``get_map`` answers with ``size`` as ``[width, height]`` (or ``sizeX`` /
+    ``sizeZ`` on some builds), so the centre is derivable with no pawn, zone or
+    bed at all - which is what makes placement possible on a day-0 colony where
+    nothing has been built yet.
+    """
+    try:
+        payload = ctx.read("get_map", {})
+    except _ExprError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    size = payload.get("size")
+    if isinstance(size, (list, tuple)) and len(size) == 2:
+        width, height = size
+    else:
+        width = payload.get("sizeX")
+        height = payload.get("sizeZ")
+    try:
+        return {"x": int(width) // 2, "z": int(height) // 2}
+    except (TypeError, ValueError):
+        return None
+
+
+def _source_center(ctx):
+    """Where the colony is: colonist cells, pawn cells, zones, beds, map centre.
+
+    Every fallback exists because the one before it fails on a real colony:
+    RimMolt's ``list_colonists`` carries no coordinates, a fresh colony has no
+    zones and no beds, and ``get_pawn`` is per-pawn so it costs a call each. The
+    map centre is the last resort - a placeholder rather than a *good* site, but
+    strictly better than ``None``, which made every placement recipe fail on day
+    0 ("cannot locate the colony centre" during the 2026-11-08 autonomy run).
     """
     center = _mean_cell(_as_list(ctx.read("list_colonists", {}), ("colonists",)))
     if center:
         return center
+    # Pawns are things, so their cells come back from the one tool that always
+    # carries them - a single call for every colonist, and it still works when
+    # get_pawn cannot answer (a pawn off every map, a caravan in transit).
+    # Player faction only: a raider's position is not the colony.
+    center = _mean_cell(_as_list(ctx.read("list_things", {
+        "category": "pawn", "faction": "player", "limit": 20}),
+        ("things", "items")))
+    if center:
+        return center
+    # RimMolt's list_colonists does not always carry coordinates (the server
+    # build decides); get_pawn does carry x/z per pawn, so ask each colonist
+    # directly before falling back to structure. Without this, a fresh colony
+    # with no zones/beds yet has no anchor at all and every placement recipe
+    # (beds, stockpiles, growing zones) fails "cannot locate the colony centre".
+    colonist_rows = _as_list(ctx.read("list_colonists", {}), ("colonists",))
+    if colonist_rows:
+        positioned = []
+        for row in colonist_rows:
+            if not isinstance(row, dict) or not row.get("id"):
+                continue
+            try:
+                pawn = ctx.read("get_pawn", {"id": str(row["id"])})
+            except (_ExprError, OSError, ValueError, TypeError, KeyError):
+                continue
+            if isinstance(pawn, dict):
+                positioned.append(pawn)
+            else:
+                positioned.extend(_as_list(pawn, ("pawns",)))
+        center = _mean_cell(positioned)
+        if center:
+            return center
     center = _mean_cell(_as_list(ctx.read("list_zones", {}), ("zones",)))
     if center:
         return center
-    return _mean_cell(_as_list(
+    center = _mean_cell(_as_list(
         ctx.read("list_things", {"defName": "Bed", "limit": 50}),
         ("things", "items", "buildings"),
     ))
+    if center:
+        return center
+    return _map_center(ctx)
+
+
+def _bed_pairs(ctx):
+    """``[(pawn_id, bed_id)]``: every bed with no owner, paired with a free colonist.
+
+    ``assign_building``'s own candidate list is the mapping the sidecar used to
+    claim it could not read ("bed building ids are not on the alert"): a bed with
+    a free slot, and a colonist with no current assignment. Reading it is what
+    turns "assign beds" from advice into an order the game accepts.
+    """
+    pairs = []
+    bed_rows = _as_list(
+        ctx.read("list_things", {"category": "building", "defName": "Bed",
+                                 "confirm": True, "limit": 200}),
+        ("things", "buildings"),
+    )
+    taken = {row.get("id") for row in _as_list(
+        ctx.read("list_colonists", {}), ("colonists",))
+        if isinstance(row, dict) and (row.get("bed_id") or row.get("bed"))}
+    for bed in bed_rows:
+        if not isinstance(bed, dict) or bed.get("id") is None:
+            continue
+        info = ctx.read("assign_building", {"id": str(bed["id"]), "action": "list"})
+        if not isinstance(info, dict) or info.get("assigned"):
+            continue
+        for candidate in info.get("candidates") or []:
+            if not isinstance(candidate, dict) or candidate.get("hasOtherAssignment"):
+                continue
+            pawn_id = candidate.get("id")
+            if pawn_id in taken:
+                continue
+            taken.add(pawn_id)
+            pairs.append({"pawn": str(pawn_id), "bed": str(bed["id"])})
+            break
+    return pairs
+
+
+def _source_bed_pairs(ctx):
+    return _bed_pairs(ctx)
+
+
+def _source_free_beds(ctx):
+    """Beds on the map with no owner - the ones a colonist can still claim."""
+    return [pair["bed"] for pair in _bed_pairs(ctx)]
 
 
 def _source_unassigned_colonists(ctx):
@@ -374,42 +500,241 @@ def _source_unassigned_colonists(ctx):
     ]
 
 
+def _zone_mask(ctx, center, margin):
+    """Cells already claimed by a zone (or a wall/door), or ``set()``.
+
+    A room recipe that ignores zones walls its ring around - and sometimes
+    *through* - whatever is already designated: the day-1 stockpile room ate 36
+    of the 63 rice cells the same reflex had just planted. ``list_zones`` only
+    carries each zone's anchor and cell count, so the per-cell answer comes from
+    the ``zones`` ASCII layer (one read, '.' means free).
+    """
+    try:
+        payload = ctx.read("get_area", {
+            "minX": center["x"] - margin, "minZ": center["z"] - margin,
+            "maxX": center["x"] + margin, "maxZ": center["z"] + margin,
+            "render": "ascii", "layer": "zones", "scale": 1,
+        })
+    except _ExprError:
+        return set()
+    cells = cell_grid(payload) or {}
+    return {cell for cell, char in cells.items() if char != "."}
+
+
+def _source_free_rect(ctx, width=9, height=7, radius=18, min_distance=6):
+    """A clear WxH footprint for a walled room, as its south-west corner.
+
+    Storage has to be *indoors* (items left outside deteriorate), so the recipe
+    needs ground where a full wall ring + door can be placed without a hole.
+    Occupancy is read for buildings, plants, loose items and existing zones: a
+    wall blueprint on any of those is a phantom room - the game rejects the
+    cell, the outline keeps a gap, and the room never seals. Candidates are
+    scanned outward from the colony centre, never closer than ``min_distance``
+    (so the colonists' own area is not walled in), and the first fully clear
+    block wins.
+    """
+    center = _source_center(ctx)
+    if not center:
+        return None
+    width, height = int(width), int(height)
+    radius, min_distance = int(radius), int(min_distance)
+    margin = radius + 2
+    occupied = _zone_mask(ctx, center, margin)
+    occupied |= _occupied_cells(ctx, center, margin)
+    # The game rejects a blueprint on fogged ground ("Cannot place in
+    # undiscovered areas"), which is exactly what a room scan over an unexplored
+    # tile does: the outline then keeps a gap and the room never seals.
+    seen = _discovered_cells(ctx, center, margin)
+    if seen is not None:
+        occupied |= {cell for cell in seen_window(center, margin) if cell not in seen}
+    # Nearest-first: examine offsets by Chebyshev distance, then a stable scan
+    # order so the same map always yields the same spot (recipes must be
+    # deterministic for the dry-run tests).
+    offsets = []
+    for d in range(min_distance, radius + 1):
+        for dx in range(-d, d + 1):
+            for dz in range(-d, d + 1):
+                if max(abs(dx), abs(dz)) == d:
+                    offsets.append((dx, dz))
+    for dx, dz in offsets:
+        sx, sz = center["x"] + dx, center["z"] + dz
+        cells = [(sx + ix, sz + iz)
+                 for ix in range(width) for iz in range(height)]
+        if all(cell not in occupied for cell in cells):
+            return {"x": sx, "z": sz, "width": width, "height": height}
+    return None
+
+
+def _source_architect(ctx, category=None):
+    """Architect buildables as ``[{def, label, type}]`` for the given category.
+
+    Reading the game's own Architect list is how a recipe knows whether a
+    research unlock exists yet: a locked designator is not listed, so the
+    freezer recipe can gate on the Cooler actually being buildable.
+    """
+    args = {"category": str(category)} if category else {}
+    rows = _as_list(ctx.read("list_architect", args), ("designators",))
+    out = []
+    for row in rows:
+        def_name = row.get("buildDef") or row.get("defName") or ""
+        item = dict(row)
+        item["def"] = str(def_name)
+        item["label"] = str(row.get("label") or def_name)
+        out.append(item)
+    return out
+
+
+def _source_grids(ctx):
+    """Power nets on the map (the freezer's cooler needs one)."""
+    result = ctx.read("list_power_grids", {})
+    return _as_list(result, ("nets", "grids", "powerGrids"))
+
+
+def _source_newest_zone(ctx, kind=None):
+    """The most recently created zone of ``kind`` (highest id), or None.
+
+    A recipe that just designated a zone needs its id to set the storage filter
+    and priority, and the designate result is not bindable. Zones are issued
+    increasing ids, so the newest stockpile *is* the one just created.
+    """
+    zones = _source_zones(ctx, **({"kind": kind} if kind else {}))
+    zones = [z for z in zones if isinstance(z.get("id"), int)]
+    if not zones:
+        return None
+    return max(zones, key=lambda z: z["id"])
+
+
+def seen_window(center, margin):
+    """Every cell in a square window around ``center`` - the fog-check universe."""
+    cx, cz = center["x"], center["z"]
+    return {(cx + dx, cz + dz)
+            for dx in range(-margin, margin + 1)
+            for dz in range(-margin, margin + 1)}
+
+
+def _discovered_cells(ctx, center, margin):
+    """Cells the colony can actually see, or ``None`` when unreadable.
+
+    The game refuses a designator on undiscovered ground ("Cannot place in
+    undiscovered areas"), so a placement source that skips this hands the recipe
+    a cell in fog and the build fails. ``get_area``'s ASCII ``terrain`` layer
+    marks fog ``?``.
+    """
+    try:
+        payload = ctx.read("get_area", {
+            "minX": center["x"] - margin, "minZ": center["z"] - margin,
+            "maxX": center["x"] + margin, "maxZ": center["z"] + margin,
+            "render": "ascii", "layer": "terrain", "scale": 1,
+        })
+    except _ExprError:
+        return None
+    cells = cell_grid(payload) or {}
+    return {cell for cell, glyph in cells.items() if glyph != "?"} or None
+
+
+# What counts as "this cell is taken". ``construction`` is the union of the
+# blueprint (planned) and frame (under construction) categories the server offers
+# - a blueprint is a cell the game will not build on again, so a second room
+# planned over it lands "Space already occupied".
+_OCCUPANCY_CATEGORIES = ("building", "construction", "plant", "item")
+
+
+def _occupied_cells(ctx, center, margin):
+    """Cells that already hold something, as a ``set`` of ``(x, z)``."""
+    occupied = set()
+    for category in _OCCUPANCY_CATEGORIES:
+        try:
+            rows = _as_list(ctx.read("list_things", {
+                "category": category,
+                "nearX": center["x"], "nearZ": center["z"],
+                "radius": margin, "limit": 500, "confirm": True,
+            }), ("things", "items", "plants", "buildings"))
+        except _ExprError:
+            continue
+        for row in rows:
+            x, z = row.get("x"), row.get("z")
+            if isinstance(x, int) and isinstance(z, int):
+                occupied.add((x, z))
+    return occupied
+
+
+def _source_bedroom_sites(ctx, count=1, width=5, height=5, radius=18,
+                          min_distance=4):
+    """One small walled room per colonist: ``[{x, z, width, height}]``.
+
+    A colonist who sleeps outside takes a mood penalty, and a bed standing in the
+    open is what "need colonist beds" used to produce. Each site is clear ground
+    for a wall ring plus a bed inside, rooms never overlap each other or an
+    existing zone/building/fog, and ``min_distance`` keeps them off the colonists'
+    own working area. Blocks are scanned nearest-first so the bedrooms sit next to
+    the rest of the colony, like the stockpile and freezer rooms do.
+    """
+    center = _source_center(ctx)
+    if not center:
+        return []
+    count, width, height = int(count), int(width), int(height)
+    radius, min_distance = int(radius), int(min_distance)
+    if count <= 0:
+        return []
+    # The room is a wall ring + interior, so the footprint is 2 cells wider.
+    pad = 2
+    step_w, step_h = width + pad, height + pad
+    margin = radius + step_w + 2
+    occupied = _zone_mask(ctx, center, margin)
+    occupied |= _occupied_cells(ctx, center, margin)
+    seen = _discovered_cells(ctx, center, margin)
+    if seen is not None:
+        occupied |= {cell for cell in seen_window(center, margin)
+                     if cell not in seen}
+    sites = []
+    for dz in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            if max(abs(dx), abs(dz)) < min_distance:
+                continue
+            x0, z0 = center["x"] + dx, center["z"] + dz
+            cells = [(x0 + ix, z0 + iz)
+                     for ix in range(step_w) for iz in range(step_h)]
+            if any(cell in occupied for cell in cells):
+                continue
+            sites.append({"x": x0, "z": z0, "width": width, "height": height})
+            # Reserve the footprint (plus one cell of breathing room) so the next
+            # room is a different room, not a wall shared with this one.
+            for ix in range(step_w + 1):
+                for iz in range(step_h + 1):
+                    occupied.add((x0 + ix, z0 + iz))
+            if len(sites) >= count:
+                return sites
+    return sites
+
+
 def _source_free_cells(ctx, radius=6):
     """Cells around the colony centre with no building on them.
 
     Nearest-first ``list_things`` anchored on the centre keeps this cheap: only
     things inside the scan square are returned, so the occupancy set is complete
-    for the cells we are about to offer.
+    for the cells we are about to offer. Fogged cells are dropped, because the
+    game rejects a blueprint there.
     """
     center = _source_center(ctx)
     if not center:
         return []
     radius = int(radius)
-    occupied = set()
-    items = _as_list(
-        ctx.read("list_things", {
-            "category": "building", "nearX": center["x"], "nearZ": center["z"],
-            "radius": radius + 2, "limit": 500,
-        }),
-        ("things", "items", "buildings"),
-    )
-    for item in items:
-        x, z = item.get("x"), item.get("z")
-        if isinstance(x, int) and isinstance(z, int):
-            occupied.add((x, z))
+    occupied = _occupied_cells(ctx, center, radius + 2)
+    seen = _discovered_cells(ctx, center, radius + 2)
     cells = []
     for dz in range(-radius, radius + 1):
         for dx in range(-radius, radius + 1):
             cell = (center["x"] + dx, center["z"] + dz)
-            if cell not in occupied:
-                cells.append({"x": cell[0], "z": cell[1]})
+            if cell in occupied or (seen is not None and cell not in seen):
+                continue
+            cells.append({"x": cell[0], "z": cell[1]})
     return cells
 
 
 def _source_survey(ctx, save=None, layers=True):
     """Collect a colony survey, and persist it unless the run is a dry run.
 
-    The artifact is written to ``runtime/<run>/surveys/`` — never to the game.
+    The artifact is written to ``runtime/<run>/surveys/`` --- never to the game.
     A dry-run survey still collects (reads always happen, which is what makes a
     survey dry-run informative) but does not persist, so ``policy: allow`` is
     what actually produces the artifact.
@@ -426,6 +751,19 @@ def _source_survey(ctx, save=None, layers=True):
     return dict(payload, saved_to=path)
 
 
+def _source_unmanaged_items(ctx, limit=None, **where):
+    """Ground items not in storage (``list_unmanaged_items``) - the drop-pod
+    cargo the colony needs unfobidden.
+
+    ``list_things`` samples the whole map in arbitrary order, so a
+    ``forbidden=true`` filter over it can miss the very stacks that matter;
+    the dedicated ground-items tool returns exactly the unmanaged ones.
+    """
+    args = {"limit": int(limit) if limit is not None else 500, "confirm": True}
+    items = _as_list(ctx.read("list_unmanaged_items", args), ("items",))
+    return _filter(items, **where)
+
+
 SOURCES = {
     "things": _source_things,
     "things_summary": _source_things_summary,
@@ -435,6 +773,14 @@ SOURCES = {
     "center": _source_center,
     "unassigned_colonists": _source_unassigned_colonists,
     "free_cells": _source_free_cells,
+    "free_rect": _source_free_rect,
+    "bedroom_sites": _source_bedroom_sites,
+    "bed_pairs": _source_bed_pairs,
+    "free_beds": _source_free_beds,
+    "architect": _source_architect,
+    "grids": _source_grids,
+    "newest_zone": _source_newest_zone,
+    "unmanaged_items": _source_unmanaged_items,
     "survey": _source_survey,
 }
 
@@ -647,6 +993,11 @@ def parse_recipe(text, origin="recipe"):
     steps = data.get("steps")
     if not isinstance(steps, list) or not steps:
         raise RecipeError(f"{origin}: steps must be a non-empty list")
+    needs = data.get("needs") or {}
+    if not isinstance(needs, dict):
+        # RecipeError, not ValueError: capability_store and the proposal path
+        # only catch the former, and a list-shaped needs used to escape both.
+        raise RecipeError(f"{origin}: needs must be a mapping, not {type(needs).__name__}")
     return Recipe(
         rid=rid,
         description=str(data.get("description") or ""),
@@ -657,12 +1008,18 @@ def parse_recipe(text, origin="recipe"):
         guard_failure=data.get("guard_failure"),
         noop=data.get("noop"),
         path=origin,
-        needs=data.get("needs") or {},
+        needs=needs,
     )
 
 
 def load_recipes(directory=None):
-    """Load every ``*.yaml`` recipe in the capability store, keyed by id."""
+    """Load every ``*.yaml`` recipe in the capability store, keyed by id.
+
+    One unreadable file is skipped with a loud log rather than raised: every
+    caller (the planner's action vocabulary, the dashboard, the monitor's
+    planner inputs) treats a RecipeError here as fatal, and a single typo in a
+    shipped recipe must not take the process down or disable the other recipes.
+    """
     directory = directory or config.RECIPES_DIR
     recipes = {}
     try:
@@ -672,7 +1029,11 @@ def load_recipes(directory=None):
     for name in names:
         if not name.endswith((".yaml", ".yml")):
             continue
-        recipe = load_recipe_file(os.path.join(directory, name))
+        try:
+            recipe = load_recipe_file(os.path.join(directory, name))
+        except RecipeError as e:
+            logger.error("skipping unreadable recipe: %s", e)
+            continue
         recipes[recipe.id] = recipe
     return recipes
 
@@ -806,6 +1167,12 @@ def _validate_call_step(step, recipe, registry, errors, loc):
         if spec is None:
             errors.append(f"{loc}: unknown tool {tool!r}")
             return
+        # The policy check used to cover only the optional ``tools:``
+        # declaration, so a recipe could declare one list and call another.
+        # Validate the tool the step actually reaches for.
+        policy = registry.policy_for(tool)
+        if policy == capability_registry.POLICY_FORBID:
+            errors.append(f"{loc}: tool {tool!r} is forbidden by policy")
         schema = spec.schema or {}
         props = schema.get("properties") or {}
         required = schema.get("required") or []
@@ -885,7 +1252,7 @@ NEEDS_VALUE_CHECKS = {"survey": _check_survey_value}
 
 
 def _needs_survey(value, run_id=None, day=None) -> bool:
-    """``needs: {survey: fresh}`` — a recent survey artifact exists.
+    """``needs: {survey: fresh}`` --- a recent survey artifact exists.
 
     ``fresh`` (or ``true``) requires one inside ``SURVEY_FRESH_HOURS`` or the
     same in-game day; a number is an explicit hour budget; ``any`` only requires
@@ -955,8 +1322,17 @@ class _Context:
             raise _ExprError(f"{tool} failed: {result['error']}")
         return result
 
-    def transport(self, tool, args):
+    def transport(self, tool, args=None):
         self.calls.append({"tool": tool, "arguments": dict(args or {})})
+        # Everything that is not a plain read goes through the registry's choke
+        # point. Without it a recipe step could execute a forbid-listed tool (or
+        # a write the policy holds at dry-run) as long as the recipe's own
+        # ``policy: allow`` permitted it --- the policy overlay was decorative on
+        # this path. With no registry loaded (tests, offline survey), the call
+        # goes straight to the client as before.
+        if self.registry is not None:
+            return self.registry.dispatch(tool, args or {}, actor=self.actor,
+                                          client=self.client)
         return self.client.call_tool(tool, args or {})
 
     def write(self, tool, args):
@@ -1052,7 +1428,18 @@ def _run_call(step, scope, ctx):
         if on_error == "continue":
             return False
         raise RecipeError(ctx.last_error)
-    if not ctx.dry_run:
+    # A registry-held write (a live recipe calling a dry-run-policy tool) is an
+    # intent, not an execution: it belongs in the ledger, never in ctx.writes,
+    # or a run that changed nothing would report executed=True. In a dry-run
+    # recipe _Context.write already recorded the intent, so nothing is added.
+    held = (not ctx.dry_run and isinstance(result, dict)
+            and bool(result.get("dry_run")))
+    if held:
+        ctx.intents.append({"tool": tool, "arguments": dict(args),
+                            "policy": (result or {}).get("policy"),
+                            "actor": ctx.actor})
+        logger.info("recipe policy held %s at %s", tool, (result or {}).get("policy"))
+    elif not ctx.dry_run:
         ctx.writes += 1
     detail = _result_detail(result)
     if detail and not ctx.dry_run:
@@ -1065,7 +1452,13 @@ def _run_for_each(step, scope, ctx):
     limit = step.get("limit")
     if limit is not None:
         limit_value = _interpolate(limit, scope, ctx) if isinstance(limit, str) else limit
-        items = list(items)[:max(0, int(limit_value))]
+        try:
+            capped = int(limit_value)
+        except (TypeError, ValueError) as e:
+            # run_recipe promises never to raise; a non-numeric limit used to
+            # escape as a bare ValueError.
+            raise RecipeError(f"limit must be a number, not {limit_value!r}") from e
+        items = list(items)[:max(0, capped)]
     as_name = str(step.get("as") or "item")
     on_error = str(step.get("on_error") or "fail")
     stop_on_success = bool(step.get("stop_on_success"))
@@ -1139,6 +1532,15 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
         "calls": ctx.calls,
         "intents": ctx.intents,
         "reads": ctx.reads,
+        # A recipe that declares a `noop` reason and then produced no writes has
+        # nothing left to do *because the need is already met* ("meal bill
+        # already present"). The task board must resolve that, not count it as a
+        # failed attempt - counting it made the planner retry an already-done
+        # cooking bill three times and then re-plan it from the still-low food.
+        "noop": bool(
+            recipe.noop and not executed and not ctx.intents
+            and detail == recipe.noop
+        ),
     }
     if blocked is not None:
         result["blocked"] = blocked

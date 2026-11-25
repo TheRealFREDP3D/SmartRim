@@ -12,7 +12,7 @@ That is the whole learning loop, and it is the project's central claim.
 
 | Store | Contents | Fate |
 |---|---|---|
-| `memory/lessons.jsonl` | 74 lessons, each with a trigger (phase, threats, resources, difficulty, storyteller, biome), a recommendation, a rationale, source runs, confidence, and times applied/helped/failed | committed, diffable |
+| `memory/lessons.jsonl` | 79 lessons, each with a trigger (phase, threats, resources, difficulty, storyteller, biome), a recommendation, a rationale, source runs, confidence, and times applied/helped/failed | committed, diffable |
 | `memory/lessons.sqlite` | Derived FTS5 index over the JSONL | derived, deletable |
 | `memory/wiki/*.md` | 204 cleaned RimWorld wiki pages for grounding | committed |
 | `memory/phases.md` | The evaluation protocol and phase notes | committed |
@@ -33,9 +33,12 @@ disposable.
 3. **Act.** The reflex layer (and, optionally, the planner) executes what the
    advice ranked — or refuses, and records why.
 4. **Debrief.** At run end, `debrief_bundle.py` assembles a compact AI-ready
-   bundle: the run's snapshots, advice, actions, alerts and the end marker.5. **Learn.** `debrief_llm.py` asks a local model to extract root-cause lessons
+   bundle: the run's snapshots, advice, actions, alerts and the end marker.
+5. **Learn.** `debrief_llm.py` asks a local model to extract root-cause lessons
    from that bundle; each candidate is schema-validated, then merged into
-   `lessons.jsonl` with its source run recorded.
+   `lessons.jsonl` with its source run recorded. `pipeline.run_pipeline()` is the
+   one command that runs steps 4 and 5 end to end; `promote.promote_rule_based()`
+   only ever lands a candidate as `needs_review`, never `active`.
 6. **Update confidence.** `outcomes.close_outcomes()` matches advice records to
    what actually happened next (on the day roll) and adjusts each lesson's
    helped/failed counters, which feed retrieval ranking.

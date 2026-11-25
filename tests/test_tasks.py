@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from smartrim import config, tasks
+from smartrim import recipes as recipes_module
 from smartrim.registry import CapabilityRegistry
 
 # --------------------------------------------------------------------------
@@ -37,6 +38,9 @@ _complete = {
     "walls": [{"id": "w1"}],
     "zones": [{"kind": "stockpile", "id": 1}],
     "power": {"grids": [{"id": 1}]},
+    # Enough wood that the colony is not "no wood": this state means "nothing
+    # missing", and the wood gap would otherwise fire on every healthy colony.
+    "resources": {"WoodLog": 120},
 }
 
 
@@ -58,6 +62,11 @@ def _recipe_dir(tmp_path):
         "version: 1\nid: ensure-beds\npolicy: dry-run\nguards: []\nsteps:\n"
         "  - call: build\n    args: {def: Bed}\n", encoding="utf-8")
     return str(recipes)
+
+
+def recipes_of_store():
+    """The committed recipe store (memory/capabilities/recipes/)."""
+    return recipes_module.load_recipes()
 
 
 # --------------------------------------------------------------------------
@@ -266,9 +275,19 @@ class TestRanking:
 
     def test_plan_text(self):
         board = self._board()
-        text = tasks.plan_text(board, limit=2)
-        assert text.startswith("Plan: 1. urgent; 2. normal")
+        # Nothing has an action, so the say names the operator, not a plan.
+        assert tasks.plan_text(board, limit=2) == "Needs an operator: urgent; normal"
         assert tasks.plan_text([]) == "Plan: nothing open."
+
+    def test_plan_text_prefers_a_dispatchable_task(self):
+        board = self._board()
+        board[2].action = "ensure-beds"
+        # Only 'normal' has an action, so it is the one announced.
+        assert tasks.plan_text(board, limit=2) == "Plan: 1. normal"
+        assert tasks.plan_text(board) == "Plan: 1. normal"
+        board[1].action = "ensure-walls"
+        assert tasks.plan_text(board, limit=2) == "Plan: 1. urgent; 2. normal"
+        assert tasks.plan_text(board, limit=1) == "Plan: 1. urgent"
 
     def test_board_summary_counts(self):
         board = self._board()
@@ -287,11 +306,33 @@ class TestCollectGaps:
         assert "gap:no_beds" in categories
         assert "gap:no_walls" in categories
 
+    def test_advice_carries_the_capability_that_performs_it(self):
+        # The displayed advice and the dispatched work used to be two lists:
+        # "Arm unarmed combatant" had no action, so it was a plan nobody ran.
+        ranked = [{"rank": 1, "action": "Build a cooler so food keeps",
+                   "rationale": "food rots outdoors", "lesson_id": "L-0001"},
+                  {"rank": 2, "action": "Put colonists in beds",
+                   "rationale": "unassigned", "lesson_id": None},
+                  {"rank": 3, "action": "wait_for_event can get stuck",
+                   "rationale": "agent note", "lesson_id": None}]
+        candidates = tasks.deterministic_candidates({}, [], ranked, gaps=[])
+        by_title = {c["title"]: c for c in candidates}
+        assert by_title["Build a cooler so food keeps"]["action"] == "ensure-freezer"
+        assert by_title["Put colonists in beds"]["action"] == "ensure-beds"
+        # An agent-facing note has no colony action, and is left empty (logged,
+        # not shown as a task).
+        assert by_title["wait_for_event can get stuck"]["action"] == ""
+
     def test_gap_actions_map_to_recipes(self):
         gaps = {g["evidence"]: g["action"] for g in
                 tasks.collect_gaps({}, {"beds": [], "zones": []})}
         assert gaps["gap:no_beds"] == "ensure-beds"
-        assert gaps["gap:no_power"] == ""
+        assert gaps["gap:no_walls"] == "ensure-walls"
+        assert gaps["gap:no_stockpile"] == "ensure-stockpile"
+        # The power gap maps to a survey, not to a build: nothing a recipe can
+        # place fills it, and an action-less task used to become a speculative
+        # LLM recipe proposal on every run.
+        assert gaps["gap:no_power"] == "ensure-power"
 
     def test_summary_thresholds(self):
         gaps = tasks.collect_gaps({"food_days": 1.5, "min_health": 40}, _complete)
@@ -318,6 +359,23 @@ class TestDeterministicCandidates:
         assert any(c["title"] == "Draft colonists" and c["lesson_ids"] == ["L-0001"]
                    for c in candidates)
         assert candidates[-1]["evidence"] == "alert:Raid incoming"
+
+    def test_gaps_are_never_truncated_by_the_ceiling(self):
+        """A gap is a fact, not a suggestion: the ceiling applies to advice.
+
+        With MAX_PROPOSALS at 6 and a seventh gap, a survey finding used to be
+        cut off the board and the freezer never got built.
+        """
+        gaps = [_gap("no_beds"), _gap("no_walls"), _gap("no_stockpile"),
+                _gap("no_power"), _gap("no_wood")]
+        gaps.append({"title": "No cooler on map", "category": "food",
+                     "tier": "high", "evidence": "survey:no_freezer",
+                     "action": "ensure-freezer", "rationale": "", "kind": "gap"})
+        candidates = tasks.deterministic_candidates(
+            {}, [{"type": "warning", "message": f"alert {i}"} for i in range(20)],
+            [{"action": "Advice row", "rationale": ""}], gaps=gaps)
+        assert len(candidates) == tasks.MAX_PROPOSALS
+        assert "survey:no_freezer" in {c["evidence"] for c in candidates}
 
     def test_proposal_ceiling(self):
         alerts = [{"type": "warning", "message": f"alert {i}"} for i in range(20)]
@@ -512,9 +570,31 @@ class FakeClient:
 
 
 class TestDispatchPlan:
-    def _board(self, action):
+    def _board(self, action, arguments=None):
         return [tasks.make_task("do the thing", category="infrastructure",
-                                evidence="gap:no_beds", action=action)]
+                                evidence="gap:no_beds", action=action,
+                                arguments=arguments)]
+
+    def test_a_build_task_with_no_target_is_never_sent(self):
+        # The shape an LLM emits for "build a cooler": a def and no cell. The
+        # game rejects it, so the task read as dispatched and nothing was built.
+        reg = CapabilityRegistry(
+            tools=[{"name": "build", "inputSchema": {
+                "type": "object",
+                "properties": {"def": {}, "x": {}, "z": {},
+                               "minX": {}, "minZ": {}},
+            }}],
+            policy={"allow": ["build"]})
+        client = FakeClient()
+        rows = tasks.dispatch_plan(self._board("build", {"def": "Cooler"}),
+                                   registry=reg, client=client,
+                                   dry_run=False, kill=False)
+        # Only the vocabulary reads (which Architect defs exist) may have gone
+        # out; the build itself never did.
+        assert not any(name == "build" for name, _ in client.calls)
+        assert rows[0]["executed"] is False
+        assert "missing required arguments" in rows[0]["skipped_reason"]
+        assert "x+z" in rows[0]["skipped_reason"]
 
     def test_forbidden_tool_is_skipped(self):
         reg = _registry()
@@ -575,6 +655,85 @@ class TestDispatchPlan:
         assert rows[0]["action"] == "ensure-beds"
         assert rows[0]["skipped_reason"] == "dry_run"
         assert rows[0]["intents"], "a dry-run recipe should report what it would do"
+
+    def test_recipe_row_reports_the_recipes_own_policy(self, tmp_path):
+        """Hardcoding "allow" made the policy_forbidden branch unreachable for
+        recipes, so the ledger claimed a policy the run never had.
+
+        All five shipped recipes declare ``policy: allow`` (see
+        memory/capabilities/recipes/), so the defaulted row happened to be
+        right for them and wrong for every dry-run proposal.
+        """
+        reg = _registry()
+        # The fixture recipe is dry-run; the shipped ones are allow.
+        rows = tasks.dispatch_plan(self._board("ensure-beds"), registry=reg,
+                                   recipes_dir=_recipe_dir(tmp_path),
+                                   dry_run=True, kill=False)
+        assert rows[0]["kind"] == "recipe"
+        assert rows[0]["policy"] == "dry-run"
+        (tmp_path / "recipes" / "survey-map.yaml").write_text(
+            "version: 1\nid: survey-map\npolicy: allow\nsteps:\n  - fail: no\n",
+            encoding="utf-8")
+        allowed = tasks.dispatch_plan(self._board("survey-map"), registry=reg,
+                                      recipes_dir=str(tmp_path / "recipes"),
+                                      dry_run=True, kill=False)
+        assert allowed
+        assert allowed[0]["policy"] == "allow"
+        # The committed store really is all-allow, so the ledger can be checked
+        # against it without a fixture.
+        shipped = recipes_of_store()
+        assert set(shipped) == {"ensure-beds", "ensure-cooking-bill",
+                                "ensure-stockpile", "ensure-freezer",
+                                "ensure-walls", "ensure-power",
+                                "survey-map"}
+        assert all(r.policy == "allow" for r in shipped.values())
+
+    def test_a_failed_dispatch_says_so_instead_of_blaming_policy(self):
+        reg = _registry()
+        client = FakeClient({"error": "server said no"})
+        rows = tasks.dispatch_plan(self._board("add_bill"), registry=reg,
+                                   client=client, dry_run=False, kill=False)
+        assert rows[0]["executed"] is False
+        assert rows[0]["skipped_reason"] == "server said no"
+        assert rows[0]["skipped_reason"] != "policy_dry_run"
+
+    def test_the_operators_pause_defers_the_planner(self, monkeypatch, tmp_path):
+        """`reflex pause` suspends sidecar actions, and the planner writes to
+        the game through the same machinery."""
+        pause_file = tmp_path / "reflex_pause.json"
+        pause_file.write_text('{"day": "3rd of Aprimay, 5500"}', encoding="utf-8")
+        monkeypatch.setattr(config, "REFLEX_PAUSE_FILE", str(pause_file))
+        reg = _registry()
+        client = FakeClient()
+        rows = tasks.dispatch_plan(self._board("add_bill"), registry=reg,
+                                   client=client, dry_run=False, kill=False,
+                                   current_day="3rd of Aprimay, 5500")
+        assert client.calls == []
+        assert rows[0]["skipped_reason"] == "paused"
+
+    def test_a_pause_from_a_past_day_has_expired(self, monkeypatch, tmp_path):
+        pause_file = tmp_path / "reflex_pause.json"
+        pause_file.write_text('{"day": "2nd of Aprimay, 5500"}', encoding="utf-8")
+        monkeypatch.setattr(config, "REFLEX_PAUSE_FILE", str(pause_file))
+        reg = _registry()
+        client = FakeClient()
+        rows = tasks.dispatch_plan(self._board("add_bill"), registry=reg,
+                                   client=client, dry_run=False, kill=False,
+                                   current_day="3rd of Aprimay, 5500")
+        assert rows[0]["executed"] is True
+        assert client.calls == [("add_bill", {})]
+
+    def test_an_indefinite_pause_holds_forever(self, monkeypatch, tmp_path):
+        pause_file = tmp_path / "reflex_pause.json"
+        pause_file.write_text('{"day": null}', encoding="utf-8")
+        monkeypatch.setattr(config, "REFLEX_PAUSE_FILE", str(pause_file))
+        reg = _registry()
+        client = FakeClient()
+        rows = tasks.dispatch_plan(self._board("add_bill"), registry=reg,
+                                   client=client, dry_run=False, kill=False,
+                                   current_day="9th of Aprimay, 5500")
+        assert client.calls == []
+        assert rows[0]["skipped_reason"] == "paused"
 
     def test_dispatch_budget_limits_a_turn(self):
         reg = _registry()

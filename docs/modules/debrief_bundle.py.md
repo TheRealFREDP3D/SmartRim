@@ -4,8 +4,8 @@ Builds structured markdown bundle for LLM analysis. Template-only, no API calls.
 
 ## Function
 ```python
-def build_bundle(run_id: str, snapshots_dir: str, advice_log_path: str, wiki_dir: str) -> str:
-    # Returns bundle markdown text
+def build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=None) -> tuple[str, str]:
+    # Writes <run_id>.bundle.md and <run_id>.response.md; returns (bundle_path, response_path).
 ```
 
 ## Bundle Structure (v3)
@@ -36,14 +36,16 @@ def build_bundle(run_id: str, snapshots_dir: str, advice_log_path: str, wiki_dir
 Tells LLM exactly what to output:
 - PRIMARY CAUSE (1-2 sentences)
 - WHAT WORKED (bullets)
-- LESSONS (3-5 objects with trigger, recommendation, rationale, confidence 0.3-0.8)
+- LESSONS (3-5 objects with trigger, recommendation, rationale, confidence 0.3-0.7)
 - NEXT COLONY (2-3 sentences)
 - Output as JSON with keys: `cause`, `worked`, `lessons`, `next_colony`
 
 ## Constants
+- `BUNDLE_VERSION = "v3.1 (wiki excerpts, quests, event causes, incident snapshots)"`
 - `BUNDLE_MAX_CHARS = 65000` (fits num_ctx=16384)
 
 ## Notes
-- 564 lines
-- Used by `debrief_llm.py` as input
-- Bundle includes wiki facts for grounding
+- 837 lines
+- Template-only: no API calls. Called by `debrief.py` (its `__main__` CLI) and by
+  `pipeline.run_pipeline`; `debrief_llm` consumes the file it writes.
+- Bundle includes verified wiki facts (from `memory/wiki_facts.yaml`) for grounding

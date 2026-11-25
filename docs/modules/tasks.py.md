@@ -16,11 +16,14 @@ monitor's `poll_once` is its only writer.
 ## The task
 ```python
 Task(id, title, category, tier, status, evidence, action, rationale,
-     lesson_ids, day, created_at, updated_at, days_passed, retry_count)
+     lesson_ids, day, created_at, updated_at, days_passed, retry_count,
+     executed=False, outcome_logged=False, blueprint_ref="")
 ```
 `id` is the **dedupe key**: `evidence_key(category, evidence)` — a short hash of
 the normalized category plus the normalized evidence, so the same gap proposed
-twice is one task and the id survives restarts.
+twice is one task and the id survives restarts. `executed` and `outcome_logged`
+carry the judging state; both default conservatively, so a board written before
+they existed cannot claim a win.
 
 `action` is a **registry tool name or a recipe id** (see
 `action_vocabulary()`); there is no parallel action vocabulary. `evidence` is
@@ -54,8 +57,11 @@ Pure compute: no board writes, no dispatch.
   titles, known actions, category/tier repair, `lesson_ids` type.
 - Any LLM problem — none configured, outage, no JSON, schema violation with
   nothing usable — degrades to `deterministic_candidates()`: gap tasks first
-  (they share `situation.infra_gaps` with the reflex layer), then ranked
-  advice, then live alerts. The caller never branches on "did the model work".
+  (they share `situation.infra_gaps` with the reflex layer), then live alerts.
+  The ranked-advice half of the fallback is **not** wired
+  (`reflect()` passes an empty lesson list to the ranker), so the fallback knows
+  about the map and the alerts, not about what the lessons used to say. The caller
+  never branches on "did the model work".
 
 ## Applying, dispatching, and learning (monitor's half)
 ```python
@@ -65,6 +71,14 @@ close_board_outcomes(board, run_id=, day=) -> list[dict]     # the board's back 
 ```
 `apply_plan` runs auto-resolution **before** merging, so a task the current turn
 just fixed is not re-proposed by that turn.
+
+The board is saved **after** `dispatch_plan`, never before: `dispatch_plan`
+mutates the board it is handed (`task.executed`, `retry_count`, `status`), and a
+mutation that never reaches the file would leave the next poll reloading the
+pre-dispatch board — crediting nobody and resetting the retry cap every turn.
+`dispatch_plan` also obeys the reflex pause (`_reflex_paused`), not just the
+kill-switch/dry-run pair, and a recipe's own `policy` decides dry or live. A
+dispatch that fails records the real reason on the audit row.
 
 ## The board teaches lessons
 
@@ -112,13 +126,14 @@ counts toward the task's retry cap. `DISPATCH_BUDGET` caps a turn.
 | `LLM_MODEL_REFLEXION` | `qwen3-rimworld` | Model for the `reflexion` task |
 
 With `TASK_BOARD` on, the in-game plan say replaces the raw `SAY_THOUGHTS`
-line — one say channel, not two, and it fires on a day-roll or a change of top
-task rather than every poll.
+line — one say channel, not two, and it fires on a day-roll **or** a change of top
+task (`monitor._apply_planner` compares `state.last_plan_say_day` and
+`state.last_plan_top`) rather than every poll.
 
 ## Tests
-`tests/test_tasks.py` (72 tests) covers the merge rules, auto-resolution, retry
+`tests/test_tasks.py` covers the merge rules, auto-resolution, retry
 cap, expiry, ranking, proposal validation, reflect's LLM/fallback paths, and
-every dispatch gate. `tests/test_task_outcomes.py` (18 tests) covers the back
+every dispatch gate (including the reflex-pause gate). `tests/test_task_outcomes.py` (18 tests) covers the back
 half: verdict rules, the honesty rule (a gap nobody acted on teaches nothing),
 idempotency, and that `close_outcomes` cannot re-judge a decided record.
 `tests/test_monitor_planner.py` covers the wiring: reflect runs off the loop, the

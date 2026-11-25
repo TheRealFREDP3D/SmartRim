@@ -1,0 +1,25 @@
+version: 1
+proposed_by: planner
+proposed_at: '2026-11-09T11:52:59.417585'
+rationale: Infrastructure gap detected from game state.
+evidence: gap:no_power
+id: ensure-power-grid-plan
+description: Audit missing power grid and research status to plan manual electrical
+  layout
+policy: dry-run
+tools:
+- get_research
+- list_power_grids
+- get_map
+guards:
+- count(call(list_power_grids)) == 0
+steps:
+- call: get_research
+  args: {}
+- call: list_power_grids
+  args: {}
+- call: get_map
+  args: {}
+
+# rejected at 2026-11-09T12:38:09.284858
+# reason: superseded by the shipped survey-power-grid recipe (power needs research + a manual conduit layout)

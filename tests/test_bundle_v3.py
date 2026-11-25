@@ -5,8 +5,6 @@ import tempfile
 import unittest
 from datetime import datetime
 
-SIDECAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sidecar")
-
 from smartrim import advice_log, config, monitor, quests
 from smartrim.debrief_bundle import build_bundle
 from smartrim.mcp_client import McpError

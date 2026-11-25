@@ -4,9 +4,19 @@ import re
 
 
 def allocate_run_id(arm="adv"):
-    """Next run id, based on run directories already present."""
+    """Next run id, based on run directories already present.
+
+    Every place a run can live counts, not just ``runtime/``: archiving a run
+    *moves* it into ``runtime/archive/``, so scanning only the live tree
+    reissued the newest number and put a second colony's artifacts under an id
+    that already belonged to a finished run. Found live: run-017 completed and
+    was archived, then a fresh colony was allocated ``run-017-adv`` again -
+    two colonies sharing one id, which ``evaluate compare`` cannot tell apart.
+    """
+    roots = (RUNTIME_DIR,
+             os.path.join(RUNTIME_DIR, "archive"),
+             os.path.join(BASE_DIR, "memory", "runs"))
     nums = []
-    roots = (RUNTIME_DIR, os.path.join(BASE_DIR, "memory", "runs"))
     for root in roots:
         try:
             names = os.listdir(root)
@@ -26,6 +36,7 @@ except ImportError:
     pass
 
 MCP_URL: str = os.getenv("MCP_URL", "http://localhost:8787/")
+MOD_URL: str = os.getenv("MOD_URL", "http://localhost:8788/")
 POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
 MCP_DELAY: float = float(os.getenv("MCP_DELAY", "0.15"))
 
@@ -72,7 +83,6 @@ HEALTH_THRESHOLD: int = int(os.getenv("HEALTH_THRESHOLD", "50"))
 MOOD_MINOR_THRESHOLD: int = int(os.getenv("MOOD_MINOR_THRESHOLD", "35"))
 MOOD_MAJOR_THRESHOLD: int = int(os.getenv("MOOD_MAJOR_THRESHOLD", "20"))
 MOOD_EXTREME_THRESHOLD: int = int(os.getenv("MOOD_EXTREME_THRESHOLD", "5"))
-MOOD_THRESHOLD: int = MOOD_MINOR_THRESHOLD
 
 # (Threshold names standardized: MOOD_*_THRESHOLD / HEALTH_THRESHOLD)
 
@@ -117,6 +127,14 @@ SAY_THOUGHTS: bool = os.getenv("SAY_THOUGHTS", "0") == "1"
 # raw thinking line). Dispatch still obeys REFLEX_DRY_RUN / REFLEX_KILL.
 TASK_BOARD: bool = os.getenv("TASK_BOARD", "0") == "1"
 PLANNER_EVERY_POLLS: int = int(os.getenv("PLANNER_EVERY_POLLS", "6"))
+
+# Counselor LLM mode (Phase 6). Offloads colony assessment to an LLM.
+# COUNSELOR_MODE: "off" | "counselor" | "direct_control"
+#   "off" - disabled (default)
+#   "counselor" - LLM provides recommendations only (advisory, shown via say)
+#   "direct_control" - LLM provides actions to execute directly via MCP
+COUNSELOR_MODE: str = os.getenv("COUNSELOR_MODE", "off").lower()
+COUNSELOR_EVERY_POLLS: int = int(os.getenv("COUNSELOR_EVERY_POLLS", "10"))
 
 # Fixed run length for comparable runs (see RUN-PROTOCOL.md).
 # Definition: the 1st day is Day 1, then 10 full days must complete after it.

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "rimmolt": {
+    "smartrim-readonly": {
       "type": "http",
       "url": "http://localhost:8787/"
     }

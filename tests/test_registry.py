@@ -1,5 +1,7 @@
 """Tests for the capability registry (smartrim/registry.py)."""
 
+import os
+
 from smartrim import registry
 from smartrim.registry import (
     POLICY_ALLOW,
@@ -64,6 +66,35 @@ class TestClassification:
     def test_forbid_wins_over_allow(self):
         reg = _registry(allow=["save_game"], forbid=["save_game"])
         assert reg.policy_for("save_game") == POLICY_FORBID
+
+    def test_forbid_wins_over_the_read_convention(self):
+        """capability_policy.yaml promises forbid wins "whatever else says
+        otherwise" — a read-prefixed name used to be classified read."""
+        reg = _registry(forbid=["get_status"])
+        assert reg.policy_for("get_status") == POLICY_FORBID
+
+    def test_cache_carries_no_policy_unless_asked(self):
+        """A cache registry built without the overlay cannot see forbid/allow."""
+        cache = str(_tmp_catalog())
+        reg = CapabilityRegistry(tools=TOOLS,
+                                 policy={"allow": ["set_speed"], "forbid": ["save_game"]},
+                                 cache_path=cache)
+        reg.save_cache()
+        bare = CapabilityRegistry.load_cache(cache_path=cache)
+        assert bare is not None
+        assert bare.policy_for("set_speed") == POLICY_DRY
+        assert bare.policy_for("save_game") == POLICY_DRY
+        aware = CapabilityRegistry.load_cache(
+            policy={"allow": ["set_speed"], "forbid": ["save_game"]}, cache_path=cache)
+        assert aware.policy_for("set_speed") == POLICY_ALLOW
+        assert aware.policy_for("save_game") == POLICY_FORBID
+
+
+def _tmp_catalog():
+    import tempfile
+
+    path = tempfile.mkdtemp()
+    return os.path.join(path, "catalog.json")
 
 
 class TestDispatch:
@@ -144,6 +175,18 @@ class TestPolicyFile:
         path = tmp_path / "policy.yaml"
         path.write_text("allow:\n  - say\nforbid:\n  - save_game\n", encoding="utf-8")
         assert load_policy(str(path)) == {"allow": ["say"], "forbid": ["save_game"]}
+
+    def test_scalar_allow_is_one_tool_not_three(self, tmp_path):
+        """`allow: say` used to iterate into ["s", "a", "y"]."""
+        path = tmp_path / "policy.yaml"
+        path.write_text("allow: say\n", encoding="utf-8")
+        assert load_policy(str(path)) == {"allow": ["say"], "forbid": []}
+
+    def test_malformed_yaml_yields_safe_defaults(self, tmp_path):
+        """YAMLError is not a ValueError; it used to escape every caller."""
+        path = tmp_path / "policy.yaml"
+        path.write_text("allow: [\n  - unclosed\n:::", encoding="utf-8")
+        assert load_policy(str(path)) == {"allow": [], "forbid": []}
 
     def test_load_policy_missing_file_defaults(self, tmp_path):
         assert load_policy(str(tmp_path / "missing.yaml")) == {"allow": [], "forbid": []}

@@ -1,8 +1,8 @@
 """LLM-backed debrief analysis. Replaces the manual paste-into-model step.
 
 Usage:
-    python sidecar/debrief_llm.py <bundle_file> [--model gemma4-e2b-rimworld]
-    python sidecar/debrief_llm.py --run run-005-adv-cassandra
+    python -m smartrim.debrief_llm.py <bundle_file> [--model gemma4-e2b-rimworld]
+    python -m smartrim.debrief_llm.py --run run-005-adv-cassandra
 
 Reads a debrief bundle markdown, sends it to the local Ollama model, and
 writes the analysis to runtime/<run>/debriefs/<run>-llm.md (or prints to stdout).

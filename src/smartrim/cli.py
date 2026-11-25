@@ -3,10 +3,13 @@
 import json
 import os
 import sys
+import time
 from datetime import datetime
 
 from smartrim import config
 from smartrim import counselor as c
+from smartrim import counselor_llm as counselor_llm
+from smartrim import mod_client as mc
 from smartrim.reflex_actor import ReflexActor
 
 HUMAN_ACTIONS = ("order_pawn", "build", "designate")
@@ -203,9 +206,11 @@ def run_capability(args):
                   f"{'[--allow] ' if sub == 'promote' else ''}[--reason TEXT]",
                   file=sys.stderr)
             return 1
-        registry = None
-        if sub == "promote":
-            registry = capability_registry.get_default()
+        # get_default() is None unless this process bootstrapped the registry
+        # (cli.main does not), and a None registry validates nothing at all —
+        # the human gate that promotion is supposed to be. Build the same
+        # policy-aware registry `list`/`validate` use.
+        registry = _capability_registry(rest, capability_registry) if sub == "promote" else None
         ok, detail = (capability_store.promote(rest[0], registry=registry, allow=allow)
                       if sub == "promote" else
                       capability_store.reject(rest[0], reason=reason))
@@ -221,7 +226,11 @@ def _capability_registry(args, capability_registry):
     """Build a registry for validation: offline cache first, live server second."""
     from smartrim import config, mcp_client
 
-    registry = capability_registry.CapabilityRegistry.load_cache()
+    # The policy overlay is part of the registry, not of the cache: without it
+    # every write tool reads as "dry-run" and nothing is ever "forbid", which
+    # is exactly the verdict a human reviewer needs to see.
+    policy = capability_registry.load_policy()
+    registry = capability_registry.CapabilityRegistry.load_cache(policy=policy)
     if registry is not None or "--offline" in args:
         return registry
     try:
@@ -432,6 +441,86 @@ def run_blueprint(args):
     return 1
 
 
+def run_counselor(args):
+    """counselor [counselor|direct_control] - Run LLM counselor mode."""
+    mode = args[0] if args else "counselor"
+    if mode not in ("counselor", "direct_control"):
+        print("Usage: smartrim counselor <counselor|direct_control>", file=sys.stderr)
+        return 1
+
+    response = counselor_llm.run_counselor_cycle(mode)
+    print(f"Mode: {response.mode}")
+    print(f"Reasoning: {response.reasoning}")
+    print(f"Warnings: {response.warnings}")
+    print("Recommendations/Actions:")
+    for i, rec in enumerate(response.recommendations, 1):
+        print(f"  {i}. [{rec.get('priority', '?')}] {rec.get('action', rec.get('tool', '?'))}: {rec.get('rationale', '')}")
+        if rec.get("tool"):
+            print(f"     Tool: {rec['tool']}, Args: {rec.get('arguments', {})}")
+
+    if mode == "direct_control" and response.recommendations:
+        print("\nExecuting actions...")
+        results = counselor_llm.execute_direct_actions(response.recommendations)
+        for r in results:
+            status = "OK" if r["success"] else "FAILED"
+            print(f"  {status}: {r['tool']} -> {r['result']}")
+    return 0
+
+
+def run_mcp_server(args):
+    """mcp-server - Start the simple read-only MCP server (stdio)."""
+    import asyncio
+
+    from smartrim.simple_mcp_server import main as mcp_main
+
+    asyncio.run(mcp_main())
+    return 0
+
+
+def run_mod_status(args):
+    """mod-status - Check mod server connectivity and colony state."""
+    client = mc.ModClient()
+    ok, err = client.ping()
+    if not ok:
+        print(f"Mod server offline: {err}")
+        return 1
+    print("Mod server: connected")
+    mode = client.get_mode()
+    print(f"Mode: {mode}")
+    summary = client.get_summary()
+    if summary:
+        colonists = summary.get("colonists", {})
+        resources = summary.get("resources", {})
+        print(f"Colonists: {colonists.get('total', 0)} (downed: {colonists.get('downed', 0)})")
+        print(f"Food: {resources.get('food', 0)}, Medicine: {resources.get('medicine', 0)}, Silver: {resources.get('silver', 0)}")
+        print(f"Threats: {summary.get('threats', 0)}")
+        print(f"Biome: {summary.get('biome', '?')}")
+    time = client.get_time()
+    if time:
+        print(f"Game time: {time.get('date', '?')} (tick {time.get('tick', 0)})")
+    return 0
+
+
+def run_mod_monitor(args):
+    """mod-monitor - Run the mod-aware polling loop."""
+    from smartrim.mod_monitor import ModMonitor
+
+    interval = 30.0
+    if args and args[0].isdigit():
+        interval = float(args[0])
+
+    monitor = ModMonitor()
+    if not monitor.is_mod_available():
+        print("Mod server not reachable. Is RimWorld running with SmartRim mod?", file=sys.stderr)
+        return 1
+
+    try:
+        monitor.run(poll_interval=interval)
+    except KeyboardInterrupt:
+        monitor.stop()
+    return 0
+
+
 COMMANDS = {
     "ping": run_ping,
     "status": lambda args: c.game_state(),
@@ -467,6 +556,10 @@ COMMANDS = {
     "unforbid_all": lambda args: c.unforbid_all(),
     "raid_status": lambda args: c.raid_status(),
     "equip": lambda args: c.equip(args[0], args[1] if len(args) > 1 else None, args[2] if len(args) > 2 else None),
+    "counselor": run_counselor,
+    "mcp-server": run_mcp_server,
+    "mod-status": run_mod_status,
+    "mod-monitor": run_mod_monitor,
 }
 
 

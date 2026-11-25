@@ -31,7 +31,9 @@ steps:
   **drier**: `dry = (policy != "allow") or dry_run`.
 - `validate_recipe()` refuses unknown tools, arguments the tool does not accept,
   missing required arguments, out-of-enum literal values, forbidden tools
-  (`capability_policy.yaml`), and expressions that do not parse.
+  (`capability_policy.yaml`), a `needs:` that is not a mapping, and expressions
+  that do not parse. A `call:` step's tool is policy-checked here: a `forbid`ed
+  tool is rejected at validation rather than at run time.
 - There is no LLM-generated code path: the vocabulary below is the whole
   language.
 
@@ -84,10 +86,13 @@ field~"regex")`, and `call(tool, args...)` for a one-off **read-only** tool call
 | `unassigned_colonists()` | `list_colonists` | Excludes downed and bed-owning colonists |
 | `center()` | colonists → zones → beds | Colony anchor; falls back because `list_colonists` often has no `x`/`z` |
 | `free_cells(radius=6)` | `list_things` (`nearX/nearZ/radius`) | Cells near the centre with no building on them |
+| `survey(save=None, layers=True)` | `survey.build_survey` | Collects the survey artifact; persists it unless the run is a dry run, and returns `null` when nothing was learned |
 
 `category` must be a real `list_things` category (`all`, `pawn`, `building`,
 `item`, `plant`, `filth`, `blueprint`, `frame`, `construction`); an invalid one
-is silently ignored by the server, so validation rejects it instead.
+is silently ignored by the server, which turns "count the beds" into "count the
+whole map", so `_legal_category()` **raises** instead of letting the bad value
+through.
 
 Sources whose logic is genuinely awkward to express as data (`center`,
 `free_cells`) are registered callables — the escape hatch the plan allows.
@@ -135,6 +140,18 @@ validate_recipe(recipe, registry)  # list[str] of errors
 | `ensure-walls` | allow | Outline wall choke line when the colony has no walls |
 | `ensure-stockpile` | allow | Designate a stockpile when none exists |
 | `ensure-cooking-bill` | allow | Add a forever simple-meal bill to the first stove lacking one |
+| `survey-map` | allow | Collect and persist a colony survey (the `survey()` source's consumer) |
 
-The four ship `allow` because they were live actions before the capability store
+All five ship `allow` because they were live actions before the capability store
 existed; a new recipe starts dry-run until an operator promotes it.
+`capability_store.promote()` writes `policy: dry-run` unless `--allow` is passed.
+
+## `needs:`
+A recipe may declare what must be true before it runs (currently only `survey:`
+is defined: `fresh`, `any`, or a number of hours). The value is validated at load
+time (`_validate_needs` rejects unknown keys and nonsense values) and checked
+again by `_needs_blocking()` at run time, which defers the run rather than failing
+it. A `needs:` that is not a mapping raises `RecipeError` in
+`parse_recipe()` — capability_store and the proposal path only catch
+`RecipeError`, so a list-shaped `needs` survives promotion as a parse failure
+rather than escaping both.

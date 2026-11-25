@@ -112,8 +112,8 @@ survey_summary(survey) → one line for logs, say and the dashboard
 ```
 
 ## Surfaces
-- `python -m smartrim.cli survey [--ascii] [--json] [--save]` (four integer
-  arguments still do the legacy area scan — one name, dispatching on shape).
+- `python -m smartrim.cli survey [--ascii] [--json] [--save] [--day N]` (four
+  integer arguments still do the legacy area scan — one name, dispatching on shape).
 - The dashboard's **🗺 Survey** view: layer radio, ASCII in a monospace code
   block, legend, section expanders, findings, and survey history. Loaders live
   in `data.py` so a TUI view needs no new plumbing.

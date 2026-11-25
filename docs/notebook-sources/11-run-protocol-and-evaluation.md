@@ -60,8 +60,11 @@ A run left without `end.json` (game closed, monitor stopped) is closed as
    the resolved flags it logs at startup.
 4. Let it run to day 11 (or colony death). Do not intervene: human actions are
    recorded and defer reflexes by design.
-5. Let the debrief run (`python -m smartrim.debrief add-lessons <run-id>`),
-   which archives the run and merges its lessons.
+5. Let the debrief run (`python -m smartrim.pipeline <run-id>`), which regenerates
+   the prose debrief, builds the v3 bundle, runs the LLM analysis and emits
+   candidate lessons. `python -m smartrim.debrief add-lessons <run-id>` is a
+   separate, optional step that **archives** the run's runtime directory — it does
+   not build a debrief and it does not merge lessons.
 6. Diff the arms: deaths, food days, wealth, mood breaks, advice accuracy
    (`times_helped` vs `times_failed`), and reflex outcomes.
 
@@ -80,4 +83,5 @@ Everything needed to explain a run is in its directory: the snapshots that
 justified each advice, the policy that gated each action, the lessons that were
 retrieved, and the LLM's raw debrief. Deleting `runtime/` is always safe and
 always tested; `memory/lessons.jsonl` is the only durable artifact, and it is
-reviewed by git.
+reviewed by git. The raw evidence stays in `runtime/<run>/` and disappears with
+the run; only the distilled lesson survives.

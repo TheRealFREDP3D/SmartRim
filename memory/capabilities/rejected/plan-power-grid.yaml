@@ -1,0 +1,21 @@
+version: 1
+proposed_by: planner
+proposed_at: '2026-11-08T16:28:03.271650'
+rationale: Infrastructure gap detected from game state.
+evidence: gap:no_power
+id: plan-power-grid
+description: Survey research and map to plan a first power grid layout
+policy: dry-run
+tools:
+- get_research
+- list_power_grids
+- get_area
+guards:
+- count(call(list_power_grids)) == 0
+steps:
+- set: grids = call(list_power_grids)
+- set: research = call(get_research)
+- set: area = call(get_area)
+
+# rejected at 2026-11-09T11:45:30.480636
+# reason: pure read-only survey proposal; ensure-power reflex covers the gap

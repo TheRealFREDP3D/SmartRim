@@ -96,6 +96,7 @@ This document provides a reference for the RimMolt MCP server tools available fo
 | `do_thing_action` | Execute a gizmo action on a thing. |
 | `set_speed` | Pause or unpause game. |
 | `wait_for_event` | Advance time until something notable happens. |
+| `cinematic_camera` | Toggle auto-directed cinematic camera mode. |
 
 ### Colony Management
 
@@ -113,6 +114,8 @@ This document provides a reference for the RimMolt MCP server tools available fo
 | `assign_building` | Assign pawn to bed, throne, grave, etc. |
 | `rename_pawn` | Rename a colonist. |
 | `manage_prisoner` | Set prisoner treatment/recruitment. |
+| `manage_animal` | Configure a colony animal (master, allowed area, follow). |
+| `set_research` | Set (or list) the colony's current research project. |
 
 ### Areas & Zones
 
@@ -245,5 +248,5 @@ This document provides a reference for the RimMolt MCP server tools available fo
 
 | Tool | Description |
 |------|-------------|
-| `help` | Discover all tools with summaries. |
-| `bundle_add` / `bundle_remove` / `bundle_set` | Configure get_status bundle. |
+| `help` | Discover every tool with summaries, grouped by category. |
+| `get_status` with a bundle parameter | Choose what the status readout carries. |

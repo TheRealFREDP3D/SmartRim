@@ -36,8 +36,6 @@ POLICY_ALLOW = "allow"
 POLICY_DRY = "dry-run"
 POLICY_FORBID = "forbid"
 
-_DEFAULT_POLICY = {"allow": [], "forbid": []}
-
 
 def is_read_name(name: str) -> bool:
     """True when a tool name follows the read-only naming convention."""
@@ -159,11 +157,16 @@ class CapabilityRegistry:
         return is_read_name(name)
 
     def policy_for(self, name: str) -> str:
-        """The effective policy for one tool name."""
-        if self.is_read_only(name):
-            return POLICY_READ
+        """The effective policy for one tool name.
+
+        ``forbid`` outranks the read convention: the policy file promises a
+        forbid-listed tool is "never callable from the sidecar, whatever else
+        says otherwise", and a read-prefixed name used to sneak past it.
+        """
         if name in self.forbid:
             return POLICY_FORBID
+        if self.is_read_only(name):
+            return POLICY_READ
         if name in self.allow:
             return POLICY_ALLOW
         return POLICY_DRY
@@ -200,22 +203,39 @@ class CapabilityRegistry:
         return client.call_tool(name, arguments or {})
 
 
+def _policy_names(value) -> list[str]:
+    """A policy list, a single name, or nothing -> a clean list of names.
+
+    ``allow: say`` used to iterate into ["s", "a", "y"], silently inventing
+    three tool names; a scalar means one tool.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple, set)):
+        return []
+    return [str(n) for n in value if n]
+
+
 def load_policy(path=None) -> dict:
     """Load the policy overlay; missing/unreadable files yield safe defaults."""
-
     path = path or config.CAPABILITY_POLICY_FILE
     try:
         import yaml
-
+    except ImportError:  # pragma: no cover - pyyaml is a dependency
+        return {"allow": [], "forbid": []}
+    try:
         with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
-    except (OSError, ImportError, ValueError):
+    except (OSError, ValueError, yaml.YAMLError):
+        # A syntax error in the policy file must not escape: callers (bootstrap,
+        # the CLI, the dashboard) only tolerate the safe default.
         return {"allow": [], "forbid": []}
     if not isinstance(data, dict):
         return {"allow": [], "forbid": []}
-    allow = [str(n) for n in (data.get("allow") or []) if n]
-    forbid = [str(n) for n in (data.get("forbid") or []) if n]
-    return {"allow": allow, "forbid": forbid}
+    return {"allow": _policy_names(data.get("allow")),
+            "forbid": _policy_names(data.get("forbid"))}
 
 
 _DEFAULT: CapabilityRegistry | None = None

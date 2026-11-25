@@ -1,4 +1,4 @@
-"""Tests for the Layer 2 replay harness (sidecar/replay.py)."""
+"""Tests for the Layer 2 replay harness (smartrim/replay.py)."""
 
 import json
 import os

@@ -9,6 +9,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 from datetime import datetime
 from typing import Any
 
@@ -207,6 +208,18 @@ def load_runs_metadata() -> list[dict[str, Any]]:
     return runs
 
 
+def _snapshot_day_key(snapshot) -> tuple[int, str]:
+    """Sort snapshots by the day they are numbered, not alphabetically.
+
+    ``day`` is an in-game date string ("10th of Septober, 5500") and the
+    snapshots live under ``day-*.json``; a plain string sort put day-10 before
+    day-9 and scrambled the dashboard's charts.
+    """
+    text = str(snapshot.get("day") or "")
+    match = re.match(r"(\d+)", text)
+    return (int(match.group(1)) if match else 0, text)
+
+
 def load_run_snapshots(run_id: str) -> list[dict[str, Any]]:
     snapshot_dir = config.snapshots_dir(run_id)
     snapshots: list[dict[str, Any]] = []
@@ -214,7 +227,7 @@ def load_run_snapshots(run_id: str) -> list[dict[str, Any]]:
         for file in glob.glob(os.path.join(snapshot_dir, "day-*.json")):
             with open(file, encoding="utf-8") as f:
                 snapshots.append(json.load(f))
-        snapshots.sort(key=lambda x: str(x.get("day", "")))
+        snapshots.sort(key=_snapshot_day_key)
     return snapshots
 
 
@@ -265,7 +278,10 @@ def load_capability_registry() -> dict[str, Any]:
             reg = None
     if reg is None or len(reg) == 0:
         try:
-            reg = _registry.CapabilityRegistry.load_cache()
+            # Policy-aware: a cache registry built without the overlay reports
+            # every write as dry-run and nothing as forbid.
+            reg = _registry.CapabilityRegistry.load_cache(
+                policy=_registry.load_policy())
         except (ValueError, KeyError, TypeError, AttributeError):
             reg = None
     if reg is None:
@@ -392,7 +408,8 @@ def load_reflex_whitelist() -> list[dict[str, Any]]:
         actions = payload.get("reflex_actions") or payload.get("actions") or []
     else:
         actions = payload
-    reg = _registry.get_default() or _registry.CapabilityRegistry.load_cache()
+    reg = _registry.get_default() or _registry.CapabilityRegistry.load_cache(
+        policy=_registry.load_policy())
     out = []
     for action in actions if isinstance(actions, list) else []:
         if not isinstance(action, dict):

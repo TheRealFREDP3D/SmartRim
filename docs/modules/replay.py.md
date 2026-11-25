@@ -31,8 +31,8 @@ class MockCounselor:
 
 ## CLI
 ```bash
-python -m smartrim.replay runtime/<run>/snapshots/run-005
-python -m smartrim.replay --actions memory/capabilities/reflex.yaml runtime/<run>/snapshots/run-005
+python -m smartrim.replay runtime/<run>/snapshots
+python -m smartrim.replay --actions memory/capabilities/reflex.yaml runtime/<run>/snapshots
 ```
 
 ## Output
@@ -42,6 +42,6 @@ python -m smartrim.replay --actions memory/capabilities/reflex.yaml runtime/<run
 - Comparison with actual `runtime/<run>/actions.jsonl`
 
 ## Notes
-- 231 lines
+- 237 lines
 - Used for regression testing reflex logic
-- `sidecar/replay.py` is a duplicate entry point
+- `python -m smartrim.replay` is the only entry point; there is no `sidecar/` copy

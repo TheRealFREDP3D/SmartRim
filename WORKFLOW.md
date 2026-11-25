@@ -141,7 +141,7 @@ digest (transitions and urgent incidents), the advice log, and the task.
 
 Urgent advice is auto-tagged with a best-effort cause at log time
 (`event_cause`, e.g. `hostile_raid`, `fire_during_raid`, `food_exhaustion` —
-derived from the game's own alerts; see `smartrim/event_cause.py`). Scheduled,
+derived from the game's own alerts; see `src/smartrim/event_cause.py`). Scheduled,
 informational advice stays untagged. Auto-tags are never overwritten by
 re-tagging; override or refine one with:
 

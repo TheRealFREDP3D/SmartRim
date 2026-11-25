@@ -98,7 +98,7 @@ def _snapshot_day_key(path):
 def _latest_day_snapshot(snapshots_dir):
     files = glob.glob(os.path.join(snapshots_dir, "day-*.json"))
     if not files:
-        return None, None
+        return None, None, None
     files.sort(key=_snapshot_day_key)
     latest = files[-1]
     dp = _snapshot_day_key(latest)
@@ -226,6 +226,12 @@ def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
         "run_id": run_id,
         "arm": meta.get("arm"),
         "observe_only": meta.get("observe_only"),
+        # The map the run actually played on. The monitor already captures it
+        # for live closes; without this an abandoned-run marker lost it and
+        # produced biome: null on every biome-scoped lesson match.
+        "biome": meta.get("biome"),
+        "map_name": meta.get("map_name"),
+        "biome_source": meta.get("biome_source"),
         "stop_reason": stop_reason,
         "stop_reason_detail": note,
         "inconclusive": True,

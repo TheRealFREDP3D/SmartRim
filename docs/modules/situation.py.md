@@ -43,6 +43,16 @@
 | `retrieve(situation, lessons_list, limit=5)` | Match lessons to situation |
 | `rank_actions(alerts, situation, lessons_list, limit=5)` | Rank actions from alerts + lessons |
 
+### Infrastructure gaps
+| Function | Description |
+|----------|-------------|
+| `power_has_nets(power)` | The shared power-shape helper: `list_power_grids` keys its array as `nets`, the survey's normalized section carries the same fact as a *count*, and `grids`/`powerGrids` are accepted as fallbacks. Both a raw payload and a survey section read the same, so a powered colony can never look unpowered. |
+| `infra_gaps(game_state)` | `[{category, message}]` from `INFRA_GAPS` — the one detector that feeds both the reflex actor's alert-shaped stand-ins and the task board's work items |
+
+`INFRA_GAPS` covers `no_beds`, `no_walls`, `no_stockpile` and `no_power`
+(via `power_has_nets`). Keeping the predicates here is what stops a new gap from
+being visible to one layer and invisible to the other.
+
 ### Retrieval Logic
 1. For each alert → threat tag via `ALERT_TO_THREAT` + `GAME_ALERT_KEYWORDS`
 2. Build mini-situation per threat
@@ -62,6 +72,7 @@ MCP snapshots → normalize_snapshot() → build_situation() → retrieve() → 
 ```
 
 ## Notes
-- 890 lines — consider splitting: `classifier.py`, `lesson_retrieval.py`, `action_ranker.py`, `validator.py`
+- 944 lines — consider splitting: `classifier.py`, `lesson_retrieval.py`, `action_ranker.py`, `validator.py`
 - `ALERT_TO_THREAT` and `GAME_ALERT_KEYWORDS` map monitor alert categories to lesson threat tags
 - Duplicate alert parsing logic exists in `monitor.run_reflex_checks()`
+- Retrieval skips lessons whose `status` is not `active`; a failing lesson ranks below a helping one via `effectiveness(helped, failed)`

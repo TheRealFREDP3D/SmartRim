@@ -313,6 +313,28 @@ class TestCli:
         assert code == 0 and "rejected" in out
         assert (store["rejected"] / "ensure-second.yaml").exists()
 
+    def test_promote_actually_validates_against_the_policy(self, store, capsys,
+                                                           monkeypatch):
+        """The gate that promotion is for.
+
+        It used to build its registry from ``get_default()``, which is None in
+        this process (cli.main never bootstraps), so a proposal naming a
+        forbidden tool sailed straight into the recipe store.
+        """
+        built = []
+
+        def build(args, reg):
+            built.append(args)
+            return _registry()
+
+        monkeypatch.setattr(cli, "_capability_registry", build)
+        _write(store["pending"], "evil.yaml", BAD_TOOL_RECIPE.replace(
+            "build_teleporter", "save_game"))
+        code, out = self._run(capsys, "promote", "ensure-teleporter")
+        assert code == 1, f"a proposal naming a forbidden tool must not promote: {out}"
+        assert built, "promote must consult a registry, not the unset default"
+        assert not (store["recipes"] / "ensure-teleporter.yaml").exists()
+
     def test_unknown_subcommand(self, capsys):
         code, out = self._run(capsys, "frobnicate")
         assert code == 1
@@ -325,10 +347,12 @@ class TestCli:
 class TestShippedProposalStore:
     def test_pending_and_rejected_directories_are_committed(self):
         # The store is reviewable history, not runtime state: it lives under
-        # memory/ and ships with the repo.
-        assert capability_store.PENDING_DIR.endswith(
+        # memory/ and ships with the repo. Looked up through config at call
+        # time, so an operator can point the store elsewhere without an
+        # import-time snapshot lying about where it is.
+        assert capability_store.pending_dir().endswith(
             os.path.join("capabilities", "pending"))
-        assert capability_store.REJECTED_DIR.endswith(
+        assert capability_store.rejected_dir().endswith(
             os.path.join("capabilities", "rejected"))
         assert capability_store.list_proposals() == []
 

@@ -19,13 +19,8 @@ from datetime import datetime
 
 from smartrim import config, recipes
 
-# Default locations (config overrides these; every lookup goes through the
-# config value so tests and an operator can point the store elsewhere).
-PENDING_DIR = config.CAPABILITY_PENDING_DIR
-REJECTED_DIR = config.CAPABILITY_REJECTED_DIR
-
 # Proposal-only header keys: they describe the *proposal*, not the recipe, so
-# promotion strips them.
+# promotion keeps them out of the shipped file (see _recipe_payload).
 _PROPOSAL_KEYS = ("proposed_by", "proposed_at", "rationale", "evidence", "status")
 
 
@@ -225,6 +220,11 @@ def _recipe_payload(recipe: recipes.Recipe, policy: str) -> str:
         data["tools"] = list(recipe.tools)
     if recipe.guards:
         data["guards"] = list(recipe.guards)
+    # A need is a precondition on evidence that the engine enforces at run
+    # time; dropping it here silently ungated every promoted recipe that
+    # declared one.
+    if recipe.needs:
+        data["needs"] = dict(recipe.needs)
     data["steps"] = recipe.steps
     return yaml.safe_dump(data, sort_keys=False, default_flow_style=False,
                           allow_unicode=True)
@@ -365,8 +365,6 @@ def propose(gap, registry=None, generate=None, directory=None,
 
 
 __all__ = [
-    "PENDING_DIR",
-    "REJECTED_DIR",
     "Proposal",
     "build_proposal_prompt",
     "find_proposal",

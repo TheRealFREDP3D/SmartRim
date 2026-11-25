@@ -68,6 +68,10 @@ class TestRunEndMarker(unittest.TestCase):
         self.assertEqual(data["run_id"], "test-run")
         self.assertEqual(data["days_passed"], 10)
         self.assertTrue(os.path.exists(data["final_snapshot"]))
+        # The final snapshot is named for the run's end, so it is
+        # distinguishable from any other day's snapshot.
+        self.assertEqual(os.path.basename(data["final_snapshot"]),
+                         "end-day-10.json")
         names = [c[0] for c in client.calls]
         self.assertIn("set_speed", names)
         pause = next(c for c in client.calls if c[0] == "set_speed")

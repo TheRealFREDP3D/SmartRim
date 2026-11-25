@@ -4,43 +4,55 @@ Evaluate multiple models on same debrief bundle, score with rubric.
 
 ## Function
 ```python
-def eval_one(bundle_path, model, provider=None, rubric_path=None) -> ScoreRow:
-    # Run debrief analysis with model, score output
+def eval_one(run_id, bundle_text, provider, model, *, reuse_existing,
+             rubric_labels, system) -> tuple[ScoreRow, str]:
+    # Sends the bundle to one model, writes the response file, scores it.
 ```
 
 ## Scoring Rubric
 | Criterion | Weight | Description |
 |-----------|--------|-------------|
-| Cause accuracy | 1.0 | Primary cause matches known failure |
-| Actionable lessons | 1.0 | Lessons are specific, triggerable |
-| Confidence calibration | 0.5 | Confidence matches lesson quality |
-| Format compliance | 0.5 | Valid JSON, correct schema |
+| Format | 2 | Both sections present, valid fenced JSON with exactly the required lesson keys, Section B at most 10 bullets |
+| Timeline grounding | 2 | Every candidate cites a day string or `wiki:` page |
+| Wiki accuracy | 2 | `wiki_pages_used` present on every candidate |
+| Unverified claims | 2 | Each candidate hedges what it could not verify |
+| Invention | 1-2 | No asserted mechanics/numbers without a hedge |
+| Scope fields | 2 | `trigger` carries phases/threats/resources |
+| Actionability | 2 | Recommendation begins with an action verb |
+| Failure analysis | 2 | `cause_chain` of at least 2 links |
+| Restraint | 2 | 3-6 candidate lessons |
+| Calibration | 2 | Confidence tracks the amount of evidence |
+
+Totals are 0-20 (`criteria[1]` .. `criteria[10]`).
 
 ## ScoreRow
 ```python
 @dataclass
 class ScoreRow:
-    model: str
     provider: str
-    cause_score: float
-    lessons_score: float
-    confidence_score: float
-    format_score: float
-    total: float
+    model: str
+    total: int
+    criteria: list[int]      # 1-indexed criteria[1..10]
+    weakest: str
 ```
 
 ## Helpers
 - `_extract_fenced_json()` — extract ```json block
-- `_detect_sections()` — find bundle sections
-- `_count_bullets()` — count bullet points in worked/lessons
+- `_detect_sections()` — find Section A / Section B in a model answer
+- `_count_bullets()` — count bullet points in Section B
 - `score_debrief_answer()` — apply rubric to model output
+- `_load_rubric_labels()` — criterion names from `memory/debrief-rubric.md`
 
 ## CLI
 ```bash
-python -m smartrim.eval_models --bundle path/to/bundle.md --models gemma4-e2b-rimworld qwen3-rimworld
+python -m smartrim.eval_models --run run-006 --models ollama:gemma4-e2b-rimworld ollama:qwen3-rimworld
+python -m smartrim.eval_models --run run-006 --models ollama:a ollama:b --temperature 0.3 --no-reuse
 ```
+`--models` takes `provider:model` pairs; there is no `--bundle` flag (the bundle is
+located with `debrief_llm.find_bundle(run_id)`).
 
 ## Notes
 - 465 lines
-- Requires `tenacity` for retries
-- Outputs CSV/JSON for comparison
+- Responses are cached per run: `runtime/<run>/debriefs/<run>.<provider>.<model>.response.md`
+- `--no-reuse` re-runs a model even when its response file exists
+- Outputs a markdown comparison table

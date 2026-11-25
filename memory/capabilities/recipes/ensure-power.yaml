@@ -1,0 +1,44 @@
+version: 1
+id: ensure-power
+description: Place a fueled generator when the colony has no power net yet.
+policy: allow
+guard_failure: a power net already exists
+noop: a power net already exists
+tools: [list_colonists, list_power_grids, list_architect, list_things, build,
+        do_thing_action]
+guards:
+  # A single net is all the start-colony recipes need: the freezer's cooler
+  # consumes 200W and one fueled generator produces 1000W.
+  - count(grids()) == 0
+  # A battery is a research unlock (Batterers tab), a generator is not - the
+  # architect list says so, so this recipe never plans something unbuildable.
+  - count(filter(architect(category="Power"), def~"^WoodFiredGenerator$")) > 0
+steps:
+  # A fuel generator is the one producer with no placement rule, so it lands on
+  # ordinary ground. The turbine would be better (2300W, no fuel) but it needs a
+  # long clear wind path the sidecar cannot guarantee without a survey, and a
+  # misplaced turbine yields almost nothing.
+  - for_each: unmanaged_items(forbidden=true, limit=500)
+    as: it
+    on_error: continue
+    do:
+      - call: do_thing_action
+        args:
+          id: "${it.id}"
+          label: Allow
+  - set: c = center()
+  - if: c == null
+    then:
+      - fail: cannot locate the colony centre (no colonists, zones or beds)
+  # A 2x2 footprint, at least 5 cells from the colonists' own area so it does
+  # not wall them in and does not sit inside the stockpile room.
+  - set: spot = free_rect(width=2, height=2, radius=18, min_distance=5)
+  - if: spot == null
+    then:
+      - fail: no clear ground for a generator
+  - call: build
+    args:
+      def: WoodFiredGenerator
+      x: "${spot.x}"
+      z: "${spot.z}"
+      stuff: WoodLog

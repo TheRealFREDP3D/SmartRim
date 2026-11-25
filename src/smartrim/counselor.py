@@ -1,9 +1,12 @@
 """SmartRim - Reusable tool library for game interaction via MCP."""
 
 import json
+import re
 
 import requests
 
+from smartrim import survey as survey_mod
+from smartrim.logging_config import get_logger
 from smartrim.mcp_client import McpClient, McpError
 
 try:
@@ -12,6 +15,16 @@ except ImportError:
     MCP_URL = "http://localhost:8787/"
     MCP_DELAY = 0.15
 _client = McpClient(MCP_URL, delay=MCP_DELAY)
+logger = get_logger(__name__)
+
+# ``list_things`` has no "bed"/"wall" category: its enum is
+# all|pawn|building|item|plant|filth|blueprint|frame|construction, and the
+# server silently ignores an out-of-enum filter, which turns "count the beds"
+# into "count the whole map" (recipes.THING_CATEGORIES carries the same note).
+# Ask for every building once and split the result locally by label, the way
+# survey._defense_counts does it.
+_BED_LABEL = re.compile(r"bed", re.I)
+_WALL_LABEL = re.compile(r"^wall$|wall|sandbag|barricade|barrier", re.I)
 
 
 def _call(name, arguments=None):
@@ -187,11 +200,16 @@ def _probe_construct(x, z, call=None):
 
     RimMolt's ``order_pawn`` lists the right-click float menu without executing
     anything, so a disabled "Cannot construct <thing>: <reason>" option tells us
-    the blueprint can never be finished by that pawn. Returns ``(feasible,
-    reasons)``: ``feasible`` is True if at least one colonist could build it.
+    the blueprint can never be finished by that pawn. Returns
+    ``(verdict, reasons)`` where ``verdict`` is True (at least one colonist can
+    build it), False (every candidate said *why* it cannot) or None (the menu
+    carried no construction option at all - usually because the cell is empty or
+    the footprint spans more than one cell, which is NOT evidence that the
+    blueprint is stranded).
     """
     call = call or _call
     reasons = []
+    saw_option = False
     colonists = call("list_colonists").get("colonists") or []
     for colonist in colonists:
         options = call("order_pawn", {"id": colonist.get("id"), "x": x, "z": z})
@@ -200,8 +218,14 @@ def _probe_construct(x, z, call=None):
             if not option.get("disabled"):
                 return True, []
             reason = str(option.get("label") or "").strip()
+            if "cannot" not in reason.lower():
+                # A disabled gizmo is not a construction verdict.
+                continue
+            saw_option = True
             if reason and reason not in reasons:
                 reasons.append(reason)
+    if not saw_option:
+        return None, reasons
     return False, reasons
 
 
@@ -231,7 +255,11 @@ def build(def_name, x, z, stuff=None, rotation=None, verify=True, call=None):
     center_x = (footprint.get("minX", x) + footprint.get("maxX", x)) // 2
     center_z = (footprint.get("minZ", z) + footprint.get("maxZ", z)) // 2
     feasible, reasons = _probe_construct(center_x, center_z, call=call)
-    if feasible:
+    if feasible is not False:
+        # True (someone can build it) or None (the menu gave no verdict, e.g. an
+        # empty cell or a multi-cell footprint): keep the blueprint and let the
+        # game report any real problem. Cancelling here is what turned a placed
+        # bed into "no colonist can construct this".
         return result
 
     blockers = "; ".join(reasons) or "no colonist can reach or build it"
@@ -320,6 +348,7 @@ def set_research(project):
 RESEARCH_PRIORITY = (
     "Machining",
     "Electricity",
+    "AirConditioning",
     "Batteries",
     "SolarPanels",
     "Smithing",
@@ -429,33 +458,181 @@ def stockpile(x1, z1, x2, z2):
 FOOD_PLANT = "Plant_Rice"
 MEAL_RECIPE = "CookMealSimple"
 ARABLE_TERRAIN = ("Soil", "SoilRich", "Gravel", "Sand", "PackedDirt")
+# Growth-relevant fertility per terrain, used to PLACE the farm, not just to
+# check it. Rice on rich soil (1.2) grows ~20% faster than on plain soil (1.0)
+# and about twice as fast as on gravel (~0.55) - the old gate accepted the first
+# 80% arable rectangle, which happily meant gravel.
+TERRAIN_FERTILITY = {
+    "SoilRich": 1.2,
+    "Soil": 1.0,
+    "PackedDirt": 0.8,
+    "Gravel": 0.55,
+    "Sand": 0.5,
+    "Mud": 0.9,
+    "Moss": 0.9,
+    "RichSoil": 1.2,
+}
+
+
+def _median(values):
+    """Middle of a non-empty list of ints (ties settle on the lower one)."""
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
 
 
 def _colony_center():
-    """Average colonist position, or None when nobody is on the map."""
+    """Median colonist position, or None when nobody is on the map.
+
+    The median, not the mean: three colonists are usually together and one is
+    off hauling, and a single pawn 40 tiles out drags the average far enough to
+    move every placement decision (the farm, the rooms) to the wrong side of the
+    base.
+    """
     colonists = _call("list_colonists").get("colonists") or []
     xs = [c.get("x") for c in colonists if isinstance(c.get("x"), int)]
     zs = [c.get("z") for c in colonists if isinstance(c.get("z"), int)]
     if not xs or not zs:
-        return None
-    return sum(xs) // len(xs), sum(zs) // len(zs)
+        # RimMolt's list_colonists does not always carry coordinates; get_pawn
+        # does, so ask each colonist before declaring the map empty. Without
+        # this, placement actions (the farm) fail "no colonists on map".
+        xs, zs = [], []
+        for c in colonists:
+            if not isinstance(c, dict) or not c.get("id"):
+                continue
+            pawn = _call("get_pawn", {"id": str(c["id"])})
+            if not isinstance(pawn, dict):
+                continue
+            if isinstance(pawn.get("x"), int) and isinstance(pawn.get("z"), int):
+                xs.append(pawn["x"])
+                zs.append(pawn["z"])
+        if not xs or not zs:
+            return None
+    return _median(xs), _median(zs)
 
 
-def start_food_zone(center=None, plant=FOOD_PLANT, width=8, height=6):
-    """Create a growing zone of ``plant`` on mostly-arable ground near the colony.
+# Placement rings around the colony centre. The NEAR ring is what the sidecar
+# should use whenever it is viable: a farm 14 tiles from the beds beats an 81%-
+# rich farm 35 tiles away, because the growers' walking time dominates the
+# ~20% growth bonus rich soil gives. The wide ring is the fallback for maps
+# whose only fertile ground is far out.
+NEAR_RING = ((0, -8), (8, 0), (-8, 0), (0, 8),
+             (11, -11), (-11, -11), (11, 11), (-11, 11))
+WIDE_RING = ((0, -10), (10, 0), (-10, 0), (0, 10),
+             (14, -14), (-14, -14), (14, 14), (-14, 14),
+             (0, -20), (0, 20), (-20, 0), (20, 0),
+             (24, -24), (-24, -24), (24, 24), (-24, 24))
 
-    Returns (ok, detail). Ring of candidate offsets keeps the farm close to the
-    colonists without needing a map scan: each candidate is validated with a
-    cheap terrain summary first; if the terrain summary is missing or
-    unparseable we proceed optimistically rather than silently do nothing.
+
+# The farm is what a colony survives on, so it gets a real footprint and goes on
+# the best ground available. A 12x9 rectangle feeds 3-4 colonists through a rice
+# cycle with surplus; the old 9x7 was too small the moment the first raid or
+# illness hit, and it shrank further when another run's stockpile room stole
+# cells out of it.
+FARM_WIDTH = 12
+FARM_HEIGHT = 9
+# How far from the colony centre to look for that ground. Rich soil is often a
+# thin band on a fresh map, so the search has to reach past the colony proper:
+# a 26-tile window found 67 rich cells and no rectangle could sit inside them.
+FARM_RADIUS = 32
+# Per-cell glyphs of the fertility layer that a crop can grow on. Rich soil
+# ('+') grows rice ~20% faster than normal ('='), gravel ('-') is sand-poor and
+# rock ('0') grows nothing.
+ARABLE_GLYPHS = "=+"
+RICH_GLYPH = "+"
+
+
+def _ascii_cells(min_x, min_z, max_x, max_z, layer):
+    """``{(x, z): char}`` for one ASCII layer over a rectangle, or ``None``.
+
+    One ``get_area`` per layer instead of one per candidate rectangle: the
+    per-cell grid is what lets placement *see* where the rich soil and the other
+    zones actually are. The old ring scan asked for 8 summaries at 8 fixed
+    offsets and never sampled anything between them.
     """
-    center = center or _colony_center()
-    if not center:
-        return False, "no colonists on map (cannot place a farm)"
+    payload = _call("get_area", {
+        "minX": min_x, "minZ": min_z, "maxX": max_x, "maxZ": max_z,
+        "render": "ascii", "layer": layer, "scale": 1,
+    })
+    if _is_error(payload) or not isinstance(payload, dict):
+        return None
+    return survey_mod.cell_grid(payload)
+
+
+def find_farm_site(center, width=FARM_WIDTH, height=FARM_HEIGHT,
+                   radius=FARM_RADIUS):
+    """Best clear ``width x height`` farm rectangle near the colony, rich first.
+
+    Scores every stride-2 rectangle inside ``radius`` by (rich cells, then
+    proximity) and accepts one only when every cell is arable and not already
+    claimed by a zone or a building - a farm drawn under the stockpile room
+    loses those cells the moment the walls go up, which is how a 63-cell zone
+    shrank to 27 on day 1.
+    """
     cx, cz = center
-    offsets = ((0, -10), (10, 0), (-10, 0), (0, 10),
-               (14, -14), (-14, -14), (14, 14), (-14, 14))
-    last_detail = "no arable ground found in scan ring"
+    min_x, min_z = max(2, cx - radius), max(2, cz - radius)
+    max_x, max_z = cx + radius, cz + radius
+    fertility = _ascii_cells(min_x, min_z, max_x, max_z, "fertility")
+    if not fertility:
+        return None
+    mask = _ascii_cells(min_x, min_z, max_x, max_z, "zones")
+    free = {cell for cell, glyph in fertility.items()
+            if glyph in ARABLE_GLYPHS
+            and (mask is None or mask.get(cell, ".") == ".")}
+    rich = {cell for cell, glyph in fertility.items() if glyph == RICH_GLYPH}
+    best = None
+    for z0 in range(min_z, max_z - height + 2, 2):
+        for x0 in range(min_x, max_x - width + 2, 2):
+            cells = [(x0 + ix, z0 + iz)
+                     for ix in range(width) for iz in range(height)]
+            if any(cell not in free for cell in cells):
+                continue
+            rich_cells = sum(1 for cell in cells if cell in rich)
+            # Nearer wins a tie: walking time dominates the ~20% growth bonus.
+            walk = abs(x0 + width // 2 - cx) + abs(z0 + height // 2 - cz)
+            score = (rich_cells, -walk)
+            if best is None or score > best[0]:
+                best = (score, x0, z0, rich_cells)
+    if best is None:
+        return None
+    _, x0, z0, rich_cells = best
+    total = width * height
+    if rich_cells == total:
+        note = f"{total} rich-soil cells at ({x0},{z0})"
+    elif rich_cells:
+        share = rich_cells * 100 // total
+        band = _rich_band(rich)
+        note = (f"{rich_cells}/{total} rich-soil cells ({share}%) at ({x0},{z0})"
+                f"; the rich band here is {band}")
+    else:
+        note = f"plain-soil cells at ({x0},{z0})"
+    return {"x": x0, "z": z0, "width": width, "height": height,
+            "rich": rich_cells, "cells": total, "note": note}
+
+
+def _rich_band(rich):
+    """``WxH`` of the rich cells in the window, for the placement note.
+
+    A map with a thin diagonal band can never hold a full-size all-rich
+    rectangle; saying so is the honest answer, and it is what tells the operator
+    why the farm is not 100% rich.
+    """
+    if not rich:
+        return "absent"
+    xs = [cell[0] for cell in rich]
+    zs = [cell[1] for cell in rich]
+    return f"{max(xs) - min(xs) + 1}x{max(zs) - min(zs) + 1}"
+
+
+def _scan_ring(cx, cz, offsets, width, height):
+    """Best rectangle on one ring: ``(rich_frac, fertility, x1, z1, note)``.
+
+    Returns ``(best, fallback, seen_terrain)``: the most rich-soil rectangle, the
+    best plain-soil one, and whether any terrain summary was readable at all
+    (the "proceed optimistically" case when the server does not answer).
+    """
+    best = None
+    fallback = None
+    seen_terrain = False
     for dx, dz in offsets:
         x1 = max(2, min(cx + dx - width // 2, 168))
         z1 = max(2, min(cz + dz - height // 2, 168))
@@ -464,24 +641,104 @@ def start_food_zone(center=None, plant=FOOD_PLANT, width=8, height=6):
             "summary": True,
         })
         if _is_error(summary):
-            return False, f"get_area failed: {summary.get('error')}"
-        # Tolerate every terrain-summary shape the server may emit; if none is
-        # found, proceed optimistically instead of skipping the zone.
+            continue
+        # Tolerate every terrain-summary shape the server may emit.
         terrain = (summary.get("terrainSummary")
                    or summary.get("terrain")
                    or summary.get("terrainCounts")
                    or {})
-        if terrain:
-            total = sum(terrain.values())
-            arable = sum(count for key, count in terrain.items() if key in ARABLE_TERRAIN)
-            if not total or arable / total < 0.8:
-                last_detail = f"insufficient arable ground at ({x1},{z1})"
-                continue
-        ok, detail = growing_zone(x1, z1, x1 + width, z1 + height, plant=plant)
+        if not terrain:
+            continue
+        total = sum(terrain.values())
+        if not total:
+            continue
+        seen_terrain = True
+        fertility = sum(TERRAIN_FERTILITY.get(str(key), 0.0) * count
+                        for key, count in terrain.items()) / total
+        arable = sum(count for key, count in terrain.items()
+                     if str(key) in ARABLE_TERRAIN)
+        if arable / total < 0.8:
+            continue
+        rich_frac = sum(count for key, count in terrain.items()
+                        if str(key).lower() in ("soilrich", "richsoil")) / total
+        candidate = (rich_frac, fertility, x1, z1,
+                     f"rich {rich_frac:.0%}, fertility {fertility:.2f} at ({x1},{z1})")
+        # Rich-soil share ranks first: a pure pocket beats a diluted average.
+        if best is None or rich_frac > best[0]:
+            best = candidate
+        if fallback is None or fertility > fallback[1]:
+            fallback = candidate
+    return best, fallback, seen_terrain
+
+
+def start_food_zone(center=None, plant=FOOD_PLANT,
+                    width=FARM_WIDTH, height=FARM_HEIGHT):
+    """Create a growing zone of ``plant`` on the best ground near the colony.
+
+    The per-cell fertility and zone layers decide the rectangle: rich soil first
+    (rice grows ~20% faster there), then proximity, then plain soil. Gravel is
+    refused outright, and any cell another zone or a wall already occupies is
+    skipped - a farm the sidecar drew under its own stockpile room lost 36 of
+    its 63 cells the same run, and "27 cells of rice" is why food stayed low.
+
+    Falls back to the ring scan (``get_area`` summaries) on a server that does
+    not render ASCII, so an older RimMolt still gets a farm.
+    """
+    center = center or _colony_center()
+    if not center:
+        return False, "no colonists on map (cannot place a farm)"
+    cx, cz = center
+    site = find_farm_site(center, width, height)
+    if site is not None:
+        if not site["rich"]:
+            logger.info("no rich soil within %d of the colony; farm on plain soil",
+                        FARM_RADIUS)
+        ok, detail = growing_zone(site["x"], site["z"],
+                                  site["x"] + site["width"] - 1,
+                                  site["z"] + site["height"] - 1, plant=plant)
         if ok:
-            return True, detail
-        last_detail = detail
-    return False, last_detail
+            return True, f"{detail} on {site['note']}"
+        return ok, detail
+
+    last_detail = "no fertile ground near the colony"
+    optimistic = None
+    best = None
+    for offsets in (NEAR_RING, WIDE_RING):
+        ring_best, ring_fallback, seen = _scan_ring(cx, cz, offsets, width, height)
+        if not seen and optimistic is None:
+            # No terrain data at all on this ring: keep one candidate to place
+            # optimistically rather than silently doing nothing.
+            for dx, dz in offsets:
+                x1 = max(2, min(cx + dx - width // 2, 168))
+                z1 = max(2, min(cz + dz - height // 2, 168))
+                optimistic = (None, None, x1, z1, "no terrain data; placed optimistically")
+                break
+        if ring_best is not None and (ring_best[0] >= 0.5 or best is None):
+            # Rich-soil majority: take it immediately, tight ring first.
+            best = ring_best
+            if ring_best[0] >= 0.5:
+                break
+        if ring_fallback is not None and ring_fallback[1] >= 0.9:
+            # Full-fertility plain soil (1.0) is better than diluted rich.
+            if best is None or ring_fallback[1] > best[1]:
+                best = ring_fallback
+            # Viable ground on the tight ring ends the search: proximity beats
+            # a richer rectangle 35 tiles out.
+            if offsets is NEAR_RING:
+                break
+    if best is None:
+        best = optimistic
+    if best is None:
+        return False, last_detail
+    rich_frac, fertility, fx, fz, note = best
+    # Gravel wastelands are refused, not placed on: the old gate accepted any
+    # 80%-arable rectangle, which a gravel field is.
+    if rich_frac is not None and rich_frac < 0.5 and fertility < 0.65:
+        return False, f"no fertile ground near the colony ({note})"
+    ok, detail = growing_zone(fx, fz, fx + width, fz + height, plant=plant)
+    if ok:
+        return True, f"{detail} on {note}"
+    return ok, detail
 
 
 # === Communication ===
@@ -513,6 +770,182 @@ def things(def_name=None, category=None, label=None, limit=20):
     if label:
         args["label"] = label
     return _call("list_things", args)
+
+
+# --- freezer: the cooler -------------------------------------------------
+
+
+def _zone_letters(payload, wanted_label):
+    """The zone-layer glyphs whose legend names ``wanted_label``, or ``set()``.
+
+    ``list_zones`` only carries a zone's anchor and size, so the *shape* comes
+    from the ASCII ``zones`` layer, where every zone is lettered and its legend
+    spells out which letter belongs to which zone.
+    """
+    legend = payload.get("legend") if isinstance(payload, dict) else None
+    letters = set()
+    if isinstance(legend, dict):
+        for glyph, meaning in legend.items():
+            if str(wanted_label).lower() in str(meaning).lower():
+                letters.add(str(glyph))
+    return letters
+
+
+def freezer_room(label="freezer", radius=8):
+    """The freezer zone's cells, its wall ring and its bounding box.
+
+    Returns ``None`` when no zone carries the label; otherwise
+    ``{"cells", "ring", "box": (x0, z0, x1, z1)}``. ``list_zones`` only carries a
+    zone's anchor and size, so the *shape* comes from a bounded ASCII ``zones``
+    render around that anchor - an unbounded render is auto-scaled (one character
+    per several cells) and would put the cooler in the wrong wall.
+    """
+    anchor = None
+    for zone in _zone_list(zones()):
+        named = str(label).lower() in str(zone.get("label") or "").lower()
+        placed = isinstance(zone.get("x"), int) and isinstance(zone.get("z"), int)
+        if named and placed:
+            anchor = (zone["x"], zone["z"])
+            break
+    if anchor is None:
+        return None
+    payload = _call("get_area", {
+        "minX": anchor[0] - radius, "minZ": anchor[1] - radius,
+        "maxX": anchor[0] + radius, "maxZ": anchor[1] + radius,
+        "render": "ascii", "layer": "zones", "scale": 1,
+    })
+    if _is_error(payload) or not isinstance(payload, dict):
+        return None
+    grid = survey_mod.cell_grid(payload)
+    if not grid:
+        return None
+    letters = _zone_letters(payload, label)
+    if not letters:
+        return None
+    cells = [cell for cell, glyph in grid.items() if glyph in letters]
+    if not cells:
+        return None
+    xs = [cell[0] for cell in cells]
+    zs = [cell[1] for cell in cells]
+    x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
+    ring = []
+    for x in range(x0 - 1, x1 + 2):
+        ring.append((x, z0 - 1))
+        ring.append((x, z1 + 1))
+    for z in range(z0, z1 + 1):
+        ring.append((x0 - 1, z))
+        ring.append((x1 + 1, z))
+    return {"cells": cells, "ring": ring, "box": (x0, z0, x1, z1)}
+
+
+def _built_cells(cells, def_name):
+    """How many of ``cells`` already hold a built thing with that def."""
+    if not cells:
+        return 0
+    payload = _call("list_things", {
+        "category": "building", "def": def_name, "confirm": True, "limit": 2000,
+    })
+    rows = payload.get("things", []) if isinstance(payload, dict) else []
+    built = {(row.get("x"), row.get("z")) for row in rows
+             if isinstance(row.get("x"), int) and isinstance(row.get("z"), int)}
+    return sum(1 for cell in cells if cell in built)
+
+
+def list_beds():
+    """Every finished bed on the map as ``[thing]``.
+
+    ``defName`` is the filter key the server honours - passing ``def`` gets the
+    whole map back, which is how a bed count once came back as 2,000 walls.
+    Ancient ruin beds are left out: they satisfy a label match but no colonist
+    can be assigned to one.
+    """
+    payload = _call("list_things", {"category": "building", "defName": "Bed",
+                                    "confirm": True, "limit": 200})
+    rows = payload.get("things", []) if isinstance(payload, dict) else []
+    return [row for row in rows
+            if isinstance(row, dict) and str(row.get("def") or "") == "Bed"]
+
+
+def bed_assignments(bed_id):
+    """``{"assigned": [...], "candidates": [...]}`` for one bed, or ``None``."""
+    payload = _call("assign_building", {"id": str(bed_id), "action": "list"})
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    return payload
+
+
+def assign_bed(bed_id, pawn_id):
+    """Assign one pawn to one bed. Returns True when the game accepted it."""
+    payload = _call("assign_building", {"id": str(bed_id), "action": "assign",
+                                        "pawn": str(pawn_id)})
+    return not _is_error(payload)
+
+
+def unassigned_colonists_ready_for_beds():
+    """Colonists who can be given a bed right now: ``[(pawn, bed_id)]``.
+
+    The bed alert says "assign manually" because the sidecar had no way to know
+    which bed belonged to whom. ``assign_building``'s own candidate list answers
+    exactly that: a candidate with no current assignment, paired with the bed
+    that has a free slot. Pairing them is a real order to the game, not advice.
+    """
+    colonists = {str(c.get("id")): c for c in _call("list_colonists").get("colonists", [])
+                 if isinstance(c, dict) and c.get("id")}
+    pairs = []
+    for bed in list_beds():
+        info = bed_assignments(bed.get("id"))
+        if info is None or info.get("assigned"):
+            continue
+        for candidate in info.get("candidates") or []:
+            if not isinstance(candidate, dict):
+                continue
+            if candidate.get("hasOtherAssignment"):
+                continue
+            pawn_id = str(candidate.get("id") or "")
+            if pawn_id in colonists:
+                pairs.append((colonists[pawn_id], bed.get("id")))
+    return pairs
+
+
+def place_freezer_cooler(label="freezer"):
+    """Place the cooler that turns the freezer room into one, once it is walled.
+
+    ``PlaceWorker_Cooler`` demands the cooler sit inside a wall, and RimMolt
+    refuses the designator while that wall is still a blueprint - so the freezer
+    recipe puts the room up, and this runs afterwards: it reads the room's real
+    cells back off the zones layer, waits for the ring, then places the cooler in
+    the south wall with its cold side facing into the room. Returns (ok, detail).
+    """
+    room = freezer_room(label)
+    if room is None:
+        return False, "no freezer zone to cool"
+    x0, z0, x1, z1 = room["box"]
+    coolers = _call("list_things", {"category": "building", "def": "Cooler",
+                                    "confirm": True, "limit": 200})
+    rows = coolers.get("things", []) if isinstance(coolers, dict) else []
+    for row in rows:
+        cx, cz = row.get("x"), row.get("z")
+        if isinstance(cx, int) and isinstance(cz, int) \
+                and x0 - 1 <= cx <= x1 + 1 and z0 - 1 <= cz <= z1 + 1:
+            return True, "cooler already in the freezer room"
+    walled = _built_cells(room["ring"], "Wall")
+    if walled < len(room["ring"]):
+        return False, f"freezer room not walled yet ({walled}/{len(room['ring'])} wall cells)"
+    # South wall, away from any door, cold side facing into the room.
+    target = None
+    for x in range(x0 + 1, x1):
+        cell = (x, z0 - 1)
+        if cell in room["cells"] or _built_cells([cell], "Door"):
+            continue
+        target = cell
+        break
+    if target is None:
+        return False, "no free wall cell in the freezer's south wall"
+    result = _call("build", {"def": "Cooler", "x": target[0], "z": target[1],
+                            "rot": 0})
+    if _is_error(result):
+        return False, f"build Cooler failed: {result.get('error')}"
+    return True, f"cooler placed at ({target[0]},{target[1]})"
 
 
 def get_map():
@@ -599,6 +1032,68 @@ def equip(colonist, weapon=None, apparel=None):
     return results
 
 
+# Weapons are Item things whose defName carries one of these prefixes. The
+# colony keeps them in the stockpile/on the ground, where manage_gear can order
+# a walk-over pickup.
+_WEAPON_DEF = re.compile(r"^(Gun_|MeleeWeapon_|Bow_)", re.IGNORECASE)
+
+
+def pawn_weapon(pawn_id):
+    """The label of the weapon a pawn has equipped, or None when unarmed.
+
+    Only ``get_pawn``'s summary carries the equipped weapon; ``list_colonists``
+    does not, which is why the "Combatant unarmed" alert cannot be answered from
+    the colonists list alone.
+    """
+    pawn = _call("get_pawn", {"id": str(pawn_id)})
+    if _is_error(pawn) or not isinstance(pawn, dict):
+        return None
+    for key in ("weapon", "equippedWeapon", "primaryEquipment", "equipment"):
+        value = pawn.get(key)
+        if isinstance(value, dict):
+            value = value.get("label") or value.get("def")
+        if value:
+            return str(value)
+    return None
+
+
+def ground_weapons(limit=200):
+    """Weapon items lying on a map, nearest-first from the colony centre.
+
+    Returns ``[{id, def, label, x, z}]`` so the reflex layer can order a real
+    weapon pickup by ThingID instead of inventing a defName ("weapon" /
+    "steel longsword" are not defs and manage_gear rejects them).
+    """
+    center = _colony_center()
+    args = {"category": "item", "limit": limit, "confirm": True}
+    if center:
+        # _colony_center returns an (x, z) TUPLE - indexing it by name raised
+        # "tuple indices must be integers" on the first live unarmed alert.
+        args.update({"nearX": center[0], "nearZ": center[1]})
+    result = _call("list_things", args)
+    things = result.get("things", []) if isinstance(result, dict) else []
+    out = []
+    for thing in things or []:
+        def_name = str(thing.get("def") or "")
+        if not _WEAPON_DEF.match(def_name):
+            continue
+        out.append({
+            "id": thing.get("id"),
+            "def": def_name,
+            "label": thing.get("label") or def_name,
+            "x": thing.get("x"),
+            "z": thing.get("z"),
+        })
+    # Ranged first: a gun beats a knife when the fighter has never used either.
+    out.sort(key=lambda w: 0 if w["def"].lower().startswith("gun_") else 1)
+    return out
+
+
+def equip_weapon(pawn_id, item):
+    """Order a pawn to equip a weapon by ThingID (a real walk-over job)."""
+    return _call("manage_gear", {"id": str(pawn_id), "op": "equip", "item": str(item)})
+
+
 def find_corpses():
     """Find unburied human corpses on the map."""
     # Use inspect on a grid is too slow; rely on list_things with category
@@ -636,8 +1131,11 @@ def game_state():
     r = _safe(resources)
     res = _safe(research)
     col = _safe(colonists)
-    beds = _safe(lambda: _call("list_things", {"category": "bed", "limit": 500}))
-    walls = _safe(lambda: _call("list_things", {"category": "wall", "limit": 500}))
+    # One building read, split locally by label (see _BED_LABEL/_WALL_LABEL):
+    # categories "bed"/"wall" are not in the tool's enum, so asking for them
+    # returns the whole map and no gap ever registers.
+    buildings = _safe(lambda: _call(
+        "list_things", {"category": "building", "summary": True}))
     zones_r = _safe(zones)
     power_r = _safe(power)
 
@@ -651,10 +1149,33 @@ def game_state():
                 return default
         return cur
 
-    def _things(r):
-        if isinstance(r, dict):
-            return r.get("things") or r.get("items") or r.get("buildings") or []
-        return r if isinstance(r, list) else []
+    def _answered(payload, *keys):
+        """True when a read produced its payload rather than an error.
+
+        A failed read is ``{"ok": false, "message": ...}`` (main menu, frozen
+        game), ``{"error": ...}``, or a refusal from the large-output guard
+        which carries only *counts* (``{"items": 500, "largeOutput": true}``).
+        Key presence alone is not enough: the large-output refusal has an
+        ``items`` key whose value is an int, and treating that as "the read
+        worked" both crashed the label match and marked an unread section
+        readable. The key must hold a list.
+        """
+        if not isinstance(payload, dict):
+            return False
+        return any(isinstance(payload.get(k), list) for k in keys)
+
+    # Per-def counts, not the full listing: `list_things` without summary=true
+    # on a 1,449-building map trips the server's large-output guard (~25k chars)
+    # and answers with counts only, so the cheap shape is also the reliable one.
+    _groups = buildings.get("groups") if isinstance(buildings, dict) else None
+    building_groups = [grp for grp in _groups
+                       if isinstance(grp, dict)] if isinstance(_groups, list) else []
+
+    def _counts(items, pattern):
+        return [
+            grp for grp in items
+            if pattern.search(f"{grp.get('label') or ''} {grp.get('def') or ''}")
+        ]
 
     return {
         "colony": g(s, "colonyName"),
@@ -670,10 +1191,23 @@ def game_state():
         "wealth": g(r, "wealthTotal"),
         "research": (res.get("current", {}).get("label") if isinstance(res, dict) and res.get("current") else None),
         "research_progress": (res.get("current", {}).get("progressPercent", 0) if isinstance(res, dict) and res.get("current") else 0),
-        "beds": _things(beds),
-        "walls": _things(walls),
+        "beds": _counts(building_groups, _BED_LABEL),
+        "walls": _counts(building_groups, _WALL_LABEL),
         "zones": _zone_list(zones_r),
         "power": power_r if isinstance(power_r, dict) else {},
+        # Which reads the gap predicates may trust: at the main menu the tools
+        # answer "No colony is currently loaded", and an empty-looking section
+        # from a failed read must not be reported as a missing bed or a missing
+        # power grid.
+        "sections_ok": {
+            "beds": _answered(buildings, "groups"),
+            "walls": _answered(buildings, "groups"),
+            "zones": _answered(zones_r, "zones"),
+            "power": _answered(power_r, "nets", "grids", "powerGrids", "loaded"),
+            # A failed resource read must not be read as "the colony has no
+            # wood", which would designate trees over and over on an empty map.
+            "resources": _answered(r, "resources"),
+        },
     }
 
 

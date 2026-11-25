@@ -1,17 +1,56 @@
 version: 1
 id: ensure-cooking-bill
-description: Add a forever simple-meal bill to the first stove/campfire lacking one.
+description: Ensure the colony can cook (place a campfire if it has no cooking spot), then add a forever simple-meal bill.
 policy: allow
-guard_failure: no campfire or stove found
+guard_failure: no colonists on the map
 noop: meal bill already present
-tools: [list_things, list_bills, add_bill]
-# Two passes: the summary finds which defs are cooking stations at all (a live
-# colony has thousands of buildings, so paging through thing rows misses them),
-# then the per-def rows give the ids the bill tool needs.
+tools: [list_things, list_colonists, list_zones, list_bills, build, add_bill, do_thing_action]
 guards:
-  - count(things_summary(category="building", label~"(?i)stove|campfire|kitchen|oven|grill|brazier")) > 0
+  - count(colonists()) > 0
 steps:
-  - for_each: things_summary(category="building", label~"(?i)stove|campfire|kitchen|oven|grill|brazier")
+  # Forbidden cargo is never eaten or hauled - the drop-pod food lands
+  # forbidden, and a colony can starve with a stockpile full of survival packs
+  # (run-039 slept hungry next to 36 of them). Flip each forbidden item's Allow
+  # toggle first; things() filters locally, so only genuinely forbidden records
+  # are touched.
+  - for_each: unmanaged_items(forbidden=true, limit=500)
+    as: it
+    on_error: continue
+    do:
+      - call: do_thing_action
+        args:
+          id: "${it.id}"
+          label: Allow
+# Cook stations are matched on DEF with the ancient ruins excluded: the map's
+# "ancient kitchen sink" is a ruin prop that satisfies a label match, which made
+# a colony with no real stove look like it had one.
+  - set: stations = count(things_summary(category="building", def_matches='^(?!Ancient)[A-Za-z]*(?:Stove|Campfire|Oven|Grill|Kitchen|Brazier)'))
+  - if: stations == 0
+    then:
+      # No cooking spot at all. Raw food (+ no table + dark) is the mood
+      # sinkhole that killed colonies on day 3-4: a campfire needs no research,
+      # no power, and the wood the colony already chops. Place one on a free
+      # cell near the colony centre.
+      - set: c = center()
+      - if: c == null
+        then:
+          - fail: cannot locate the colony centre (no colonists, zones or beds)
+      - for_each: free_cells(radius=8)
+        as: cell
+        limit: 3
+        stop_on_success: true
+        on_error: continue
+        do:
+          - call: build
+            args:
+              def: Campfire
+              x: "${cell.x}"
+              z: "${cell.z}"
+              stuff: WoodLog
+# Two passes to find the bill target: the summary finds which defs are cooking
+# stations at all (a live colony has thousands of buildings, so paging through
+# thing rows misses them), then the per-def rows give the ids the bill tool needs.
+  - for_each: things_summary(category="building", def_matches='^(?!Ancient)[A-Za-z]*(?:Stove|Campfire|Oven|Grill|Kitchen|Brazier)')
     as: kind
     stop_on_success: true
     on_error: continue

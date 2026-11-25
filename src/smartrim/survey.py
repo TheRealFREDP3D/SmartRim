@@ -117,6 +117,34 @@ def _extract_ascii(payload):
     return None
 
 
+def cell_grid(payload):
+    """Per-cell ``{(x, z): char}`` from a ``get_area(render="ascii")`` payload.
+
+    The grids are drawn north-first, so row 0 is ``bounds["maxZ"]``; columns run
+    west to east from ``bounds["minX"]``. A coarse (scaled) grid is refused on
+    purpose: one character would stand for a block, and farm/room placement
+    needs per-cell facts about fertility and occupancy.
+    """
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("scale") not in (None, 1):
+        return None
+    rows = payload.get("grid")
+    bounds = payload.get("bounds") or {}
+    if not isinstance(rows, list) or not rows or not isinstance(bounds, dict):
+        return None
+    left, top = bounds.get("minX"), bounds.get("maxZ")
+    if not isinstance(left, int) or not isinstance(top, int):
+        return None
+    cells = {}
+    for r, row in enumerate(rows):
+        if not isinstance(row, str):
+            continue
+        for c, char in enumerate(row):
+            cells[(left + c, top - r)] = char
+    return cells or None
+
+
 def _extract_legend(payload):
     """The legend as text. RimMolt sends a dict of ``char: meaning``."""
     if not isinstance(payload, dict):

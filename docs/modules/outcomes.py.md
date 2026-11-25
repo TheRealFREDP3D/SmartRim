@@ -8,7 +8,7 @@ elsewhere (see `tasks.close_board_outcomes`).
 ```python
 close_outcomes(snapshot_summary, run_id=None) -> bool     # did anything change
 apply_verdict(linked_lessons, verdict, run_id=None) -> bool
-_apply_lesson_verdict(lesson, verdict, run_id=None)       # the one place counters move
+_apply_verdict_counters(record, verdict, run_id=None)     # the one place counters move
 ```
 
 ## Logic (`close_outcomes`, idempotent)
@@ -33,6 +33,11 @@ The arithmetic is deliberately simple and monotone — not a Wilson interval: a
 lesson's confidence is a running estimate of whether following it helped, and
 `times_helped`/`times_failed` are the auditable part. `times_applied` therefore
 counts *judged* advice, not retrieval frequency.
+
+`_apply_verdict_counters` is record-shaped rather than lesson-shaped, so the same
+helper serves every layer: `close_outcomes()` (advice verdicts),
+`tasks.close_board_outcomes()` (board verdicts) and
+`blueprints.apply_blueprint_verdict()` (layout outcome).
 
 ## `apply_verdict` — the shared entry point
 The planner board judges its own tasks (a gap that cleared *after the sidecar

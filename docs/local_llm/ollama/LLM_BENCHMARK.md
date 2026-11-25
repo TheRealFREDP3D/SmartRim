@@ -101,13 +101,13 @@ All DeepSeek-R1 variants emitted chain-of-thought (`<think>…`) and failed to r
 - Built tuned model `gemma4-e2b-rimworld` from `gemma-4-E2B-it-Q4_K_M` (8k ctx, temp 0.2).
 - Updated `OLLAMA.md` recommended model and benchmark table.
 - Updated `start-ollama.ps1` recommended-model line.
-- Updated `sidecar/llm.py` default Ollama model → `gemma4-e2b-rimworld`.
-- `sidecar/config.py` already exposes `OLLAMA_BASE_URL`.
+- Updated `src/smartrim/llm.py` default Ollama model → `gemma4-e2b-rimworld`.
+- `src/smartrim/config.py` already exposes `OLLAMA_BASE_URL`.
 
 ## Reproducing
 
 ```powershell
-$env:PYTHONPATH="...\SmartRim\sidecar"
+$env:PYTHONPATH="...\src"
 python scratchpad\benchmark_ollama.py
 ```
 

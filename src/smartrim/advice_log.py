@@ -50,6 +50,13 @@ def log_advice(run_id, snapshot_day, trigger, severity, situation, actions,
     symptoms — this field is the bridge.
     """
     _ensure_dir()
+    advice_path = _advice_path()
+    if not advice_path:
+        # No run is resolvable (fresh checkout, no active.json, no run dirs):
+        # open(None) would raise, and an advice record with no run to live in
+        # is nothing. The caller must be able to tell "not recorded" from
+        # "recorded", so this returns None instead of raising.
+        return None
     advice_id = new_advice_id()
     record = {
         "advice_id": advice_id,
@@ -72,7 +79,7 @@ def log_advice(run_id, snapshot_day, trigger, severity, situation, actions,
         "event_cause": event_cause,
         "days_passed": days_passed,
     }
-    with open(_advice_path(create=True), "a", encoding="utf-8") as f:
+    with open(advice_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, default=str) + "\n")
     return advice_id
 

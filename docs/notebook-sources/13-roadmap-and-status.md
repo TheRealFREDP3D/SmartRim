@@ -23,10 +23,11 @@ declares its own tools. The registry now gates actions: a forbidden tool skips
 the action, a dry-run tool demotes a live action to a dry run.
 
 ### Phase 3 — Recipes; the counselor shrank to primitives  ✅
-`recipes.py` interprets guards + steps over the registry's catalog. Four
+`recipes.py` interprets guards + steps over the registry's catalog. Five
 infrastructure helpers became recipes (`ensure-beds`, `ensure-walls`,
-`ensure-stockpile`, `ensure-cooking-bill`); `counselor.py` went from 911 to 543
-lines and keeps only primitives plus the construction-feasibility check.
+`ensure-stockpile`, `ensure-cooking-bill`, `survey-map`), all shipped
+`policy: allow`; `counselor.py` keeps only primitives plus the
+construction-feasibility check.
 
 **Live dry-run found two real bugs the port exposed**, both now encoded as
 validation rules: `list_things` silently ignores an out-of-enum `category`
@@ -61,8 +62,8 @@ idea is not proposed twice.
 
 ## Current test surface
 
-**664 tests, ruff clean.** The gate for every phase was: `python -m ruff check`
-clean and `python -m pytest -q` green, and it held.
+**The pytest suite is green and ruff clean.** The gate for every phase was:
+`python -m ruff check` clean and `python -m pytest -q` green, and it held.
 
 ## What is next
 
@@ -71,8 +72,7 @@ clean and `python -m pytest -q` green, and it held.
 | Blueprint-aware recipes | A recipe can declare which blueprint to follow, so `ensure-walls` extends `choke-point-wood-v2` instead of placing a rectangle from scratch |
 | `_delta` outcome signal | RimMolt documents `_delta` on `wait_for_event` (newBuildings/removedBuildings/pawnDamage): a direct outcome check for a recipe's `verify:` step, replacing the indirect auto-resolve |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
-| Monitor split | `monitor.py` at ~1170 lines is the one recognised structural debt |
-| Dead code | The unused `SIDECAR` test constant and the stale `sidecar_*` doc pages |
+| Monitor split | `monitor.py` at 1396 lines is the one recognised structural debt |
 | TUI capability + survey view | `data.py` exposes the same loaders the dashboard uses, so the terminal UI can render both surfaces without new plumbing |
 
 ## The honest summary

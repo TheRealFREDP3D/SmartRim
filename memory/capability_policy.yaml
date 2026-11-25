@@ -21,10 +21,28 @@ allow:
   - build
   - assign_building
   - set_work_priority
+  # A work schedule is as reversible as a work priority: colonists work the
+  # hours it names. The planner keeps proposing it (the advice about idle
+  # colonists is a schedule problem), and while it sat at dry-run the advice
+  # could never make a colonist move.
+  - set_schedule
   - set_research
   - add_bill
   - set_growing_zone
+  # There is no map-wide unforbid tool on the server; do_thing_action('Allow')
+  # is the mechanism (per-thing toggle), and blueprints stall forever while the
+  # drop-pod cargo stays forbidden - so thing actions are always available.
+  - do_thing_action
   - wait_for_event
+  # Gear changes are reversible (equip/drop) and are the only way to answer the
+  # game's "Combatant unarmed" alert; the reflex executor resolves a real
+  # ThingID before it writes.
+  - manage_gear
+  # Storage rooms: zone name / filter / priority are how a stockpile becomes a
+  # food freezer; all three are reversible zone settings.
+  - rename_zone
+  - set_stockpile_filter
+  - set_stockpile_priority
 
 forbid:
   # Session-level operations stay human-controlled.

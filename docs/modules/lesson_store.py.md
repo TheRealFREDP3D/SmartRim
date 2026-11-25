@@ -35,7 +35,7 @@ class Lesson:
     rationale: str
     source: list[str]
     confidence: float      # 0.0-1.0
-    status: str            # "active" | "deprecated"
+    status: str            # "active" | "needs_review" | "retired" (schemas/lesson.schema.json)
     tags: list[str]
     times_applied: int = 0
     times_helped: int = 0
@@ -46,8 +46,8 @@ class Lesson:
 
 ## Factory
 ```python
-def get_store(backend: str = "sqlite", **kwargs) -> LessonStore:
-    # backend: "jsonl" or "sqlite"
+def get_store(use_sqlite: bool = True) -> LessonStore:
+    # use_sqlite=True -> SqliteLessonStore; False -> JsonlLessonStore
 ```
 
 ## Helpers
@@ -78,11 +78,11 @@ The single writer path for a **UI edit** of `memory/lessons.jsonl`:
 
 ## Sync
 ```python
-def sync_sqlite(jsonl_path=DEFAULT_JSONL_PATH, sqlite_path=DEFAULT_SQLITE_PATH, verbose=True):
+def sync_sqlite(db_path=DEFAULT_SQLITE_PATH, jsonl_path=DEFAULT_JSONL_PATH, verbose=False):
     # Rebuild SQLite from JSONL
 ```
 
 ## Notes
 - JSONL is source of truth; SQLite is derived index
 - Mutable defaults in dataclass use `None` and normalized in `__post_init__`
-- 608 lines
+- 718 lines

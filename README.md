@@ -4,6 +4,13 @@ SmartRim is an autonomous RimWorld sidecar. It observes colony state over the
 RimMolt MCP server, keeps a persistent lesson store, and advises (or pauses) on
 threats.
 
+---
+
+![Architecture Diagram](docs/images/Autonomous_Game_Sidecar_Architecture_Diagram.png)
+
+---
+
+
 **RimMolt** is an MCP (Model Context Protocol) server mod for RimWorld that exposes
 game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3796006886)
 
@@ -29,8 +36,8 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
    - First install dashboard dependencies: `pip install -e ".[dashboard]"`
    - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py`
    - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py`
-   - 8 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, Timelapse, Advice
-     Browser, Lesson Explorer, Run History, Debrief Viewer.
+   - 10 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, 🧱 **Blueprints**,
+     Timelapse, Advice Browser, Lesson Explorer, Run History, Debrief Viewer.
    - The **Capability Surface** tab is the registry as a review surface: the introspected
      tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
      each action's per-tool gate, the pending capability proposals (promote/reject with a
@@ -41,29 +48,35 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
      produced. A colony survey can also be taken by hand with
      `python -m smartrim.cli survey --ascii` (add `--save` to persist the artifact).
 
-12. (Optional) Start the terminal UI (TUI):
+9. (Optional) Start the terminal UI (TUI):
    - First install TUI dependencies: `pip install -e ".[tui]"` (or `pip install textual`)
    - **Windows**: `.\start-tui.ps1` or `python -m smartrim.tui`
    - **Linux/macOS**: `./start-tui.sh` or `python -m smartrim.tui`
-   - Keyboard-driven, 7 views (Command Center, Live Monitor, Advice, Lessons, Runs, Debriefs, Timelapse), auto-refreshes every 10s (configurable via `TUI_REFRESH`).
+   - Keyboard-driven, 8 views (Command Center, Live Monitor, Advice, Lessons, Runs, Debriefs,
+     Timelapse, Workflow), auto-refreshes every 10s (configurable via `TUI_REFRESH`).
    - The Command Center auto-refreshes (configurable in the sidebar) and is designed to
      sit on a second monitor next to the game: alert banner, vitals, colonist cards,
      resources, current advice, reflex log, and quick actions.
-9. (Optional) Timelapse of the colony:
+10. (Optional) Timelapse of the colony:
    - Captures a screenshot twice a day (default 6am & 6pm, configurable via
      `TIMELAPSE_HOURS`) when the monitor is running (`TIMELAPSE_ENABLED=1`).
    - Manual capture: `python -m smartrim.timelapse capture`
    - Build an animated GIF: `python -m smartrim.timelapse build`
    - View in the dashboard's **Timelapse** tab (capture now / build GIF / browse frames).
-10. (Optional) Start the desktop notifier for pop-up alerts even when you are not focused on the terminal.\r\n   looking at the second screen:
+11. (Optional) Start the desktop notifier for pop-up alerts even when you are not focused on the terminal
+    or looking at the second screen:
    - **Windows**: `.\start-notify.ps1`
    - **Linux/macOS**: `./start-notify.sh`
    - Or one-shot: `python -m smartrim.notify --once`
-11. Layer 2 reflex actor (opt-in): set REFLEX_KILL=0 in .env to enable whitelisted actions.\r\n   (`draft-and-focus-fire`, `designate-firefighting`, `assign-beds-to-unassigned`). Default is
-   `REFLEX_KILL=1` (all reflex actions dry-run only / disabled).    Use `python -m smartrim.cli reflex pause|resume|status`
-   to manage the one in-game day pause. All reflex actions ship `dry_run: true` by default; set
-   `REFLEX_DRY_RUN=0` to allow actual MCP writes.
-   **Gotcha:** python-dotenv never overrides variables already set in the shell - a stale
+12. Layer 2 reflex actor (opt-in): set REFLEX_KILL=0 in .env to enable whitelisted actions
+    (`draft-and-focus-fire`, `designate-firefighting`, `assign-beds-to-unassigned`, plus the
+    `ensure-beds` / `ensure-walls` / `ensure-stockpile` / `ensure-food-supply` /
+    `set-research-project` reflexes). Default is `REFLEX_KILL=1` (all reflex actions dry-run
+    only / disabled). Of the 11 shipped actions, 5 also carry `dry_run: true` in
+    `memory/capabilities/reflex.yaml`, which keeps them intents even on an armed run; set
+    `REFLEX_DRY_RUN=0` to allow actual MCP writes. Use `python -m smartrim.cli reflex pause|resume|status`
+    to manage the one in-game day pause.
+    **Gotcha:** python-dotenv never overrides variables already set in the shell - a stale
    `$env:REFLEX_KILL=1` from an earlier session silently beats `.env` (this happened; the
    monitor now logs `Reflex resolved from env: ...` at startup - check it).
    - `python -m smartrim.cli reflex status` - show kill/dry-run/pause/lock/human-action state
@@ -73,7 +86,7 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
      `runtime/control/last_human_action.json` and defer reflexes for 60 seconds.
    - Reflex actions are audited to `runtime/<run>/actions.jsonl` (gitignored) and never touch
      `advice_log` or `auto_pauses`.
-12. (Optional) Phase 4 planner task board: set `TASK_BOARD=1` in `.env`. The monitor keeps a
+13. (Optional) Phase 4 planner task board: set `TASK_BOARD=1` in `.env`. The monitor keeps a
     deduped, auto-resolving board at `runtime/<run>/tasks.json`, reflects on it every
     `PLANNER_EVERY_POLLS` polls (default 6) using `LLM_MODEL_REFLEXION`, and says the resulting
     plan in-game once per day-roll or top-task change (it replaces `SAY_THOUGHTS`, not adds to
@@ -81,7 +94,7 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
     `REFLEX_KILL=0` and `REFLEX_DRY_RUN=0`, capped at `PLANNER_DISPATCH_BUDGET` per turn, and
     never when the human acted in the last 60s. With no LLM available the planner falls back to
     the deterministic gap ranker, so the board works offline. See `docs/modules/tasks.py.md`.
-13. (Optional) Phase 5 tool-maker loop: when a gap has no capability, the planner *proposes* a
+14. (Optional) Phase 5 tool-maker loop: when a gap has no capability, the planner *proposes* a
     recipe into `memory/capabilities/pending/` — schema-validated against the live catalog and
     inert until a human promotes it with
     `python -m smartrim.cli capability list|validate|promote|reject`. See
@@ -89,10 +102,16 @@ game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcomm
 
 ## Layout
 
-- `src/smartrim/` - Python package (monitor, situation, lessons, outcomes, evaluate, debrief, llm, wiki, reflex_actor, reflex_preconditions, cli, counselor, config, mcp_client, say_daily, quests, replay, advice_log, debrief_llm, debrief_bundle, eval_models, logging_config, registry, recipes, tasks, survey, blueprints)
-- `schemas/` - JSON schemas for lessons, advice, snapshots
+- `src/smartrim/` - Python package: monitor, situation, lesson_store, outcomes, evaluate,
+  debrief (+ `debrief_bundle`, `debrief_llm`, `ab_debrief`), pipeline, llm, wiki, reflex_actor,
+  reflex_preconditions, registry, recipes, capability_store, tasks, survey, blueprints, counselor,
+  cli, data, config, mcp_client, say_daily, quests, replay, advice_log, event_cause, eval_models,
+  chat, notify, promote, protocol, runmarker, timelapse, logging_config, and the `tui/` + `tools/`
+  subpackages. Module pages: `docs/modules/`.
+- `schemas/` - JSON schemas for lessons, advice, snapshots, and run-end markers
 - `docs/local_llm/ollama/` - Modelfiles for the tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`)
-- `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics); runtime state lives in `runtime/`
+- `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics, and the
+  `capabilities/` store); runtime state lives in `runtime/`
 - `tests/` - pytest suite
 - `*.ps1` / `*.sh` - Cross-platform installer and launcher scripts
 - `scratchpad/` - optional one-off scripts (gitignored; create if needed)
@@ -149,7 +168,7 @@ which moves `runtime/<run-id>/` into `runtime/archive/`.
 python -m pytest
 ```
 
-See `memory/phases.md` and `docs/local_llm/RUN-PROTOCOL.md` for evaluation protocol.
+See `memory/phases.md` and [docs/RUN-PROTOCOL.md](docs/RUN-PROTOCOL.md) for the evaluation protocol.
 
 ## License
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>SmartRim</name>
+  <author>SmartRim Team</author>
+  <packageId>SmartRim.SmartRimMod</packageId>
+  <supportedVersions>
+    <li>1.6</li>
+  </supportedVersions>
+  <description>Autonomous RimWorld sidecar integration: in-game UI for LLM counselor, task lists, reflex alerts, and lesson-driven learning.</description>
+  <url>https://github.com/SmartRim/SmartRim</url>
+</ModMetaData>
