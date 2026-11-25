@@ -67,6 +67,9 @@ AGENTS.md
 TODO.md
 /.github/skills
 /.docs
-# Local MCP config (dev-only)
-.mcp.json
+# RimWorld mod build artifacts
+SmartRimMod/obj/
+SmartRimMod/Assemblies/SmartRimMod.dll
+SmartRimMod/Assemblies/SmartRimMod.pdb
+SmartRimMod/Assemblies/Newtonsoft.Json.dll
 

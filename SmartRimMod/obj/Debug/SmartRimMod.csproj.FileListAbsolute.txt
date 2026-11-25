@@ -1,6 +1,0 @@
-c:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.csproj.AssemblyReference.cache
-c:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.GeneratedMSBuildEditorConfig.editorconfig
-c:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.AssemblyInfoInputs.cache
-c:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.AssemblyInfo.cs
-c:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.csproj.CoreCompileInputs.cache
-C:\Users\fred\Desktop\SmartRim\SmartRimMod\obj\Debug\SmartRimMod.sourcelink.json
