@@ -161,12 +161,32 @@ class ModClient:
             return resp.get("result")
         return None
 
-    def get_heartbeat(self) -> dict[str, Any] | None:
-        """Get mod heartbeat from mod."""
-        resp = self.call("mod.heartbeat")
+    def push_advice(self, message: str, source: str = "counselor", tick: int | None = None) -> bool:
+        """Push advice to the mod for display in MainTab."""
+        params = {"message": message, "source": source}
+        if tick is not None:
+            params["tick"] = tick
+        resp = self.call("counselor.advice.push", params)
+        return bool(resp.get("ok"))
+
+    def get_advice(self) -> dict[str, Any] | None:
+        """Get latest advice from mod."""
+        resp = self.call("counselor.advice.get")
         if resp.get("ok"):
             return resp.get("result")
         return None
+
+    def record_feedback(self, advice_id: str, rating: str) -> bool:
+        """Record player feedback (helpful/harmful/neutral) for advice."""
+        resp = self.call("counselor.feedback", {"adviceId": advice_id, "rating": rating})
+        return bool(resp.get("ok"))
+
+    def get_feedback(self, advice_id: str) -> str:
+        """Get player feedback rating for advice."""
+        resp = self.call("counselor.feedback.get", {"adviceId": advice_id})
+        if resp.get("ok"):
+            return resp.get("result", {}).get("rating", "none")
+        return "none"
 
     def push_alert(self, message: str, alert_type: str = "warning", correlation_id: str | None = None) -> bool:
         """Push a reflex alert to the mod."""

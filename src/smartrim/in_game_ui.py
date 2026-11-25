@@ -14,10 +14,10 @@ class InGameUI:
     def __init__(self, mod_client: ModClient) -> None:
         self.mod = mod_client
 
-    def push_advice(self, message: str, source: str = "counselor") -> bool:
+    def push_advice(self, message: str, source: str = "counselor", tick: int | None = None) -> bool:
         """Push a single advice message to the mod's MainTab."""
         try:
-            return self.mod.show_message(message, "info")
+            return self.mod.push_advice(message, source, tick)
         except ModError:
             return False
 

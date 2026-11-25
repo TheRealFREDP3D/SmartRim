@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "rimmage": {
+      "command": "bun",
+      "args": ["src/stdio.ts"],
+      "cwd": "C:/Users/fred/Desktop/SmartRim/.DEV/RimSage"
+    },
+    "rimmolt": {
+      "type": "http",
+      "url": "http://localhost:8787/"
+    }
+  }
+}
