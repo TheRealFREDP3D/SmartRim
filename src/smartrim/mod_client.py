@@ -202,3 +202,25 @@ class ModClient:
         if resp.get("ok"):
             return resp.get("result")
         return None
+
+    def execute_plan(self, actions: list[dict[str, Any]], correlation_id: str | None = None) -> dict[str, Any] | None:
+        """Execute a plan of actions on the mod (full_auto mode)."""
+        params = {"actions": actions}
+        if correlation_id:
+            params["correlationId"] = correlation_id
+        resp = self.call("counselor.execute_plan", params)
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def get_soft_limits(self) -> dict[str, Any] | None:
+        """Get soft limits status from mod."""
+        resp = self.call("counselor.soft_limits")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def reset_human_input(self) -> bool:
+        """Reset human input tracker on mod."""
+        resp = self.call("counselor.reset_human_input")
+        return bool(resp.get("ok"))
