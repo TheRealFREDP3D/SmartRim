@@ -9,14 +9,16 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `MCP_URL` | `http://localhost:8787/` | RimMolt MCP server endpoint |
 | `POLL_INTERVAL` | `30` | Monitor poll interval (seconds) |
 | `MCP_DELAY` | `0.15` | Throttle between MCP calls |
-| `BASE_DIR` | Computed | Project root directory |
+| `BASE_DIR` | Checkout root | Mutable data root; wheel installs set `SMARTRIM_DATA_DIR` to a writable data directory |
 | `RUNTIME_DIR` | `runtime` | Disposable runtime root (gitignored) |
 | `CONTROL_DIR` | `runtime/control` | PID, logs, locks, `active.json` |
 | `ACTIVE_RUN_FILE` | `runtime/control/active.json` | Active-run pointer written by the monitor |
-| `MONITOR_PID_FILE` | `runtime/control/monitor.pid` | Monitor PID lock |
+| `MONITOR_PID_FILE` | `runtime/control/monitor.pid` | Monitor PID/status record |
+| `MONITOR_STARTUP_LOCK` | `runtime/control/monitor.startup.lock` | Launcher startup-lock directory |
+| `MONITOR_LOCK_FILE` | `runtime/control/monitor.lock` | Monitor OS-backed exclusion lock |
 | `MONITOR_LOG_FILE` | `runtime/control/monitor.log` | Monitor stdout |
 | `MONITOR_ERR_LOG_FILE` | `runtime/control/monitor.err.log` | Monitor stderr |
-| `REFLEX_LOCK_FILE` | `runtime/control/reflex.lock` | Reflex PID lock |
+| `REFLEX_LOCK_FILE` | `runtime/control/reflex.lock` | OS-backed reflex exclusion lock |
 | `REFLEX_PAUSE_FILE` | `runtime/control/reflex_pause.json` | One in-game day pause |
 | `HUMAN_ACTION_FILE` | `runtime/control/last_human_action.json` | 60s reflex deferral window |
 | `LESSONS_FILE` | `memory/lessons.jsonl` | Durable lesson source of truth |
@@ -53,6 +55,8 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `TASK_BOARD` | `False` | Planner task board (Phase 4); opt-in like `REFLEX_KILL` |
 | `PLANNER_EVERY_POLLS` | `6` | Reflect-turn cadence in polls |
 | `RUN_DAYS` | `11` | Fixed run length (daysPassed target) |
+| `COUNSELOR_MODE` | `off` | `off`, advisory `counselor`, or gated `direct_control` |
+| `COUNSELOR_EVERY_POLLS` | `10` | Counselor cadence in polls |
 
 ## Run path helpers
 

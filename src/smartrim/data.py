@@ -10,10 +10,11 @@ import glob
 import json
 import os
 import re
+import time
 from datetime import datetime
 from typing import Any
 
-from smartrim import config
+from smartrim import action_ledger, config
 from smartrim.config import (
     BASE_DIR,
     MCP_DELAY,
@@ -72,29 +73,67 @@ def game_alerts(game_state: Any) -> tuple[list[Any], list[Any]]:
 # ---------- File loaders (uncached) ----------
 
 
-def load_current_alerts() -> list[Any]:
+def _load_json(path: str, expected_type: type = dict):
+    """Read one JSON value without letting a concurrent/partial write break a UI.
+
+    Atomic writers normally expose either the old or new complete file.  A short
+    retry also covers older direct writers and transient Windows sharing
+    violations.  A permanently malformed file is treated as unavailable until a
+    later refresh, rather than aborting the whole dashboard render.
+    """
+    for attempt in range(2):
+        try:
+            with open(path, encoding="utf-8") as f:
+                payload = json.load(f)
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+            if attempt == 0:
+                time.sleep(0.01)
+                continue
+            return None
+        return payload if isinstance(payload, expected_type) else None
+    return None
+
+
+def _load_jsonl(path: str) -> list[dict[str, Any]]:
+    """Read complete object records, skipping malformed lines independently.
+
+    JSONL appends can be observed halfway through their final record.  Invalid
+    bytes and malformed/trailing lines are local damage: valid records before or
+    after them remain useful to read-only frontends.
+    """
+    records: list[dict[str, Any]] = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except (json.JSONDecodeError, RecursionError):
+                    continue
+                if isinstance(record, dict):
+                    records.append(record)
+    except OSError:
+        return []
+    return records
+
+
+def load_current_alerts() -> list[dict[str, Any]]:
     alert_dir = config.alerts_dir()
     if not alert_dir:
         return []
     alert_path = os.path.join(alert_dir, "current.json")
-    if os.path.exists(alert_path):
-        with open(alert_path, encoding="utf-8") as f:
-            return json.load(f)
-    return []
+    payload = _load_json(alert_path, list)
+    return [alert for alert in payload or [] if isinstance(alert, dict)]
 
 
 def load_dismissed_alerts() -> list[dict[str, Any]]:
     alert_dir = config.alerts_dir()
     if not alert_dir:
         return []
-    dismissed_path = os.path.join(alert_dir, "dismissed.jsonl")
-    dismissed: list[dict[str, Any]] = []
-    if os.path.exists(dismissed_path):
-        with open(dismissed_path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    dismissed.append(json.loads(line))
-    return dismissed
+    return _load_jsonl(os.path.join(alert_dir, "dismissed.jsonl"))
 
 
 def dismiss_alert(alert_message: str, alert_type: str) -> None:
@@ -107,9 +146,12 @@ def dismiss_alert(alert_message: str, alert_type: str) -> None:
         "type": alert_type,
         "dismissed_at": datetime.now().isoformat(),
     }
-    os.makedirs(os.path.dirname(dismissed_path), exist_ok=True)
-    with open(dismissed_path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(dismissed_entry) + "\n")
+    try:
+        os.makedirs(os.path.dirname(dismissed_path), exist_ok=True)
+        action_ledger.append(dismissed_path, dismissed_entry)
+    except (OSError, UnicodeError):
+        # Dismissal is operator convenience; a busy/corrupt ledger must not break the UI.
+        return
 
 
 def _run_dirs() -> list[str]:
@@ -129,25 +171,12 @@ def load_all_advice() -> list[dict[str, Any]]:
     """Advice records from every run, newest run last."""
     advice_list: list[dict[str, Any]] = []
     for run_path in _run_dirs():
-        advice_path = os.path.join(run_path, "advice.jsonl")
-        if not os.path.exists(advice_path):
-            continue
-        with open(advice_path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    advice_list.append(json.loads(line))
+        advice_list.extend(_load_jsonl(os.path.join(run_path, "advice.jsonl")))
     return advice_list
 
 
 def load_lessons() -> list[dict[str, Any]]:
-    lessons_path = config.LESSONS_FILE
-    lessons_list: list[dict[str, Any]] = []
-    if os.path.exists(lessons_path):
-        with open(lessons_path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    lessons_list.append(json.loads(line))
-    return lessons_list
+    return _load_jsonl(config.LESSONS_FILE)
 
 
 # ---------- Editing committed memory ----------
@@ -167,44 +196,32 @@ def record_edit(kind: str, ident: str, fields: dict, actor: str = "dashboard",
     path = os.path.join(config.CONTROL_DIR, EDIT_LOG_FILE)
     try:
         os.makedirs(config.CONTROL_DIR, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "kind": kind,           # "lesson" | "blueprint"
-                "id": ident,
-                "actor": actor,
-                "fields": sorted(fields or {}),
-                "note": note,
-            }, default=str) + "\n")
-    except OSError:
+        action_ledger.append(path, {
+            "timestamp": datetime.now().isoformat(),
+            "kind": kind,           # "lesson" | "blueprint"
+            "id": ident,
+            "actor": actor,
+            "fields": sorted(fields or {}),
+            "note": note,
+        })
+    except (OSError, UnicodeError):
         return None
     return path
 
 
 def load_edits(limit: int = 50) -> list[dict[str, Any]]:
-    """The edit trail, newest last."""
+    """The edit trail, newest last; malformed records are ignored."""
     path = os.path.join(config.CONTROL_DIR, EDIT_LOG_FILE)
-    if not os.path.exists(path):
-        return []
-    out: list[dict[str, Any]] = []
-    try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    out.append(json.loads(line))
-    except (OSError, json.JSONDecodeError):
-        return []
-    return out[-limit:]
+    return _load_jsonl(path)[-limit:]
 
 
 def load_runs_metadata() -> list[dict[str, Any]]:
     """Run-end markers: runtime/<run_id>/end.json for every run."""
     runs: list[dict[str, Any]] = []
     for run_path in _run_dirs():
-        marker = os.path.join(run_path, "end.json")
-        if os.path.exists(marker):
-            with open(marker, encoding="utf-8") as f:
-                runs.append(json.load(f))
+        marker = _load_json(os.path.join(run_path, "end.json"))
+        if marker is not None:
+            runs.append(marker)
     return runs
 
 
@@ -225,33 +242,33 @@ def load_run_snapshots(run_id: str) -> list[dict[str, Any]]:
     snapshots: list[dict[str, Any]] = []
     if snapshot_dir and os.path.exists(snapshot_dir):
         for file in glob.glob(os.path.join(snapshot_dir, "day-*.json")):
-            with open(file, encoding="utf-8") as f:
-                snapshots.append(json.load(f))
+            snapshot = _load_json(file)
+            if snapshot is not None:
+                snapshots.append(snapshot)
         snapshots.sort(key=_snapshot_day_key)
     return snapshots
 
 
 def load_debriefs() -> list[dict[str, Any]]:
-    """Debrief markdown files from every run."""
+    """Debrief markdown files from every run; unreadable files are skipped."""
     debriefs: list[dict[str, Any]] = []
     for run_path in _run_dirs():
         run_debriefs = os.path.join(run_path, "debriefs")
         if not os.path.exists(run_debriefs):
             continue
         for file in glob.glob(os.path.join(run_debriefs, "*.md")):
-            with open(file, encoding="utf-8") as f:
-                debriefs.append({"filename": os.path.basename(file), "content": f.read()})
+            try:
+                with open(file, encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+            except OSError:
+                continue
+            debriefs.append({"filename": os.path.basename(file), "content": content})
     return debriefs
 
 
 def load_reflex_actions(limit: int = 8) -> list[dict[str, Any]]:
     path = config.actions_file()
-    out: list[dict[str, Any]] = []
-    if path and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    out.append(json.loads(line))
+    out = _load_jsonl(path) if path else []
     out.reverse()
     return out[:limit]
 
@@ -364,8 +381,11 @@ def load_latest_survey() -> dict[str, Any]:
     """The newest colony survey, or an empty payload when there is none."""
     from smartrim import survey as _survey
 
-    survey = _survey.latest_survey()
-    if not survey:
+    try:
+        survey = _survey.latest_survey()
+    except (OSError, ValueError, TypeError, AttributeError):
+        survey = None
+    if not isinstance(survey, dict) or not survey:
         return {"available": False, "reason": "no survey yet", "sections": {}}
     return survey
 
@@ -374,9 +394,10 @@ def load_surveys(limit: int = 20) -> list[dict[str, Any]]:
     from smartrim import survey as _survey
 
     try:
-        return _survey.load_surveys(limit=limit)
-    except (OSError, ValueError):
+        surveys = _survey.load_surveys(limit=limit)
+    except (OSError, ValueError, TypeError, AttributeError):
         return []
+    return [survey for survey in surveys if isinstance(survey, dict)]
 
 
 def load_survey_text(survey: dict[str, Any]) -> str:
@@ -388,11 +409,14 @@ def load_survey_text(survey: dict[str, Any]) -> str:
     path = survey.get("ascii_path")
     if path and os.path.exists(path):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8", errors="replace") as f:
                 return f.read()
         except OSError:
             pass
-    return _survey.ascii_text_from(survey)
+    try:
+        return _survey.ascii_text_from(survey)
+    except (TypeError, ValueError, AttributeError):
+        return ""
 
 
 def load_reflex_whitelist() -> list[dict[str, Any]]:

@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 import sys
-import time
 import uuid
 from datetime import datetime
 
@@ -475,11 +474,16 @@ def run_counselor(args):
 
 def run_mcp_server(args):
     """mcp-server - Start the simple read-only MCP server (stdio)."""
-    import asyncio
+    try:
+        from smartrim.simple_mcp_server import main as mcp_main
+    except ImportError:
+        print("The simple MCP server requires the optional extra: pip install '.[mcp-server]'",
+              file=sys.stderr)
+        return 1
 
-    from smartrim.simple_mcp_server import main as mcp_main
-
-    asyncio.run(mcp_main())
+    # The server entry point owns argument parsing and the event loop. Forward
+    # argv unchanged so transport errors and --help reach the caller correctly.
+    mcp_main(args)
     return 0
 
 
@@ -501,9 +505,9 @@ def run_mod_status(args):
         print(f"Food: {resources.get('food', 0)}, Medicine: {resources.get('medicine', 0)}, Silver: {resources.get('silver', 0)}")
         print(f"Threats: {summary.get('threats', 0)}")
         print(f"Biome: {summary.get('biome', '?')}")
-    time = client.get_time()
-    if time:
-        print(f"Game time: {time.get('date', '?')} (tick {time.get('tick', 0)})")
+    game_time = client.get_time()
+    if game_time:
+        print(f"Game time: {game_time.get('date', '?')} (tick {game_time.get('tick', 0)})")
     return 0
 
 

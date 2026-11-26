@@ -1,8 +1,9 @@
 # SmartRim
 
-SmartRim is an autonomous RimWorld sidecar. It observes colony state over the
+SmartRim is a safety-gated RimWorld sidecar. It observes colony state over the
 RimMolt MCP server, keeps a persistent lesson store, and advises (or pauses) on
-threats.
+threats. Reflex, planner, and counselor writes are disabled or dry-run unless an
+operator explicitly arms them.
 
 ---
 
@@ -14,7 +15,8 @@ threats.
 **RimMolt** is an MCP (Model Context Protocol) server mod for RimWorld that exposes
 game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3796006886)
 
-- **MCP config for RimWorld**: `.mcp.json` (rimmolt @ localhost:8787)
+- **MCP config for RimWorld**: copy `.mcp.json.example` to local `.mcp.json`
+  (rimmolt @ localhost:8787). `.mcp.json` is gitignored.
 
 ## Inspirations
 
@@ -38,6 +40,12 @@ are kept in `/.DEV` for development reference only and are not part of the repos
 4. Start RimWorld with the RimMolt mod (MCP server on localhost:8787).
 5. Run tests: `python -m pytest`
 6. Validate lessons: `python -m smartrim.situation validate`
+
+Editable installation is the recommended development and full-feature setup.
+A wheel contains the Python package and dashboard icons, but deliberately does
+not install mutable lesson/wiki/capability data into `site-packages`. To use a
+wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
+`schemas/` (for example, a checkout or a copied data directory).
 7. Start the reflex monitor:
    - **Windows**: `.\start-monitor.ps1` (adviser on) or `.\start-monitor.ps1 -ObserveOnly`
    - **Linux/macOS**: `./start-monitor.sh` (adviser on) or `./start-monitor.sh --observe-only`
@@ -46,8 +54,11 @@ are kept in `/.DEV` for development reference only and are not part of the repos
    - Manual trigger: `python -m smartrim.say_daily` or `python -m smartrim.say_daily --slot evening`.
 8. (Optional) Start the Streamlit dashboard (now opens on the **Command Center** view):
    - First install dashboard dependencies: `pip install -e ".[dashboard]"`
-   - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py`
-   - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py`
+   - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1`
+   - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1`
+   - Read-only rendering works without credentials. Mutations require a loopback bind and
+     `SMARTRIM_DASHBOARD_TOKEN` (enter it in the sidebar's password field or send a Bearer
+     header). Remote writes additionally require `SMARTRIM_DASHBOARD_ALLOW_REMOTE=1`.
    - 10 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, 🧱 **Blueprints**,
      Timelapse, Advice Browser, Lesson Explorer, Run History, Debrief Viewer.
    - The **Capability Surface** tab is the registry as a review surface: the introspected
@@ -80,14 +91,14 @@ are kept in `/.DEV` for development reference only and are not part of the repos
    - **Windows**: `.\start-notify.ps1`
    - **Linux/macOS**: `./start-notify.sh`
    - Or one-shot: `python -m smartrim.notify --once`
-12. Layer 2 reflex actor (opt-in): set REFLEX_KILL=0 in .env to enable whitelisted actions
-    (`draft-and-focus-fire`, `designate-firefighting`, `assign-beds-to-unassigned`, plus the
-    `ensure-beds` / `ensure-walls` / `ensure-stockpile` / `ensure-food-supply` /
-    `set-research-project` reflexes). Default is `REFLEX_KILL=1` (all reflex actions dry-run
-    only / disabled). Of the 11 shipped actions, 5 also carry `dry_run: true` in
-    `memory/capabilities/reflex.yaml`, which keeps them intents even on an armed run; set
-    `REFLEX_DRY_RUN=0` to allow actual MCP writes. Use `python -m smartrim.cli reflex pause|resume|status`
-    to manage the one in-game day pause.
+12. Layer 2 reflex actor (opt-in): the shipped whitelist has 15 actions, including
+    combat/fire response, beds, walls, stockpiles, power, food, work priorities,
+    gear, rescue, treatment, and research. Defaults are fail-closed:
+    `REFLEX_KILL=1` disables autonomous writes and `REFLEX_DRY_RUN=1` records
+    intents only. Live execution requires both `REFLEX_KILL=0` and
+    `REFLEX_DRY_RUN=0`, an allowed registry policy, passing preconditions, no
+    recent human action, and no operator pause. Use
+    `python -m smartrim.cli reflex pause|resume|status` to manage the one-in-game-day pause.
     **Gotcha:** python-dotenv never overrides variables already set in the shell - a stale
    `$env:REFLEX_KILL=1` from an earlier session silently beats `.env` (this happened; the
    monitor now logs `Reflex resolved from env: ...` at startup - check it).
@@ -117,9 +128,9 @@ are kept in `/.DEV` for development reference only and are not part of the repos
 - `src/smartrim/` - Python package: monitor, situation, lesson_store, outcomes, evaluate,
   debrief (+ `debrief_bundle`, `debrief_llm`, `ab_debrief`), pipeline, llm, wiki, reflex_actor,
   reflex_preconditions, registry, recipes, capability_store, tasks, survey, blueprints, counselor,
-  cli, data, config, mcp_client, say_daily, quests, replay, advice_log, event_cause, eval_models,
-  chat, notify, promote, protocol, runmarker, timelapse, logging_config, and the `tui/` + `tools/`
-  subpackages. Module pages: `docs/modules/`.
+  cli, data, dashboard, config, mcp_client, mod_client, say_daily, quests, replay, advice_log,
+  action_ledger, event_cause, eval_models, chat, notify, promote, protocol, runmarker, timelapse,
+  logging_config, and the `tui/` + `tools/` subpackages. Module pages: `docs/modules/`.
 - `schemas/` - JSON schemas for lessons, advice, snapshots, and run-end markers
 - `docs/local_llm/ollama/` - Modelfiles for the tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`)
 - `memory/` - durable knowledge base (lessons.jsonl, wiki cache, phases, rubrics, and the
@@ -147,7 +158,7 @@ Everything disposable lives under `runtime/` and is gitignored:
 runtime/
   control/                  # stable, no run id needed
     active.json             # {"run_id","pid","arm","started_at"} written at monitor start
-    monitor.pid  monitor.log  monitor.err.log  monitor.startup.lock
+    monitor.pid  monitor.log  monitor.err.log  monitor.startup.lock  monitor.lock
     reflex.lock  reflex_pause.json  last_human_action.json
     monitor.watchdog.log  monitor.watchdog.stop
   run-010-adv/              # one directory per run
@@ -177,10 +188,14 @@ which moves `runtime/<run-id>/` into `runtime/archive/`.
 ## Tests
 
 ```shell
+python -m ruff check
 python -m pytest
+python -m smartrim.situation validate
 ```
 
-See `memory/phases.md` and [docs/RUN-PROTOCOL.md](docs/RUN-PROTOCOL.md) for the evaluation protocol.
+CI also checks clean core/extras installs, wheel installation, and a portable C#
+build against published RimWorld reference assemblies. See
+`memory/phases.md` and [docs/RUN-PROTOCOL.md](docs/RUN-PROTOCOL.md) for the evaluation protocol.
 
 ## License
 

@@ -5,7 +5,7 @@
 ## Safety Order (per action)
 1. `REFLEX_KILL` env (master kill switch)
 2. `REFLEX_PAUSE` (one in-game day pause via CLI)
-3. `REFLEX_LOCK` (PID file prevents concurrent execution)
+3. `REFLEX_LOCK` (OS-backed file lock prevents concurrent execution)
 4. Human action window (60s after `cli.py` human action)
 5. Capability policy (`memory/capability_policy.yaml`, via the registry):
    a forbidden tool skips the action (`policy_forbidden`); a tool that is only
@@ -34,22 +34,15 @@ tools: list[str]           # game tools the action may use (policy-checked)
 ```
 
 ## YAML Whitelist (`memory/capabilities/reflex.yaml`)
-| Action ID | Type | Trigger | Tools | Dry-run |
-|-----------|------|---------|-------|---------|
-| `draft-and-focus-fire` | `draft_and_focus_fire` | raid/enemy/attack | draft, order_pawn | false |
-| `designate-firefighting` | `designate_firefighting` | fire | designate | true |
-| `assign-beds-to-unassigned` | `assign_beds` | idle_colonist | assign_building | true |
-| `ensure-beds` | `ensure_beds` | no_beds | build | false |
-| `ensure-walls` | `ensure_walls` | no_walls | build | false |
-| `ensure-stockpile` | `ensure_stockpile` | no_stockpile | designate | false |
-| `ensure-power` | `ensure_power` | no_power | — | true |
-| `rescue-downed` | `rescue_downed` | downed/incapacitated | order_pawn | true |
-| `prioritize-treatment` | `prioritize_treatment` | wounded/bleeding | set_work_priority | true |
-| `ensure-food-supply` | `ensure_food_supply` | food stock low/starving | designate, set_growing_zone, add_bill | false |
-| `set-research-project` | `set_research_project` | need/no research project | set_research | false |
+
+The committed whitelist currently contains **15 actions** covering combat/fire,
+beds, walls, storage, power, food, work priorities, gear, rescue, treatment, and
+research. Every entry sets `dry_run: false`; safety comes from the global
+`REFLEX_KILL=1` / `REFLEX_DRY_RUN=1` defaults plus registry policy and the guards
+above. The YAML is the source of truth — do not duplicate its action list in docs.
 
 The `no_beds` / `no_walls` / `no_stockpile` / `no_power` alerts are synthesized
-by `_synth_infra_alerts()` from game state — the game never fires them.
+by `situation.infra_gaps()` from game state — the game never fires them.
 
 ## ReflexActor Class
 
@@ -57,7 +50,7 @@ by `_synth_infra_alerts()` from game state — the game never fires them.
 | Method | Check |
 |--------|-------|
 | `_paused(current_day)` | Read `runtime/control/reflex_pause.json`, clear on day roll |
-| `_acquire_lock()` | PID lock `runtime/control/reflex.lock` |
+| `_acquire_lock()` | OS-backed lock `runtime/control/reflex.lock` |
 | `_human_recent()` | Check `runtime/control/last_human_action.json` < 60s |
 | `_policy_decision(action)` | Registry policy for `action.tools`; `(None, None)` if no registry |
 | `_dry_run(action)` | `REFLEX_DRY_RUN` env **or** `action.dry_run` |
@@ -70,16 +63,17 @@ by `_synth_infra_alerts()` from game state — the game never fires them.
 |-------------|----------|
 | `draft_and_focus_fire` | `_exec_draft()` |
 | `designate_firefighting` | `_exec_firefighting()` |
-| `assign_beds` | `_exec_assign_beds()` (manual; bed IDs not on the alert) |
+| `assign_beds` | `_exec_assign_beds()` |
 | `rescue_downed` | `_exec_rescue_downed()` |
 | `prioritize_treatment` | `_exec_prioritize_treatment()` |
-| `ensure_food_supply` | `_exec_ensure_food_supply()` |
+| `ensure_food_supply` | farm zone + cooking/freezer recipes |
 | `set_research_project` | `counselor.ensure_research_project()` |
-| `ensure_beds` | `_exec_ensure_beds()` (recipe `ensure-beds`) |
-| `ensure_walls` | `_exec_ensure_walls()` (recipe `ensure-walls`) |
-| `ensure_stockpile` | `_exec_ensure_stockpile()` (recipe `ensure-stockpile`) |
-| `ensure_food_supply` | `_exec_ensure_food_supply()` (farm zone + recipe `ensure-cooking-bill`) |
-| `ensure_power` | `_exec_ensure_power()` (says a reminder; needs research + layout) |
+| `ensure_beds` | recipe `ensure-beds` |
+| `ensure_walls` | recipe `ensure-walls` |
+| `ensure_stockpile` | recipe `ensure-stockpile` |
+| `ensure_power` | recipe `ensure-power` |
+| `ensure_work_types` | `_exec_ensure_work_types()` |
+| `equip_weapon` | `_exec_equip_weapon()` |
 
 ### Recipes
 The infrastructure executors do not build anything themselves: they resolve a

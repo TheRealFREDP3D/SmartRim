@@ -4,7 +4,7 @@ Merges LLM advice, reflex alerts, and lessons into a prioritized
 task list that the player can check off in the mod UI.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 

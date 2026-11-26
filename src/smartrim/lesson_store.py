@@ -451,10 +451,11 @@ class JsonlLessonStore(LessonStore):
         return _locked_path(self.path)
 
     def _serialize(self, lessons) -> str:
-        return "".join(
-            json.dumps(self._lesson_to_dict(lesson), default=str) + "\n"
-            for lesson in lessons
-        )
+        from smartrim.schema_validation import validate_records
+
+        records = [self._lesson_to_dict(lesson) for lesson in lessons]
+        validate_records(records, "lesson")
+        return "".join(json.dumps(record, default=str) + "\n" for record in records)
 
     def _save_all_unlocked(self, lessons) -> None:
         _atomic_write_text(self.path, self._serialize(lessons))
@@ -476,6 +477,9 @@ class JsonlLessonStore(LessonStore):
         records = [self._lesson_to_dict(lesson) for lesson in lessons]
         if not records:
             return
+        from smartrim.schema_validation import validate_records
+
+        validate_records(records, "lesson")
         with self.locked():
             existing = ""
             if os.path.exists(self.path):

@@ -11,7 +11,7 @@
 
 ## 1. What SmartRim is
 
-SmartRim is an **autonomous sidecar** for RimWorld. It does not modify the game; it talks to the **RimMolt MCP server** (`localhost:8787`) that the game exposes, observes colony state, classifies the situation, retrieves matching **lessons**, and either advises the player (in-game `say`) or performs guarded reflex actions. It keeps a persistent lesson store, tracks outcomes, and produces end-of-run debriefs.
+SmartRim is a **safety-gated autonomous sidecar** for RimWorld. It does not modify the game; it talks to the **RimMolt MCP server** (`localhost:8787`) that the game exposes, observes colony state, classifies the situation, retrieves matching **lessons**, and either advises the player (in-game `say`) or performs explicitly armed, guarded actions. Autonomous writes are fail-closed by default. It keeps a persistent lesson store, tracks outcomes, and produces end-of-run debriefs.
 
 High-level loop:
 
@@ -64,7 +64,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 ### 3.4 `registry.py` (281 lines)
 - **Role:** The introspected capability registry: the game's tool surface as data.
 - **Capabilities:** `CapabilityRegistry` over the `tools/list` catalog plus the `memory/capability_policy.yaml` overlay; `policy_for()` returns `read`/`allow`/`dry-run`/`forbid` (checking `forbid` **before** the read convention); `dispatch()` is the single choke point; `bootstrap()` sets the process default; `load_cache()` falls back to the derived `runtime/control/catalog.json`.
-- **Notes:** 114 tools on the live catalog, split 48 read / 12 allow / 49 dry-run / 5 forbid.
+- **Notes:** catalog size and policy counts are discovered at runtime; RimMolt updates and local policy changes must not make documentation stale.
 
 ### 3.5 `recipes.py` (1244 lines)
 - **Role:** Declarative capability interpreter: composed game actions as YAML data.

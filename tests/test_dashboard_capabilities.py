@@ -220,6 +220,17 @@ class TestProposalLoader:
 class TestDashboardReviewActions:
     """The dashboard must use the same promote/reject the CLI uses."""
 
+    @pytest.fixture(autouse=True)
+    def authorized_mutations(self, monkeypatch):
+        from smartrim import dashboard
+        from smartrim.dashboard_security import MutationAccess
+
+        monkeypatch.setattr(
+            dashboard,
+            "_mutation_access",
+            lambda: MutationAccess(True, True, True, "test authorization"),
+        )
+
     def test_promote_lands_dry_run(self, store, monkeypatch):
         _write(store["pending"] / "ensure-meditation-spot.yaml", PROPOSAL)
         monkeypatch.setattr(CapabilityRegistry, "load_cache", classmethod(

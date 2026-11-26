@@ -6,7 +6,6 @@ This module formats and pushes content to the mod.
 
 from typing import Any
 
-from smartrim import config
 from smartrim.mod_client import ModClient, ModError
 
 

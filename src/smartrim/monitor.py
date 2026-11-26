@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from smartrim import config
+from smartrim import action_controls, config
 from smartrim import registry as capability_registry
 from smartrim.config import (
     COUNSELOR_EVERY_POLLS,
@@ -408,6 +408,9 @@ def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None,
             logger.debug("quest update failed: %s", e)
             snapshot["quests"] = []
     normalize_snapshot(snapshot)
+    from smartrim.schema_validation import validate_snapshot
+
+    validate_snapshot(snapshot)
 
     safe = str(effective_day).replace("/", "-").replace("\\", "-")
     dest = snapshot_dir_for(run_id)
@@ -422,8 +425,7 @@ def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None,
         while os.path.exists(path):
             path = os.path.join(dest, f"{stem}-{suffix}.json")
             suffix += 1
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(snapshot, f, indent=2, default=str)
+    action_controls.atomic_write_json(path, snapshot)
     return path
 
 
@@ -467,21 +469,46 @@ _MONITOR_LOCKS: dict[str, FileLock] = {}
 
 
 def _acquire_lock(path=None) -> bool:
-    path = str(path or config.MONITOR_PID_FILE)
+    default_lock = path is None
+    path = str(path or config.MONITOR_LOCK_FILE)
     if path in _MONITOR_LOCKS:
         return False
     lock = FileLock(path)
     if not lock.acquire():
         return False
     _MONITOR_LOCKS[path] = lock
+    if default_lock:
+        try:
+            action_controls.atomic_write_text(config.MONITOR_PID_FILE, f"{os.getpid()}\n")
+        except OSError:
+            _MONITOR_LOCKS.pop(path, None)
+            lock.release()
+            logger.exception("Could not write monitor PID record")
+            return False
     logger.info("Monitor lock acquired (PID %s, %s)", os.getpid(), path)
     return True
 
 
 def _release_lock(path=None):
-    path = str(path or config.MONITOR_PID_FILE)
+    default_lock = path is None
+    path = str(path or config.MONITOR_LOCK_FILE)
     lock = _MONITOR_LOCKS.pop(path, None)
-    if lock is not None:
+    if lock is None:
+        return
+    try:
+        if default_lock:
+            # Remove our record before another process can acquire the lock;
+            # releasing first would let a new monitor write and then have its
+            # PID deleted by this exiting process.
+            try:
+                with open(config.MONITOR_PID_FILE, encoding="ascii") as f:
+                    recorded_pid = int(f.read().strip())
+            except (OSError, ValueError):
+                recorded_pid = None
+            if recorded_pid == os.getpid():
+                with contextlib.suppress(OSError):
+                    os.remove(config.MONITOR_PID_FILE)
+    finally:
         lock.release()
 
 
@@ -543,8 +570,10 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
                                  storyteller=status.get("storyteller"),
                                  difficulty=status.get("difficulty"),
                                  run_days=RUN_DAYS)
-    with open(marker, "w", encoding="utf-8") as f:
-        json.dump(marker_dict, f, indent=2)
+    from smartrim.schema_validation import validate_end
+
+    validate_end(marker_dict)
+    action_controls.atomic_write_json(marker, marker_dict)
     return marker
 
 
@@ -1494,67 +1523,69 @@ def main() -> None:
     # below is discarded (no handlers) and the monitor appears silent.
     setup_logging(logging.INFO)
     OBSERVE_ONLY = configure_observe_only()
-    if RUN_ID == UNSET_RUN_ID:
-        RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
-        import smartrim.config as _cfg
-        _cfg.RUN_ID = RUN_ID
-        # The actor is built at import time with the placeholder; give it the real id
-        # so the actions audit log and outcome closing agree on the same run.
-        if _REFLEX_ACTOR is not None:
-            _REFLEX_ACTOR.rebind_run(RUN_ID)
-    # Resolved reflex state, spelled out — a stale REFLEX_KILL/DRY_RUN in the
-    # launching shell silently overrides .env (dotenv never overrides real env).
-    logger.info("Reflex resolved from env: REFLEX_KILL=%s REFLEX_DRY_RUN=%s REFLEX_PAUSE=%s",
-                os.getenv("REFLEX_KILL", "1"), os.getenv("REFLEX_DRY_RUN", "1"), os.getenv("REFLEX_PAUSE", "1"))
-    if TASK_BOARD and _tasks is None:  # pragma: no cover - defensive
-        logger.warning("TASK_BOARD is on but smartrim.tasks is unavailable; planner disabled")
-    else:
-        logger.info("Planner task board: TASK_BOARD=%s every %s poll(s)",
-                    TASK_BOARD, PLANNER_EVERY_POLLS)
-    if COUNSELOR_MODE != "off":
-        logger.info("Counselor LLM: mode=%s every %s poll(s)", COUNSELOR_MODE, COUNSELOR_EVERY_POLLS)
-    else:
-        logger.info("Counselor LLM: disabled")
+    # Exclude concurrent monitors before allocating a run id. Two processes that
+    # scan the runtime tree first can otherwise reserve the same run-NNN id.
     if not _acquire_lock():
         return
-    write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)
-    ensure_dirs()
-    # Any run left behind without an end.json was abandoned mid-run (game closed,
-    # save dropped, monitor stopped). Close it now as inconclusive so it is never
-    # mistaken for valid comparison data — but never the run we just allocated.
-    if os.getenv("AUTO_CLOSE_ABANDONED", "1") != "0":
+    try:
+        if RUN_ID == UNSET_RUN_ID:
+            RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
+            import smartrim.config as _cfg
+            _cfg.RUN_ID = RUN_ID
+            # The actor is built at import time with the placeholder; give it the real id
+            # so the actions audit log and outcome closing agree on the same run.
+            if _REFLEX_ACTOR is not None:
+                _REFLEX_ACTOR.rebind_run(RUN_ID)
+        # Resolved reflex state, spelled out — a stale REFLEX_KILL/DRY_RUN in the
+        # launching shell silently overrides .env (dotenv never overrides real env).
+        logger.info("Reflex resolved from env: REFLEX_KILL=%s REFLEX_DRY_RUN=%s REFLEX_PAUSE=%s",
+                    os.getenv("REFLEX_KILL", "1"), os.getenv("REFLEX_DRY_RUN", "1"), os.getenv("REFLEX_PAUSE", "1"))
+        if TASK_BOARD and _tasks is None:  # pragma: no cover - defensive
+            logger.warning("TASK_BOARD is on but smartrim.tasks is unavailable; planner disabled")
+        else:
+            logger.info("Planner task board: TASK_BOARD=%s every %s poll(s)",
+                        TASK_BOARD, PLANNER_EVERY_POLLS)
+        if COUNSELOR_MODE != "off":
+            logger.info("Counselor LLM: mode=%s every %s poll(s)", COUNSELOR_MODE, COUNSELOR_EVERY_POLLS)
+        else:
+            logger.info("Counselor LLM: disabled")
+        write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)
+        ensure_dirs()
+        # Any run left behind without an end.json was abandoned mid-run (game closed,
+        # save dropped, monitor stopped). Close it now as inconclusive so it is never
+        # mistaken for valid comparison data — but never the run we just allocated.
+        if os.getenv("AUTO_CLOSE_ABANDONED", "1") != "0":
+            try:
+                from smartrim import runmarker
+
+                runmarker.close_abandoned_runs(exclude=RUN_ID,
+                                               log=lambda msg: logger.info(msg))
+            except Exception as e:  # the sweep must never block the monitor
+                logger.error(f"abandoned-run closeout failed: {e}")
+        client = McpClient(MCP_URL, delay=MCP_DELAY)
+        # Introspect the game's tool catalog once at startup. Read-only and
+        # harmless: it feeds retry classification and the write-policy gate.
         try:
-            from smartrim import runmarker
+            capability_registry.bootstrap(client)
+        except Exception as e:  # never block the monitor on catalog discovery
+            logger.warning(f"capability registry bootstrap failed: {e}")
 
-            runmarker.close_abandoned_runs(exclude=RUN_ID,
-                                           log=lambda msg: logger.info(msg))
-        except Exception as e:  # the sweep must never block the monitor
-            logger.error(f"abandoned-run closeout failed: {e}")
-    client = McpClient(MCP_URL, delay=MCP_DELAY)
-    # Introspect the game's tool catalog once at startup. Read-only and
-    # harmless: it feeds retry classification and the write-policy gate.
-    try:
-        capability_registry.bootstrap(client)
-    except Exception as e:  # never block the monitor on catalog discovery
-        logger.warning(f"capability registry bootstrap failed: {e}")
+        # Record the map the run is playing on, so every snapshot's `summary.biome`
+        # is populated (biome-scoped lessons can match) and the end marker carries it.
+        # One read-only call; a failure degrades lesson scoping, never the run.
+        try:
+            meta = _write_run_meta(client, RUN_ID)
+            if meta:
+                logger.info(f"Run meta written: {meta}")
+        except (McpError, OSError, ValueError, TypeError, KeyError,
+                AttributeError, json.JSONDecodeError) as e:
+            logger.debug(f"run meta not written: {e}")
 
-    # Record the map the run is playing on, so every snapshot's `summary.biome`
-    # is populated (biome-scoped lessons can match) and the end marker carries it.
-    # One read-only call; a failure degrades lesson scoping, never the run.
-    try:
-        meta = _write_run_meta(client, RUN_ID)
-        if meta:
-            logger.info(f"Run meta written: {meta}")
-    except (McpError, OSError, ValueError, TypeError, KeyError,
-            AttributeError, json.JSONDecodeError) as e:
-        logger.debug(f"run meta not written: {e}")
+        logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
+                    f"run={RUN_ID} observe_only={OBSERVE_ONLY}")
+        logger.info(f"Runtime: {config.run_dir(RUN_ID)}")
 
-    logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
-                f"run={RUN_ID} observe_only={OBSERVE_ONLY}")
-    logger.info(f"Runtime: {config.run_dir(RUN_ID)}")
-
-    state = PollResult(last_sig=_load_last_sig())
-    try:
+        state = PollResult(last_sig=_load_last_sig())
         while not state.run_ended:
             state = poll_once(client, state)
             # Optional timelapse capture at configured hours

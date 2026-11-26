@@ -11,9 +11,10 @@ behaviour is reproducible from the run directory it left behind.
 ## What is built (all five phases complete)
 
 ### Phase 1 — Capability registry and policy  ✅
-`registry.py` introspects `tools/list` (114 tools) and overlays
-`memory/capability_policy.yaml`: reads by naming convention (48), writes
-dry-run unless explicitly allowed (12), forbidden session ops (5). `bootstrap()`
+`registry.py` introspects the live `tools/list` catalog and overlays
+`memory/capability_policy.yaml`: reads by naming convention, writes dry-run
+unless explicitly allowed, and session-level operations forbidden. Counts are
+computed at runtime. `bootstrap()`
 sets the process default; `dispatch()` is the single choke point. The handwritten
 `READ_ONLY_TOOLS` constant is gone.
 

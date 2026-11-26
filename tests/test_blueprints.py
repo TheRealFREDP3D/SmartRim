@@ -269,8 +269,10 @@ class TestBoardIntegration:
         lessons = tmp_path / "lessons.jsonl"
         lessons.write_text(json.dumps({
             "id": "L-0099", "title": "Wall early", "confidence": 0.3,
-            "times_applied": 0, "times_helped": 0, "times_failed": 0,
-            "status": "active"}) + "\n", encoding="utf-8")
+            "trigger": {"phases": [], "threats": [], "resources": []},
+            "recommendation": "Build walls", "rationale": "Slow raids",
+            "source": ["day-1"], "times_applied": 0, "times_helped": 0,
+            "times_failed": 0, "status": "active"}) + "\n", encoding="utf-8")
         monkeypatch.setattr(outcomes, "LESSONS_FILE", str(lessons))
         _promote()
 
@@ -297,8 +299,10 @@ class TestBoardIntegration:
         lessons = tmp_path / "lessons.jsonl"
         lessons.write_text(json.dumps({
             "id": "L-0099", "title": "Wall early", "confidence": 0.3,
-            "times_applied": 0, "times_helped": 0, "times_failed": 0,
-            "status": "active"}) + "\n", encoding="utf-8")
+            "trigger": {"phases": [], "threats": [], "resources": []},
+            "recommendation": "Build walls", "rationale": "Slow raids",
+            "source": ["day-1"], "times_applied": 0, "times_helped": 0,
+            "times_failed": 0, "status": "active"}) + "\n", encoding="utf-8")
         monkeypatch.setattr(outcomes, "LESSONS_FILE", str(lessons))
 
         board = [tasks.make_task("Reinforce", category="defense",

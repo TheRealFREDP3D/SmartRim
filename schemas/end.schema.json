@@ -6,7 +6,11 @@
   "type": "object",
   "required": ["run_id", "stop_reason"],
   "properties": {
-    "run_id": { "type": "string", "pattern": "^run-\\d+" },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Run identifier, normally run-NNN-adv/obs/reflex. Manual and legacy safe path-component ids are also supported; writers apply config.validate_run_id."
+    },
     "created_by": { "type": ["string", "null"], "description": "smartrim.monitor | smartrim.runmarker | (absent on markers written before 2026-11-06)" },
     "arm": { "type": ["string", "null"], "enum": ["on", "off", "reflex", null] },
     "observe_only": { "type": ["boolean", "null"] },
@@ -49,7 +53,19 @@
       },
       "additionalProperties": false
     },
-    "ended_at": { "type": "string", "format": "date-time" },
+    "ended_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})?$",
+      "anyOf": [
+        { "type": "string", "format": "date-time" },
+        {
+          "type": "string",
+          "format": "smartrim-local-date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?$"
+        }
+      ],
+      "description": "RFC 3339 with an offset, or the timezone-less local ISO timestamp emitted by current SmartRim writers."
+    },
     "snapshots_dir": { "type": ["string", "null"] },
     "final_snapshot": { "type": ["string", "null"] }
   }

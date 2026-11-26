@@ -1,51 +1,57 @@
 ﻿# SmartRim Sidecar — Installer
+
 $ErrorActionPreference = "Stop"
+$repoRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)
+Set-Location -LiteralPath $repoRoot
 
 Write-Host "=== SmartRim Installer ===" -ForegroundColor Cyan
 
-# Prefer the project venv if present
-$venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
-if (Test-Path $venvPython) {
+# Always resolve the venv and install target relative to this script, not the caller's cwd.
+$venvDir = Join-Path $repoRoot ".venv"
+$venvPython = Join-Path $venvDir "Scripts\python.exe"
+if (Test-Path -LiteralPath $venvPython) {
     $pythonExe = $venvPython
 } else {
-    # Create a venv if none exists
     Write-Host "No project venv found. Creating one..." -ForegroundColor Yellow
-    $python = Get-Command python -ErrorAction SilentlyContinue
+    $python = Get-Command python3 -ErrorAction SilentlyContinue
+    if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
     if (-not $python) {
         Write-Host "ERROR: Python not found. Install Python 3.11+ from python.org" -ForegroundColor Red
         exit 1
     }
-    & python -m venv .venv
+    & $python.Source -m venv $venvDir
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: Failed to create venv" -ForegroundColor Red
         exit 1
     }
-    if (Test-Path $venvPython) {
-        $pythonExe = $venvPython
-    } else {
+    if (-not (Test-Path -LiteralPath $venvPython)) {
         Write-Host "ERROR: Failed to locate Python in created venv" -ForegroundColor Red
         exit 1
     }
+    $pythonExe = $venvPython
     Write-Host "Created virtual environment at .venv" -ForegroundColor Green
+}
+
+& $pythonExe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "ERROR: Python 3.11+ is required" -ForegroundColor Red
+    exit 1
 }
 $version = & $pythonExe --version 2>&1
 Write-Host "Found: $version"
 
-# Install dependencies
 Write-Host "`nInstalling dependencies..." -ForegroundColor Yellow
-& $pythonExe -m pip install -e ".[dev]"
+$installArguments = @("-m", "pip", "install", "-e", ".[dev]") + @($args)
+& $pythonExe @installArguments
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: pip install failed" -ForegroundColor Red
     exit 1
 }
 
-# Ensure directories exist
-$dirs = @("runtime\control")
-foreach ($dir in $dirs) {
-    if (-not (Test-Path $dir)) {
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Write-Host "Created: $dir"
-    }
+$controlDir = Join-Path $repoRoot "runtime\control"
+if (-not (Test-Path -LiteralPath $controlDir)) {
+    New-Item -ItemType Directory -Force -Path $controlDir | Out-Null
+    Write-Host "Created: runtime\control"
 }
 
 Write-Host "`n=== Install complete ===" -ForegroundColor Green

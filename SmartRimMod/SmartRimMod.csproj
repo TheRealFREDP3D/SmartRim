@@ -26,6 +26,38 @@
   <ItemGroup>
     <PackageReference Include="Lib.Harmony.Ref" Version="2.4.1" PrivateAssets="All" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="All" GeneratePathProperty="true" />
+    <!-- Portable CI/local builds use published reference assemblies. A real
+         RimWorldDir still wins below so deployed mods compile against the exact
+         installed game version. -->
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.6.4850" PrivateAssets="All"
+                      Condition="'$(RimWorldDir)' == ''" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RimWorldDir)' == ''">
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\Assembly-CSharp.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp-firstpass">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\Assembly-CSharp-firstpass.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\UnityEngine.CoreModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\UnityEngine.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(PkgKrafs_Rimworld_Ref)\ref\net472\0Harmony.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup Condition="'$(RimWorldDir)' != ''">

@@ -286,8 +286,12 @@ def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
     errors = validate_marker(marker)
     if errors:  # defensive: never write a marker the evaluator cannot parse
         raise ValueError(f"refusing to write invalid marker for {run_id!r}: {errors}")
-    with open(marker_path, "w", encoding="utf-8") as fh:
-        json.dump(marker, fh, indent=2)
+    from smartrim.schema_validation import validate_end
+
+    validate_end(marker)
+    from smartrim.action_controls import atomic_write_json
+
+    atomic_write_json(marker_path, marker)
     return marker_path
 
 

@@ -72,9 +72,9 @@ convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
 | 3 | `allow` | In the allow list — writes may execute live |
 | 4 | `dry-run` | Everything else — the call becomes an *intent* and nothing is sent |
 
-On the live 1.6 catalog that resolves to **114 tools: 48 read, 12 allow,
-49 dry-run, 5 forbid**. Reads are classified by convention rather than by hand so
-that new server tools are reachable (or safely inert) immediately. The catalog's
+Catalog size and policy counts are discovered at runtime rather than hard-coded.
+Reads are classified by convention rather than by hand so that new server tools
+are reachable (or safely inert) immediately. The catalog's
 own `category` field is `null` for every tool in the cache
 (`runtime/control/catalog.json`), so no per-category count is verifiable.
 

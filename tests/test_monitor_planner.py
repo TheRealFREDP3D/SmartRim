@@ -357,8 +357,10 @@ def test_a_finished_task_teaches_a_lesson(monkeypatch):
     with open(lesson_file, "w", encoding="utf-8") as f:
         f.write(json.dumps({
             "id": "L-0099", "title": "Build beds early", "confidence": 0.3,
-            "times_applied": 0, "times_helped": 0, "times_failed": 0,
-            "status": "active",
+            "trigger": {"phases": [], "threats": [], "resources": []},
+            "recommendation": "Build beds", "rationale": "Rest sooner",
+            "source": ["day-1"], "times_applied": 0, "times_helped": 0,
+            "times_failed": 0, "status": "active",
         }) + "\n")
 
     # A board whose gap task already ran and whose evidence has now cleared.

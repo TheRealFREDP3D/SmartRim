@@ -2,18 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartrim.local/schemas/advice.schema.json",
   "title": "Advice record",
-  "description": "One piece of advice given by the counselor or its reflex layer, with its trigger, rationale, and (later) outcome.",
+  "description": "One piece of advice given by the counselor, planner, or reflex layer, with its trigger, rationale, and (later) outcome. JSONL: one object per line in runtime/<run>/advice.jsonl.",
   "type": "object",
   "required": ["advice_id", "run_id", "timestamp", "snapshot_day", "trigger", "severity", "status", "situation", "actions"],
   "properties": {
-    "advice_id": { "type": "string", "description": "Unique id, e.g. adv-20261018-2100-001" },
-    "run_id": { "type": "string" },
-    "timestamp": { "type": "string", "format": "date-time" },
+    "advice_id": { "type": "string", "minLength": 1, "description": "Unique id, e.g. adv-20261018-2100-001 or planner-<run>-<task>" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})?$",
+      "anyOf": [
+        { "type": "string", "format": "date-time" },
+        {
+          "type": "string",
+          "format": "smartrim-local-date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?$"
+        }
+      ],
+      "description": "RFC 3339 with an offset, or the timezone-less local ISO timestamp emitted by current SmartRim writers."
+    },
     "snapshot_day": { "type": "string", "description": "In-game day this advice refers to" },
     "trigger": {
       "type": "string",
-      "enum": ["reflex", "scheduled", "manual", "event"],
-      "description": "reflex = deterministic check; scheduled = situation assessor; manual = human/LLM; event = raid/letter/crisis"
+      "enum": ["reflex", "scheduled", "manual", "event", "counselor", "planner"],
+      "description": "reflex = deterministic check; scheduled = situation assessor; manual = human/LLM; event = raid/letter/crisis; counselor/planner = their respective advice writers"
     },
     "reflex_name": { "type": ["string", "null"], "description": "Name of the reflex that fired, if trigger=reflex" },
     "severity": { "type": "string", "enum": ["info", "warning", "urgent", "critical"] },
@@ -38,33 +50,56 @@
     },
     "actions": {
       "type": "array",
+      "description": "Ranked counselor/reflex actions include rank and rationale. Planner outcome rows intentionally carry only action plus task_id/lesson_id provenance.",
       "items": {
         "type": "object",
-        "required": ["rank", "action", "rationale"],
+        "required": ["action"],
         "properties": {
           "rank": { "type": "integer", "minimum": 1 },
           "action": { "type": "string" },
           "rationale": { "type": "string" },
           "estimated_cost": { "type": ["string", "null"] },
           "estimated_time": { "type": ["string", "null"] },
-          "auto_paused": { "type": "boolean" }
+          "auto_paused": { "type": "boolean" },
+          "lesson_id": { "type": ["string", "null"] },
+          "task_id": { "type": "string" }
         }
       }
     },
-    "watch_next": { "type": "array", "items": { "type": "string" } },
+    "watch_next": {
+      "type": "array",
+      "description": "Free-text watch items or structured label/check pairs from the documented advice shape.",
+      "items": {
+        "anyOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["label", "check"],
+            "properties": {
+              "label": { "type": "string" },
+              "check": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
     "linked_lessons": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Lesson ids retrieved and shown with this advice"
+      "description": "Lesson ids retrieved and shown with this advice. Kept as strings for compatibility with historical lineage values."
     },
     "auto_paused": { "type": "boolean" },
     "llm_model": { "type": ["string", "null"] },
-    "context_tokens": { "type": ["integer", "null"] },
+    "context_tokens": { "type": ["integer", "null"], "minimum": 0 },
     "days_passed": { "type": ["integer", "null"], "minimum": 0, "description": "In-game daysPassed counter at the time the advice was given (used for in-game-day expiry)" },
     "event_cause": {
       "type": ["string", "null"],
       "description": "What caused the incident, e.g. fire_during_raid, hostile_raid, food_exhaustion. Auto-tagged from the game's own alerts at log time ('auto:alerts'); humans may override with cause/cause-match. null = untagged."
     },
-    "event_cause_source": { "type": ["string", "null"], "description": "How the cause was set: 'auto:alerts' or 'human'." }
+    "event_cause_source": {
+      "type": ["string", "null"],
+      "enum": ["auto:alerts", "human", null],
+      "description": "How the cause was set. Absent until automatic backfill or a human override."
+    }
   }
 }

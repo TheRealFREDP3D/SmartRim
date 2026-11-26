@@ -1,68 +1,82 @@
-﻿# SmartRim — Optimal Ollama Server Launcher
-# Applies tuned env vars and starts `ollama serve` if not already running.
-# Usage: .\start-ollama.ps1
+﻿# SmartRim — Ollama Server Launcher
+# Applies conservative defaults and starts `ollama serve` if not already running.
 
 $ErrorActionPreference = "Stop"
+$repoRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)
+Set-Location -LiteralPath $repoRoot
 
-$ollamaExe = "C:\Users\fred\AppData\Local\Programs\Ollama\ollama.exe"
-if (-not (Test-Path $ollamaExe)) {
-    $cmd = Get-Command ollama -ErrorAction SilentlyContinue
-    if ($cmd) { $ollamaExe = $cmd.Source } else { throw "ollama.exe not found" }
+$ollamaExe = $env:OLLAMA_EXE
+if (-not $ollamaExe) {
+    $command = Get-Command ollama -CommandType Application -ErrorAction SilentlyContinue
+    if ($command) {
+        $ollamaExe = $command.Source
+    } elseif ($env:LOCALAPPDATA) {
+        $candidate = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+        if (Test-Path -LiteralPath $candidate) { $ollamaExe = $candidate }
+    }
+}
+if (-not $ollamaExe -or (-not (Test-Path -LiteralPath $ollamaExe) -and -not (Get-Command $ollamaExe -ErrorAction SilentlyContinue))) {
+    throw "ollama was not found. Install it or set OLLAMA_EXE to its executable."
 }
 
-# Tuned for: GTX 1050 Ti 4GB VRAM, 32GB RAM, i7-6700K
-$env:OLLAMA_HOST            = "127.0.0.1:11434"
-$env:OLLAMA_MODELS          = "D:\BACKUP\MODELS"
-$env:OLLAMA_FLASH_ATTENTION = "1"
-$env:OLLAMA_KV_CACHE_TYPE   = "q8_0"   # ~2x KV memory savings vs f16
-$env:OLLAMA_NUM_PARALLEL    = "1"      # single user, avoid VRAM split
-$env:OLLAMA_MAX_LOADED_MODELS = "2"    # chat + embedder
-$env:OLLAMA_KEEP_ALIVE      = "30m"    # keep model hot
-$env:OLLAMA_NUM_GPU         = "999"    # offload max layers
-$env:OLLAMA_ORIGINS         = "*"
-$env:OLLAMA_DEBUG           = "1"
+function Set-EnvironmentDefault([string]$Name, [string]$Value) {
+    if ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($Name))) {
+        Set-Item -Path "Env:$Name" -Value $Value
+    }
+}
 
-$healthUrl = "http://127.0.0.1:11434/api/version"
+# Loopback is the safe default. Existing user settings, including OLLAMA_MODELS,
+# are left untouched instead of embedding a machine-specific model directory.
+Set-EnvironmentDefault "OLLAMA_HOST" "127.0.0.1:11434"
+Set-EnvironmentDefault "OLLAMA_FLASH_ATTENTION" "1"
+Set-EnvironmentDefault "OLLAMA_KV_CACHE_TYPE" "q8_0"
+Set-EnvironmentDefault "OLLAMA_NUM_PARALLEL" "1"
+Set-EnvironmentDefault "OLLAMA_MAX_LOADED_MODELS" "2"
+Set-EnvironmentDefault "OLLAMA_KEEP_ALIVE" "30m"
+Set-EnvironmentDefault "OLLAMA_NUM_GPU" "999"
+Set-EnvironmentDefault "OLLAMA_ORIGINS" "http://127.0.0.1:*"
+Set-EnvironmentDefault "OLLAMA_DEBUG" "1"
 
-# Check if server already up
+$ollamaHost = $env:OLLAMA_HOST
+$healthUrl = if ($ollamaHost -match '^https?://') { $ollamaHost.TrimEnd('/') } else { "http://$ollamaHost" }
+$healthUrl = "$healthUrl/api/version"
+
 $up = $false
 try {
-    $v = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3
-    if ($v.version) { $up = $true }
+    $versionInfo = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3
+    if ($versionInfo.version) { $up = $true }
 } catch { $up = $false }
 
 if ($up) {
-    Write-Host "Ollama server already running: $($v.version)" -ForegroundColor Green
+    Write-Host "Ollama server already running: $($versionInfo.version)" -ForegroundColor Green
 } else {
-    Write-Host "Starting Ollama server with tuned env..." -ForegroundColor Cyan
-    $outLog = Join-Path $env:TEMP "ollama-serve.out.log"
-    $errLog = Join-Path $env:TEMP "ollama-serve.err.log"
-    Remove-Item $outLog, $errLog -ErrorAction SilentlyContinue
-    $proc = Start-Process -FilePath $ollamaExe -ArgumentList "serve" -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
+    $controlDir = Join-Path $repoRoot "runtime\control"
+    New-Item -ItemType Directory -Force -Path $controlDir | Out-Null
+    $outLog = Join-Path $controlDir "ollama-serve.out.log"
+    $errLog = Join-Path $controlDir "ollama-serve.err.log"
+    Remove-Item -LiteralPath $outLog, $errLog -Force -ErrorAction SilentlyContinue
+    Write-Host "Starting Ollama server..." -ForegroundColor Cyan
+    $proc = Start-Process -FilePath $ollamaExe -ArgumentList "serve" -WorkingDirectory $repoRoot `
+        -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
 
-    # wait for readiness (GPU discovery can take a few seconds)
-    for ($i = 0; $i -lt 40; $i++) {
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
         Start-Sleep -Milliseconds 500
+        $proc.Refresh()
         if ($proc.HasExited) {
-            $err = if (Test-Path $errLog) { Get-Content $errLog -Raw } else { "" }
-            throw "Ollama process exited before ready. stderr:`n$err"
+            $detail = if (Test-Path -LiteralPath $errLog) { Get-Content -LiteralPath $errLog -Raw } else { "" }
+            throw "Ollama process exited before ready. stderr:`n$detail"
         }
         try {
-            $v = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2
-            if ($v.version) { $up = $true; break }
+            $versionInfo = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2
+            if ($versionInfo.version) { $up = $true; break }
         } catch { }
     }
     if (-not $up) {
-        $err = if (Test-Path $errLog) { Get-Content $errLog -Raw } else { "" }
-        throw "Ollama server did not become ready. stderr:`n$err"
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        $detail = if (Test-Path -LiteralPath $errLog) { Get-Content -LiteralPath $errLog -Raw } else { "" }
+        throw "Ollama server did not become ready. stderr:`n$detail"
     }
-    Write-Host "Ollama server started: $($v.version)" -ForegroundColor Green
+    Write-Host "Ollama server started: $($versionInfo.version)" -ForegroundColor Green
 }
 
-Write-Host ""
-Write-Host "Recommended model: gemma4-e2b-rimworld (gemma-4-E2B tuned, 8k ctx, temp 0.2) - best speed/quality" -ForegroundColor Cyan
-Write-Host "  Quality option: qwen3-rimworld (5 tok/s)   Speed option: llama3.2:1b-instruct-q4_K_M (41 tok/s)"
-Write-Host ""
-Write-Host "Env applied (user-level persisted already):"
-Write-Host "  FLASH_ATTENTION=1  KV_CACHE=q8_0  PARALLEL=1  KEEP_ALIVE=30m  MAX_LOADED=2"
-Write-Host "Verify with: ollama ps  (after a request)"
+Write-Host "Verify with: ollama ps (after a request)"

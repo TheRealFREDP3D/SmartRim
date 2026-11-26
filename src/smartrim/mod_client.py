@@ -4,7 +4,6 @@ The mod exposes a JSON-RPC endpoint that mirrors the MCP interface but
 operates directly against the running RimWorld game state.
 """
 
-import json
 import threading
 import time
 from typing import Any

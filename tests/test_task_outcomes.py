@@ -15,6 +15,9 @@ LESSON = {
     "id": "L-0099",
     "title": "Build beds early",
     "recommendation": "One bed per colonist before day 5.",
+    "rationale": "Sleep and recovery keep colonists productive.",
+    "trigger": {"phases": [], "threats": [], "resources": []},
+    "source": ["day-1"],
     "confidence": 0.3,
     "times_applied": 0,
     "times_helped": 0,
@@ -50,10 +53,6 @@ def _board(**overrides):
     for key, value in overrides.items():
         setattr(task, key, value)
     return [task]
-
-
-def _close(board, **kwargs):
-    return tasks.close_board_outcomes(board, **kwargs)
 
 
 def _close(board, **kwargs):

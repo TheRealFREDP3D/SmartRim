@@ -270,11 +270,12 @@ def archive_runtime_artifacts(run_name):
                 derived = runmarker.derive_end_state(dest)
                 marker["snapshots_dir"] = os.path.abspath(os.path.join(dest, "snapshots"))
                 marker["final_snapshot"] = derived["final_snapshot"]
-                tmp_path = marker_path + ".tmp"
-                with open(tmp_path, "w", encoding="utf-8") as fh:
-                    json.dump(marker, fh, indent=2)
-                os.replace(tmp_path, marker_path)
-        except (OSError, json.JSONDecodeError) as exc:
+                from smartrim.action_controls import atomic_write_json
+                from smartrim.schema_validation import validate_end
+
+                validate_end(marker)
+                atomic_write_json(marker_path, marker)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             print(f"warning: archived {run_name}, but could not repoint end.json: {exc}")
     print(f"Archived runtime artifacts to {dest}")
     return dest

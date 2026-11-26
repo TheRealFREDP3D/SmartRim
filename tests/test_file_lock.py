@@ -1,9 +1,12 @@
 """OS-backed lock and production import-order regressions."""
 
 import multiprocessing
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from smartrim import monitor
 from smartrim.file_lock import FileLock
@@ -51,6 +54,61 @@ def test_monitor_lock_uses_os_lock(tmp_path):
     finally:
         monitor._release_lock(path)
     assert FileLock.is_held(path) is False
+
+
+def test_monitor_lock_and_pid_record_are_separate_from_launcher_lock(tmp_path, monkeypatch):
+    from smartrim import config
+
+    startup = tmp_path / "monitor.startup.lock"
+    startup.mkdir()  # launchers hold this as a directory while the child starts
+    pid_file = tmp_path / "monitor.pid"
+    monitor_lock = tmp_path / "monitor.lock"
+    monkeypatch.setattr(config, "MONITOR_LOCK_FILE", str(monitor_lock))
+    monkeypatch.setattr(config, "MONITOR_PID_FILE", str(pid_file))
+
+    assert monitor._acquire_lock() is True
+    try:
+        assert FileLock.is_held(str(monitor_lock)) is True
+        assert startup.is_dir()
+        assert pid_file.read_text(encoding="ascii").strip() == str(os.getpid())
+    finally:
+        monitor._release_lock()
+
+    assert FileLock.is_held(str(monitor_lock)) is False
+    assert not pid_file.exists()
+
+
+def test_monitor_acquires_process_lock_before_allocating_run(monkeypatch):
+    monkeypatch.setattr(monitor, "setup_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(monitor, "configure_observe_only", lambda: False)
+    monkeypatch.setattr(monitor, "_acquire_lock", lambda: False)
+    monkeypatch.setattr(monitor, "RUN_ID", monitor.UNSET_RUN_ID)
+    monkeypatch.setattr(
+        monitor,
+        "allocate_run_id",
+        lambda *args, **kwargs: pytest.fail("run id allocated before lock acquisition"),
+    )
+
+    monitor.main()
+
+
+def test_monitor_startup_failure_releases_process_lock(monkeypatch):
+    released = []
+    monkeypatch.setattr(monitor, "setup_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(monitor, "configure_observe_only", lambda: False)
+    monkeypatch.setattr(monitor, "_acquire_lock", lambda: True)
+    monkeypatch.setattr(monitor, "RUN_ID", "run-lock-cleanup")
+    monkeypatch.setattr(monitor, "shutdown_background", lambda: None)
+    monkeypatch.setattr(monitor, "clear_active_run", lambda **kwargs: None)
+    monkeypatch.setattr(monitor, "_release_lock", lambda: released.append(True))
+
+    def fail_startup(*args, **kwargs):
+        raise OSError("active record could not be written")
+
+    monkeypatch.setattr(monitor, "write_active_run", fail_startup)
+    with pytest.raises(OSError, match="active record"):
+        monitor.main()
+    assert released == [True]
 
 
 def test_production_import_order_has_no_circular_fallback():

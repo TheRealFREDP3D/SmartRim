@@ -43,6 +43,7 @@ _THREATS_ENUM = {
     "idle_colonists",
     "threat_response",
     "colony_death",
+    "combatant_unarmed",
     "other_game_alert",
     "any",
 }

@@ -114,6 +114,10 @@ def find_advice_by_id(advice_id):
 
 
 def _atomic_write_jsonl(path, records):
+    from smartrim.schema_validation import validate_records
+
+    records = list(records)
+    validate_records(records, "advice")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
     try:

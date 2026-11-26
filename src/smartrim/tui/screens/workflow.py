@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -17,8 +19,12 @@ from textual.app import ComposeResult
 from textual.containers import Horizontal, ScrollableContainer, Vertical
 from textual.widgets import Button, Static
 
+from smartrim import config as C
 from smartrim import data as D
-from smartrim.config import BASE_DIR, MONITOR_PID_FILE, resolve_run_id
+
+_MONITOR_MODULE_ARG = re.compile(
+    r"""(?:^|\s)-m\s+(?:"smartrim\.monitor"|'smartrim\.monitor'|smartrim\.monitor)(?=\s|$)"""
+)
 
 
 class WorkflowScreen(ScrollableContainer):
@@ -30,7 +36,13 @@ class WorkflowScreen(ScrollableContainer):
     # --- process helpers (cross-platform, PID-file aware) -----------------
     @staticmethod
     def _pid_file() -> Path:
-        return Path(MONITOR_PID_FILE)
+        # Resolve at call time: tests and embedders may redirect runtime state.
+        return Path(C.MONITOR_PID_FILE)
+
+    @staticmethod
+    def _monitor_command() -> list[str]:
+        """Launch the same interpreter without relying on a shell or launcher."""
+        return [sys.executable, "-u", "-m", "smartrim.monitor"]
 
     def _monitor_pid(self) -> int | None:
         pf = self._pid_file()
@@ -43,48 +55,90 @@ class WorkflowScreen(ScrollableContainer):
         return pid if pid > 0 else None
 
     def _proc_alive(self, pid: int) -> bool:
+        if pid <= 0:
+            return False
         try:
             if sys.platform == "win32":
                 import ctypes
+                from ctypes import wintypes
 
-                HANDLE = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
-                if HANDLE:
-                    ctypes.windll.kernel32.CloseHandle(HANDLE)
-                    return True
-                return False
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                open_process = kernel32.OpenProcess
+                open_process.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+                open_process.restype = wintypes.HANDLE
+                close_handle = kernel32.CloseHandle
+                close_handle.argtypes = (wintypes.HANDLE,)
+                close_handle.restype = wintypes.BOOL
+                get_exit_code = kernel32.GetExitCodeProcess
+                get_exit_code.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+                get_exit_code.restype = wintypes.BOOL
+                handle = open_process(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                if not handle:
+                    return False
+                try:
+                    exit_code = wintypes.DWORD()
+                    return bool(get_exit_code(handle, ctypes.byref(exit_code))) and exit_code.value == 259
+                finally:
+                    close_handle(handle)
             os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # The process exists, but inspecting or signalling it is forbidden.
             return True
         except Exception:
             return False
 
     def _proc_cmdline(self, pid: int) -> str:
-        try:
-            if sys.platform == "win32":
+        """Read a command line without depending on the removed Windows WMIC."""
+        if pid <= 0:
+            return ""
+        if sys.platform == "win32":
+            try:
+                script = (
+                    "$process = Get-CimInstance Win32_Process "
+                    f"-Filter 'ProcessId={pid}' -ErrorAction Stop; "
+                    "if ($null -ne $process) { $process.CommandLine }"
+                )
                 out = subprocess.run(
-                    ["wmic", "process", "where", f"ProcessId={pid}", "get", "CommandLine", "/format:value"],
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                     capture_output=True,
                     text=True,
                     timeout=5,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
-                return out.stdout or ""
+                return out.stdout.strip() if out.returncode == 0 else ""
+            except (OSError, subprocess.SubprocessError):
+                return ""
+
+        # Linux exposes argv directly; avoid spawning ps for every refresh.
+        try:
+            proc_cmdline = Path(f"/proc/{pid}/cmdline")
+            if proc_cmdline.exists():
+                return proc_cmdline.read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+        except OSError:
+            pass
+
+        # macOS and other POSIX systems without procfs.
+        try:
             out = subprocess.run(
                 ["ps", "-p", str(pid), "-o", "command="],
                 capture_output=True,
                 text=True,
                 timeout=5,
             )
-            return out.stdout or ""
-        except Exception:
+            return out.stdout.strip() if out.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
             return ""
 
     def _is_monitor_pid(self, pid: int | None) -> bool:
-        """True if pid is alive and its cmdline contains smartrim.monitor."""
-        if not pid:
+        """True only for a live process launched with ``-m smartrim.monitor``."""
+        if not pid or pid <= 0:
             return False
         if not self._proc_alive(pid):
             return False
-        return "smartrim.monitor" in self._proc_cmdline(pid)
+        return bool(_MONITOR_MODULE_ARG.search(self._proc_cmdline(pid)))
 
     def _stop_monitor(self, label: str) -> None:
         self._log(f"[{label}] Stopping monitor via PID file…")
@@ -97,12 +151,10 @@ class WorkflowScreen(ScrollableContainer):
             with contextlib.suppress(OSError):
                 self._pid_file().unlink()
             return
-        if "smartrim.monitor" not in self._proc_cmdline(pid):
+        if not self._is_monitor_pid(pid):
             self._log(f"[{label}] PID {pid} is not a SmartRim monitor — refusing to kill")
             return
         try:
-            import signal
-
             os.kill(pid, signal.SIGTERM)
             self._log(f"[{label}] Sent SIGTERM to PID {pid}")
             # Verify, then clean PID file if still ours
@@ -175,7 +227,7 @@ class WorkflowScreen(ScrollableContainer):
             self.refresh_status()
             return
         if bid == "wf-start-mon":
-            self.run_cmd("Start Monitor", ["powershell", "-ExecutionPolicy", "Bypass", "-File", "start-monitor.ps1"], background=True)
+            self.run_cmd("Start Monitor", self._monitor_command(), background=True)
             return
         if bid == "wf-stop-mon":
             # PID-file aware stop — never taskkill all python.exe
@@ -194,13 +246,16 @@ class WorkflowScreen(ScrollableContainer):
             self._run_for_active_run("Debrief", lambda rid: [sys.executable, "-m", "smartrim.debrief_llm", "--run", rid])
             return
         if bid == "wf-lessons":
-            self.run_cmd("Add Lessons", [sys.executable, "-m", "smartrim.debrief", "add-lessons"])
+            self._run_for_active_run(
+                "Add Lessons",
+                lambda rid: [sys.executable, "-m", "smartrim.debrief", "add-lessons", rid],
+            )
             return
 
     @work(thread=True)
     def _run_for_active_run(self, label: str, build_cmd) -> None:
         """Run a per-run command only when a concrete run id exists."""
-        rid = resolve_run_id()
+        rid = C.resolve_run_id()
         if not rid:
             self.app.call_from_thread(self._log, f"[{label}] No active run — start the monitor first")
             return
@@ -244,13 +299,20 @@ class WorkflowScreen(ScrollableContainer):
         self.app.call_from_thread(self._log, "[" + label + "] Running: " + " ".join(map(str, cmd)))
         try:
             if background:
+                options = {"cwd": Path(C.BASE_DIR), "stdin": subprocess.DEVNULL}
                 if sys.platform == "win32":
-                    subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_CONSOLE | 0x00000200, cwd=BASE_DIR)
+                    options["creationflags"] = (
+                        getattr(subprocess, "CREATE_NEW_CONSOLE", 0x10)
+                        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+                    )
                 else:
-                    subprocess.Popen(cmd, cwd=BASE_DIR)
+                    options["start_new_session"] = True
+                    options["stdout"] = subprocess.DEVNULL
+                    options["stderr"] = subprocess.DEVNULL
+                subprocess.Popen(cmd, **options)
                 self.app.call_from_thread(self._log, "[" + label + "] Started in background")
                 return
-            proc = subprocess.run(cmd, cwd=BASE_DIR, capture_output=True, text=True, timeout=600)
+            proc = subprocess.run(cmd, cwd=Path(C.BASE_DIR), capture_output=True, text=True, timeout=600)
             if proc.stdout:
                 for line in proc.stdout.strip().splitlines()[-30:]:
                     self.app.call_from_thread(self._log, "  " + line)

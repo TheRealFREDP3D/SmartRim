@@ -147,8 +147,9 @@ python -m smartrim.replay --help
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | MCP_URL | http://localhost:8787/ | RimMolt server endpoint |
+| SMARTRIM_DATA_DIR | checkout root | Writable `memory/` + `schemas/` root; required for wheel installs |
 | POLL_INTERVAL | 30 | Monitor poll interval (seconds) |
-| REFLEX_KILL | 1 | 0 to enable reflex actions, 1 to disable (dry-run) |
+| REFLEX_KILL | 1 | 0 to permit the action gate to proceed, 1 to refuse autonomous writes |
 | REFLEX_DRY_RUN | 1 | 0 to allow actual MCP writes |
 | REFLEX_PAUSE | 1 | 0 to ignore the `reflex pause` switch |
 | SAY_DAILY_HOURS | 6,18 | Hours for in-game status messages |
@@ -157,6 +158,7 @@ python -m smartrim.replay --help
 | LLM_MODEL_DEBRIEF | gemma4-e2b-rimworld | Model for debrief analysis |
 | LLM_MODEL_REFLEXION | qwen3-rimworld | Model for planner turns |
 | TASK_BOARD | 0 | 1 enables the Phase 4 planner board |
+| COUNSELOR_MODE | off | off / counselor advice / gated direct_control |
 | RUN_DAYS | 11 | Run length for evaluation protocol |
 
 See `.env.example` for the full list.
@@ -165,7 +167,7 @@ See `.env.example` for the full list.
 1. **Setup**: Install deps, configure .env, start Ollama
 2. **Game Start**: Launch RimWorld + RimMolt mod, start new colony
 3. **Monitor**: Run start-monitor.ps1 (adviser on), let it observe and advise
-4. **Play**: Play normally - monitor will give daily advice and pause on threats if reflex enabled
+4. **Play**: Play normally — the adviser pauses urgent alerts when reflex is not handling them; observe-only mode never pauses or advises
 5. **End Session**: Let run complete (11 days) or end manually
 6. **Debrief**: Generate bundle -> Run local LLM debrief -> Review response
 7. **Promote**: Promote candidate lessons -> Validate -> Lessons persist for future runs

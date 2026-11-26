@@ -49,11 +49,12 @@ src/smartrim/
 
 ```
 memory/capabilities/
-  reflex.yaml               11 reflex actions, each declaring its own tools
-  capability_policy.yaml    allow/forbid overlay for the 114 game tools
-  recipes/                  the five declarative capabilities:
+  reflex.yaml               15 reflex actions, each declaring its own tools
+  capability_policy.yaml    allow/forbid overlay for the live game tool catalog
+  recipes/                  seven declarative capabilities:
                             ensure-beds.yaml  ensure-walls.yaml  ensure-stockpile.yaml
-                            ensure-cooking-bill.yaml  survey-map.yaml  (all policy: allow)
+                            ensure-cooking-bill.yaml  ensure-freezer.yaml  ensure-power.yaml
+                            survey-map.yaml  (all policy: allow)
   pending/                  proposals awaiting a human (inert)
   rejected/                 rejected proposals, with reasons
 ```

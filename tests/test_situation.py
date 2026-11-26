@@ -207,6 +207,9 @@ class TestGameAlertKeywords(unittest.TestCase):
     def test_enemy_downed_maps_to_raid(self):
         self.assertIn("raid_incoming", self._threats("Enemy downed"))
 
+    def test_unarmed_combatant_uses_the_persisted_lesson_vocabulary(self):
+        self.assertIn("combatant_unarmed", self._threats("Combatant unarmed"))
+
     def test_unrelated_alert_stays_generic(self):
         self.assertEqual(self._threats("Need batteries"), {"other_game_alert"})
 

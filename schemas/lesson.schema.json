@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartrim.local/schemas/lesson.schema.json",
   "title": "Lesson",
-  "description": "One structured lesson in the counselor's memory store. JSONL: one object per line in memory/lessons.jsonl.",
+  "description": "One structured lesson in the counselor's memory store. JSONL: one object per line in memory/lessons.jsonl. Unknown provenance fields are intentionally allowed and preserved by the store.",
   "type": "object",
-  "required": ["id", "title", "trigger", "recommendation", "rationale", "source", "confidence", "status", "tags"],
+  "required": ["id", "title", "trigger", "recommendation", "rationale", "source", "confidence", "status"],
   "properties": {
     "id": {
       "type": "string",
@@ -17,35 +17,72 @@
       "required": ["phases", "threats", "resources"],
       "properties": {
         "phases": {
-          "type": "array",
-          "items": { "enum": ["early_survival", "stabilization", "raid_prep", "expansion", "crisis"] }
+          "anyOf": [
+            { "enum": ["early_survival", "stabilization", "raid_prep", "expansion", "crisis", "any"] },
+            {
+              "type": "array",
+              "items": { "enum": ["early_survival", "stabilization", "raid_prep", "expansion", "crisis", "any"] }
+            }
+          ]
         },
         "threats": {
-          "type": "array",
-          "items": { "enum": [
-            "colonist_downed", "mood_break_risk", "colonist_injured", "danger_high",
-            "raid_incoming", "predator_near_worker", "low_food", "medical_untreated",
-            "idle_colonists", "threat_response", "colony_death", "other_game_alert"
-          ] }
+          "anyOf": [
+            {
+              "enum": [
+                "colonist_downed", "mood_break_risk", "colonist_injured", "danger_high",
+                "raid_incoming", "predator_near_worker", "low_food", "medical_untreated",
+                "idle_colonists", "threat_response", "colony_death", "combatant_unarmed",
+                "other_game_alert", "any"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "colonist_downed", "mood_break_risk", "colonist_injured", "danger_high",
+                  "raid_incoming", "predator_near_worker", "low_food", "medical_untreated",
+                  "idle_colonists", "threat_response", "colony_death", "combatant_unarmed",
+                  "other_game_alert", "any"
+                ]
+              }
+            }
+          ]
         },
         "resources": {
-          "type": "array",
-          "items": { "enum": ["food_under_5_days", "food_under_2_days", "no_medicine", "medicine_under_5", "low_wood", "low_steel"] }
+          "anyOf": [
+            { "enum": ["food_under_5_days", "food_under_2_days", "no_medicine", "medicine_under_5", "low_wood", "low_steel", "any"] },
+            {
+              "type": "array",
+              "items": { "enum": ["food_under_5_days", "food_under_2_days", "no_medicine", "medicine_under_5", "low_wood", "low_steel", "any"] }
+            }
+          ]
         },
         "difficulty": {
-          "type": "array",
-          "items": { "enum": ["Peaceful", "Community builder", "Adventure story", "Strive to survive", "Blood and dust", "Losing is fun"] },
-          "description": "Empty array means any difficulty."
+          "anyOf": [
+            { "enum": ["Peaceful", "Community builder", "Adventure story", "Strive to survive", "Blood and dust", "Losing is fun", "any"] },
+            {
+              "type": "array",
+              "items": { "enum": ["Peaceful", "Community builder", "Adventure story", "Strive to survive", "Blood and dust", "Losing is fun", "any"] }
+            }
+          ],
+          "description": "Scalar or list. Empty list/omitted means any difficulty; 'any' is also supported."
         },
         "storyteller": {
-          "type": "array",
-          "items": { "enum": ["Cassandra Classic", "Phoebe Chillax", "Randy Random"] },
-          "description": "Empty array means any storyteller."
+          "anyOf": [
+            { "enum": ["Cassandra Classic", "Phoebe Chillax", "Randy Random", "any"] },
+            {
+              "type": "array",
+              "items": { "enum": ["Cassandra Classic", "Phoebe Chillax", "Randy Random", "any"] }
+            }
+          ],
+          "description": "Scalar or list. Empty list/omitted means any storyteller; 'any' is also supported."
         },
         "biome": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Empty array means any biome."
+          "anyOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ],
+          "description": "Scalar or list. Empty list/omitted means any biome; 'any' is also supported."
         }
       }
     },
@@ -61,8 +98,40 @@
     "times_helped": { "type": "integer", "minimum": 0, "default": 0 },
     "times_failed": { "type": "integer", "minimum": 0, "default": 0 },
     "status": { "type": "string", "enum": ["active", "needs_review", "retired"] },
-    "tags": { "type": "array", "items": { "type": "string" } },
+    "tags": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Optional for legacy/debrief records; the store reads an omitted value as []." },
     "source_runs": { "type": "array", "items": { "type": "string" } },
-    "last_updated": { "type": "string", "format": "date" }
-  }
+    "last_updated": {
+      "type": "string",
+      "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+      "anyOf": [
+        { "type": "string", "format": "date" },
+        { "type": "string", "maxLength": 0 }
+      ],
+      "description": "ISO date, or empty until the first update (the Lesson dataclass default)."
+    },
+    "cause_chain": { "type": "array", "items": { "type": "string" } },
+    "wiki_pages_used": { "type": "array", "items": { "type": "string" } },
+    "unverified_claims": { "type": "array", "items": { "type": "string" } },
+    "_verdict_ids": { "type": "array", "items": { "type": "string" }, "description": "Exactly-once outcome application ids retained by the learning loop." },
+    "rimsage": {
+      "type": "object",
+      "description": "Optional source-verification provenance. Additional verifier metadata is preserved.",
+      "properties": {
+        "verified": { "type": ["boolean", "string"], "enum": [true, false, "partial"] },
+        "details": { "type": "array", "items": { "type": "string" } },
+        "corrections": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["source"],
+        "properties": { "source": { "maxItems": 0 } }
+      },
+      "then": {
+        "properties": { "confidence": { "maximum": 0.3 } }
+      }
+    }
+  ]
 }

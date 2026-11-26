@@ -1,6 +1,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 import requests
 
 from smartrim import cli, counselor
@@ -54,3 +55,17 @@ def test_cli_check_connection():
 
     with patch.object(cli.c, "ping", return_value=(False, "Connection refused")):
         assert cli.check_connection() is False
+
+
+@pytest.mark.parametrize("argv", [[], ["--http"], ["--help"]])
+def test_cli_mcp_server_forwards_argv(argv):
+    with patch("smartrim.simple_mcp_server.main") as server_main:
+        assert cli.run_mcp_server(argv) == 0
+    server_main.assert_called_once_with(argv)
+
+
+def test_cli_mcp_server_disabled_http_reaches_server_parser(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["mcp-server", "--http"])
+    assert exc.value.code == 2
+    assert "legacy HTTP/SSE transport is disabled" in capsys.readouterr().err

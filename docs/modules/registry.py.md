@@ -4,8 +4,8 @@
 overlay, shared by the reflex actor, recipes, and (Phase 4) the planner.
 
 ## Why
-RimMolt answers `tools/list` with 114 tools, each carrying a JSON schema and an
-LLM-facing description. Hardcoding a subset meant a hand-rotted allow-list
+RimMolt answers `tools/list` with a version-dependent set of tools, each carrying
+a JSON schema and an LLM-facing description. Hardcoding a subset meant a hand-rotted allow-list
 (`READ_ONLY_TOOLS`, already stale) and new tools never being reachable. The
 registry reads the catalog instead. The catalog's own `category` field is `null`
 for every tool in the cache (`runtime/control/catalog.json`), so no category count
@@ -26,8 +26,9 @@ convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
 | 3 | `allow` | In `allow`: writes may execute |
 | 4 | `dry-run` | Everything else: intent only, nothing is sent |
 
-On the live catalog that resolves to 114 tools: 48 read, 12 allow, 49 dry-run,
-5 forbid.
+Catalog size and policy counts are discovered at runtime; they intentionally are
+not hard-coded in documentation because RimMolt updates and local policy changes
+alter them.
 
 Reads are classified by naming convention, not by hand: that is what keeps the
 registry honest when the server adds tools.

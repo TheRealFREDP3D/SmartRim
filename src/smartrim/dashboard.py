@@ -1,3 +1,4 @@
+import functools
 import os
 from datetime import datetime
 
@@ -12,6 +13,7 @@ from smartrim.config import (
     MCP_URL,
     resolve_run_id,
 )
+from smartrim.dashboard_security import MutationAccess, authorize_mutation, escape_html
 
 # Initialize session state for theme
 if "theme" not in st.session_state:
@@ -168,6 +170,81 @@ def get_theme_css(theme):
 st.markdown(get_theme_css(st.session_state.theme), unsafe_allow_html=True)
 
 
+# ---------- Mutation authorization ----------
+
+
+class DashboardMutationDenied(PermissionError):
+    """A dashboard write was refused before its side effect started."""
+
+
+def _h(value) -> str:
+    """Escape untrusted text before it enters an HTML/Markdown template."""
+    return escape_html(value)
+
+
+def _mutation_access() -> MutationAccess:
+    """Adapt Streamlit's request/session state to the pure authorization API.
+
+    The bind address, not a spoofable client-IP/forwarded header, is the locality
+    boundary.  Streamlit's unset address is an all-interface listener, so the
+    helper denies writes until the operator explicitly selects loopback.
+    """
+    try:
+        server_address = st.config.get_option("server.address")
+    except (AttributeError, KeyError, RuntimeError):
+        server_address = None
+    try:
+        authorization = st.context.headers.get("Authorization")
+        if authorization is None:
+            authorization = st.context.headers.get("authorization")
+    except (AttributeError, RuntimeError):
+        authorization = None
+    try:
+        session_token = st.session_state.get("dashboard_session_token", "")
+    except (AttributeError, RuntimeError):
+        session_token = ""
+    return authorize_mutation(
+        server_address=server_address,
+        configured_token=os.getenv("SMARTRIM_DASHBOARD_TOKEN", ""),
+        authorization=authorization,
+        session_token=session_token,
+        allow_remote=os.getenv("SMARTRIM_DASHBOARD_ALLOW_REMOTE", "0") == "1",
+    )
+
+
+def _require_mutation_access() -> None:
+    access = _mutation_access()
+    if not access.allowed:
+        raise DashboardMutationDenied(access.reason)
+
+
+def _mutation_required(operation):
+    """Guard a mutation at its executable boundary, including direct callers."""
+    @functools.wraps(operation)
+    def guarded(*args, **kwargs):
+        _require_mutation_access()
+        return operation(*args, **kwargs)
+
+    return guarded
+
+
+def _mutation_auth_panel() -> None:
+    """Show write status and accept an optional browser-session credential."""
+    access = _mutation_access()
+    if os.getenv("SMARTRIM_DASHBOARD_TOKEN", "").strip():
+        st.text_input(
+            "Dashboard session token",
+            type="password",
+            key="dashboard_session_token",
+            help="Required for mutations unless an Authorization: Bearer header is supplied.",
+        )
+    if access.allowed:
+        st.success("Mutations enabled")
+    else:
+        st.caption("Read-only mode")
+        st.caption(access.reason)
+
+
 # ---------- Data loading ----------
 
 @st.cache_data(ttl=5)
@@ -179,6 +256,7 @@ def load_dismissed_alerts():
     return _data.load_dismissed_alerts()
 
 
+@_mutation_required
 def dismiss_alert(alert_message, alert_type):
     _data.dismiss_alert(alert_message, alert_type)
     st.cache_data.clear()
@@ -255,6 +333,28 @@ def _game_colonists(game_state):
 def _game_alerts(game_state):
     return _data.game_alerts(game_state)
 
+
+@_mutation_required
+def _pause_game():
+    from smartrim import counselor
+
+    return counselor.pause()
+
+
+@_mutation_required
+def _resume_game():
+    from smartrim import counselor
+
+    return counselor.resume()
+
+
+@_mutation_required
+def _daily_summary():
+    from smartrim import counselor
+
+    return counselor.daily_summary()
+
+
 def command_center_body():
     game_state = get_live_game_state()
     sm_alerts = load_current_alerts()
@@ -278,21 +378,35 @@ def command_center_body():
         for i, a in enumerate(urgent):
             cols = st.columns([10, 1])
             with cols[0]:
-                st.markdown(f'<div class="alert-banner-urgent">🚨 {a.get("message","")}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="alert-banner-urgent">🚨 {_h(a.get("message", ""))}</div>',
+                    unsafe_allow_html=True,
+                )
             with cols[1]:
                 if st.button("✕", key=f"dismiss_urgent_{i}"):
-                    dismiss_alert(a.get("message", ""), "urgent")
-                    st.rerun()
+                    try:
+                        dismiss_alert(a.get("message", ""), "urgent")
+                    except DashboardMutationDenied as e:
+                        st.error(str(e))
+                    else:
+                        st.rerun()
     elif warnings:
         for i, a in enumerate(warnings):
             cols = st.columns([10, 1])
             with cols[0]:
-                st.markdown(f'<div class="alert-banner-urgent" style="background:#fef3c7;border-color:#f59e0b;">⚠️ {a.get("message","")}</div>',
-                            unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="alert-banner-urgent" style="background:#fef3c7;'
+                    f'border-color:#f59e0b;">⚠️ {_h(a.get("message", ""))}</div>',
+                    unsafe_allow_html=True,
+                )
             with cols[1]:
                 if st.button("✕", key=f"dismiss_warning_{i}"):
-                    dismiss_alert(a.get("message", ""), "warning")
-                    st.rerun()
+                    try:
+                        dismiss_alert(a.get("message", ""), "warning")
+                    except DashboardMutationDenied as e:
+                        st.error(str(e))
+                    else:
+                        st.rerun()
     else:
         st.markdown('<div class="alert-banner-ok">✅ All clear — no active alerts</div>', unsafe_allow_html=True)
 
@@ -311,8 +425,8 @@ def command_center_body():
             color = mood_color(mood)
             with ccols[i % 4], st.expander(f"{name}{badge}", expanded=False):
                 st.markdown(
-                    f'<span style="color:{color};font-weight:bold;">Mood {mood}%</span> · '
-                    f'HP {health}%<br><small>{job}</small>',
+                    f'<span style="color:{_h(color)};font-weight:bold;">Mood {_h(mood)}%</span> · '
+                    f'HP {_h(health)}%<br><small>{_h(job)}</small>',
                     unsafe_allow_html=True,
                 )
                 # Additional details
@@ -424,13 +538,19 @@ def command_center_body():
         for a in sm_alerts[:4]:
             sev = a.get("type", "info")
             icon = "🔴" if sev == "urgent" else "🟡" if sev == "warning" else "🟢"
-            st.markdown(f"{icon} **{a.get('message','')}**  \n<small>{a.get('timestamp','')}</small>",
-                        unsafe_allow_html=True)
+            st.markdown(
+                f"{icon} **{_h(a.get('message', ''))}**  \n"
+                f"<small>{_h(a.get('timestamp', ''))}</small>",
+                unsafe_allow_html=True,
+            )
         for ga in active_game[:4]:
             prio = ga.get("priority", "Medium")
             icon = "🔴" if prio == "High" else "🟡" if prio == "Medium" else "🟢"
-            st.markdown(f"{icon} {ga.get('label','')}  \n<small>{ga.get('explanation','')[:120]}</small>",
-                        unsafe_allow_html=True)
+            explanation = str(ga.get("explanation") or "")[:120]
+            st.markdown(
+                f"{icon} {_h(ga.get('label', ''))}  \n<small>{_h(explanation)}</small>",
+                unsafe_allow_html=True,
+            )
         if not sm_alerts and not active_game:
             st.info("No active alerts.")
 
@@ -439,13 +559,19 @@ def command_center_body():
             st.warning("Game is paused.")
         last_urgent = urgent[-1] if urgent else None
         if last_urgent:
-            st.markdown(f"Last urgent: **{last_urgent.get('message','')}** at {last_urgent.get('timestamp','')[:16]}")
+            st.markdown(
+                f"Last urgent: **{_h(last_urgent.get('message', ''))}** at "
+                f"{_h(str(last_urgent.get('timestamp') or '')[:16])}"
+            )
         ractions = load_reflex_actions(3)
         if ractions:
             ra = ractions[0]
             status = "dry-run" if ra.get("dry_run") else ("ok" if ra.get("success") else "failed")
-            st.markdown(f"Last reflex: `{ra.get('action','?')}` — {status} ({ra.get('timestamp','')[:16]})")
-            st.markdown(f"Would: {ra.get('would_do', ra.get('message',''))}")
+            st.markdown(
+                f"Last reflex: `{_h(ra.get('action', '?'))}` — {status} "
+                f"({_h(str(ra.get('timestamp') or '')[:16])})"
+            )
+            st.markdown(f"Would: {_h(ra.get('would_do', ra.get('message', '')))}")
         else:
             st.info("No reflex actions yet.")
         st.markdown(f"Reflex: {'enabled' if _reflex_enabled() else 'disabled'} · "
@@ -466,7 +592,10 @@ def command_center_body():
         lessons = [ls for ls in load_lessons() if ls.get("status", "active") == "active"]
         lessons.sort(key=lambda x: (x.get("confidence") or 0), reverse=True)
         for ls in lessons[:5]:
-            st.markdown(f"- **{ls.get('id','?')}** (conf {ls.get('confidence','?')})  \n  {ls.get('title','')}")
+            st.markdown(
+                f"- **{_h(ls.get('id', '?'))}** (conf {_h(ls.get('confidence', '?'))})  \n  "
+                f"{_h(ls.get('title', ''))}"
+            )
         if not lessons:
             st.info("No active lessons.")
 
@@ -532,8 +661,11 @@ def command_center_body():
         if ractions:
             for ra in ractions:
                 status = "✅" if ra.get("success") else "🟡" if ra.get("dry_run") else "❌"
-                st.markdown(f"{status} `{ra.get('timestamp','')[:16]}` {ra.get('action','?')}  \n<small>{ra.get('message','')}</small>",
-                            unsafe_allow_html=True)
+                st.markdown(
+                    f"{status} `{_h(str(ra.get('timestamp') or '')[:16])}` "
+                    f"{_h(ra.get('action', '?'))}  \n<small>{_h(ra.get('message', ''))}</small>",
+                    unsafe_allow_html=True,
+                )
         else:
             st.info("No actions yet.")
     with bright:
@@ -541,12 +673,14 @@ def command_center_body():
         _, recent_msgs = _game_alerts(game_state)
         if recent_msgs:
             for m in recent_msgs[:6]:
-                st.markdown(f"`{m.get('tick','?')}` {m.get('text','')}")
+                st.markdown(f"`{_h(m.get('tick', '?'))}` {_h(m.get('text', ''))}")
         else:
             # Fall back to recent advice situations
             adv = sorted(load_all_advice(), key=lambda x: x.get("timestamp", ""), reverse=True)[:5]
             for a in adv:
-                st.markdown(f"`{a.get('timestamp','')[:16]}` {a.get('situation','')}")
+                st.markdown(
+                    f"`{_h(str(a.get('timestamp') or '')[:16])}` {_h(a.get('situation', ''))}"
+                )
             if not adv:
                 st.info("No messages yet.")
 
@@ -556,22 +690,25 @@ def command_center_body():
     with q1:
         if st.button("⏸ Pause Game", width='stretch'):
             try:
-                from smartrim import counselor as c
-                st.write(c.pause())
+                st.write(_pause_game())
+            except DashboardMutationDenied as e:
+                st.error(str(e))
             except Exception as e:
                 st.error(str(e))
     with q2:
         if st.button("▶️ Resume Game", width='stretch'):
             try:
-                from smartrim import counselor as c
-                st.write(c.resume())
+                st.write(_resume_game())
+            except DashboardMutationDenied as e:
+                st.error(str(e))
             except Exception as e:
                 st.error(str(e))
     with q3:
         if st.button("📋 Daily Summary", width='stretch'):
             try:
-                from smartrim import counselor as c
-                st.write(c.daily_summary())
+                st.write(_daily_summary())
+            except DashboardMutationDenied as e:
+                st.error(str(e))
             except Exception as e:
                 st.error(str(e))
     with q4:
@@ -617,11 +754,13 @@ def live_monitor_tab():
             for alert in alerts:
                 severity = alert.get('type', 'info')
                 icon = "🚨" if severity == "urgent" else "⚠️" if severity == "warning" else "ℹ️"
-                severity_class = f"status-{severity}"
+                severity_class = f"status-{severity}" if severity in {
+                    "urgent", "warning", "info"
+                } else "status-info"
                 st.markdown(f"""
                 <div class="metric-card">
-                    <span class="{severity_class}">{icon} {severity.upper()}</span>: {alert.get('message', 'No message')}
-                    <br><small>{alert.get('timestamp', '')}</small>
+                    <span class="{severity_class}">{icon} {_h(str(severity).upper())}</span>: {_h(alert.get('message', 'No message'))}
+                    <br><small>{_h(alert.get('timestamp', ''))}</small>
                 </div>
                 """, unsafe_allow_html=True)
         else:
@@ -667,6 +806,9 @@ def advice_browser_tab():
         st.info("No advice records found.")
         return
     df = pd.DataFrame(advice_list)
+    for column in ("run_id", "severity", "status"):
+        if column not in df.columns:
+            df[column] = ""
     col1, col2, col3 = st.columns(3)
     with col1:
         run_filter = st.multiselect("Filter by Run ID", options=df['run_id'].unique(), default=df['run_id'].unique())
@@ -688,22 +830,31 @@ def advice_browser_tab():
         )
 
     for _, row in filtered_df.iterrows():
-        with st.expander(f"{row['timestamp']} - {row['severity'].upper()} - {row['trigger']}"):
-            st.markdown(f"**Situation:** {row.get('situation', 'N/A')}")
-            st.markdown(f"**Status:** {row.get('status', 'N/A')}")
+        severity = str(row.get('severity') or 'info')
+        with st.expander(f"{row.get('timestamp', '')} - {severity.upper()} - {row.get('trigger', '')}"):
+            st.markdown(f"**Situation:** {_h(row.get('situation', 'N/A'))}")
+            st.markdown(f"**Status:** {_h(row.get('status', 'N/A'))}")
             if row.get('risks'):
                 st.markdown("**Risks:**")
                 for risk in row['risks']:
-                    st.markdown(f"- {risk.get('label', '')} ({risk.get('severity', '')})")
+                    if isinstance(risk, dict):
+                        st.markdown(
+                            f"- {_h(risk.get('label', ''))} ({_h(risk.get('severity', ''))})"
+                        )
             if row.get('actions'):
                 st.markdown("**Recommended Actions:**")
                 for action in row['actions']:
-                    st.markdown(f"- {action.get('action', '')} (Rank: {action.get('rank', 'N/A')})")
-                    st.markdown(f"  *Rationale:* {action.get('rationale', 'N/A')}")
+                    if isinstance(action, dict):
+                        st.markdown(
+                            f"- {_h(action.get('action', ''))} "
+                            f"(Rank: {_h(action.get('rank', 'N/A'))})"
+                        )
+                        st.markdown(f"  *Rationale:* {_h(action.get('rationale', 'N/A'))}")
             if row.get('linked_lessons'):
-                st.markdown(f"**Linked Lessons:** {', '.join(row['linked_lessons'])}")
+                linked = ", ".join(_h(item) for item in row['linked_lessons'])
+                st.markdown(f"**Linked Lessons:** {linked}")
             if row.get('outcome_note'):
-                st.markdown(f"**Outcome:** {row['outcome_note']}")
+                st.markdown(f"**Outcome:** {_h(row['outcome_note'])}")
 
 
 def lesson_explorer_tab():
@@ -766,15 +917,15 @@ def lesson_explorer_tab():
         st.plotly_chart(fig, width='stretch')
     for _, row in filtered_df.iterrows():
         with st.expander(f"{row.get('title', 'Untitled')} - {row.get('status', 'N/A')}"):
-            st.markdown(f"**ID:** {row.get('id', 'N/A')}")
-            st.markdown(f"**Trigger:** {row.get('trigger', 'N/A')}")
-            st.markdown(f"**Recommendation:** {row.get('recommendation', 'N/A')}")
-            st.markdown(f"**Rationale:** {row.get('rationale', 'N/A')}")
-            st.markdown(f"**Confidence:** {row.get('confidence', 'N/A')}")
-            st.markdown(f"**Tags:** {', '.join(row.get('tags') or [])}")
-            st.markdown(f"**Used Count:** {row.get('times_applied', 0)}")
-            st.markdown(f"**Helped Count:** {row.get('times_helped', 0)}")
-            st.markdown(f"**Failed Count:** {row.get('times_failed', 0)}")
+            st.markdown(f"**ID:** {_h(row.get('id', 'N/A'))}")
+            st.markdown(f"**Trigger:** {_h(row.get('trigger', 'N/A'))}")
+            st.markdown(f"**Recommendation:** {_h(row.get('recommendation', 'N/A'))}")
+            st.markdown(f"**Rationale:** {_h(row.get('rationale', 'N/A'))}")
+            st.markdown(f"**Confidence:** {_h(row.get('confidence', 'N/A'))}")
+            st.markdown(f"**Tags:** {', '.join(_h(tag) for tag in (row.get('tags') or []))}")
+            st.markdown(f"**Used Count:** {_h(row.get('times_applied', 0))}")
+            st.markdown(f"**Helped Count:** {_h(row.get('times_helped', 0))}")
+            st.markdown(f"**Failed Count:** {_h(row.get('times_failed', 0))}")
             _lesson_edit_form(row)
 
 
@@ -787,16 +938,21 @@ def ascii_block(text, legend=None, large=False):
     a ``<pre>`` with an explicit stack (see ``.ascii-map``), escaped HTML, no
     wrapping, and horizontal scroll for wide layers.
     """
-    import html
-
-    body = html.escape(str(text or "").rstrip("\n"))
+    body = _h(str(text or "").rstrip("\n"))
     size = " ascii-map-lg" if large else ""
     st.markdown(f'<pre class="ascii-map{size}">{body}</pre>',
                 unsafe_allow_html=True)
     if legend:
-        note = html.escape(str(legend).rstrip("\n"))
+        note = _h(str(legend).rstrip("\n"))
         st.markdown(f'<pre class="ascii-map ascii-legend">{note}</pre>',
                     unsafe_allow_html=True)
+
+
+@_mutation_required
+def _edit_lesson(lesson_id, changes: dict, note: str = "") -> tuple[bool, str]:
+    from smartrim.lesson_store import update_lesson
+
+    return update_lesson(lesson_id, changes, note=note)
 
 
 def _lesson_edit_form(row):
@@ -807,8 +963,6 @@ def _lesson_edit_form(row):
     rewrite history or reset a track record. Every save is validated against the
     lesson schema *before* the file is touched, and recorded in the edit trail.
     """
-    from smartrim.lesson_store import update_lesson
-
     lesson_id = row.get("id")
     trigger = row.get("trigger") or {}
     if not isinstance(trigger, dict):
@@ -840,19 +994,23 @@ def _lesson_edit_form(row):
             value=", ".join(trigger.get("threats") or []))
         note = st.text_input("Note for the edit trail (optional)")
         if st.form_submit_button(f"Save {lesson_id}"):
-            ok, detail = update_lesson(lesson_id, {
-                "title": title,
-                "recommendation": recommendation,
-                "rationale": rationale,
-                "status": status,
-                "tags": tags,
-                "confidence": confidence,
-                "phases": phases,
-                "threats": threats,
-            }, note=note)
-            (st.success if ok else st.error)(detail)
-            if ok:
-                st.cache_data.clear()
+            try:
+                ok, detail = _edit_lesson(lesson_id, {
+                    "title": title,
+                    "recommendation": recommendation,
+                    "rationale": rationale,
+                    "status": status,
+                    "tags": tags,
+                    "confidence": confidence,
+                    "phases": phases,
+                    "threats": threats,
+                }, note=note)
+            except DashboardMutationDenied as e:
+                st.error(str(e))
+            else:
+                (st.success if ok else st.error)(detail)
+                if ok:
+                    st.cache_data.clear()
 
 
 def run_history_tab():
@@ -983,8 +1141,8 @@ def capabilities_tab():
                 badge = "🟢 allow" if recipe["policy"] == "allow" else "🟡 dry-run"
                 lines = ", ".join(recipe["tools"]) if recipe["tools"] else "no call steps"
                 st.markdown(
-                    f"**{recipe['id']}** {badge}<br><small>{recipe['description']}"
-                    f"<br>{recipe['steps']} step(s) · {lines}</small>",
+                    f"**{_h(recipe['id'])}** {badge}<br><small>{_h(recipe['description'])}"
+                    f"<br>{_h(recipe['steps'])} step(s) · {_h(lines)}</small>",
                     unsafe_allow_html=True)
     with right:
         st.subheader("Reflex whitelist")
@@ -994,9 +1152,10 @@ def capabilities_tab():
             for action in whitelist:
                 state = "⛔ gated" if action["gated"] else "▶ runnable"
                 runs = "dry-run" if action["dry_run"] else "live"
+                alerts = ", ".join(_h(alert) for alert in action["alerts"]) or "any"
                 st.markdown(
-                    f"**{action['id']}** — {state} <small>({runs})</small><br>"
-                    f"<small>alerts: {', '.join(action['alerts']) or 'any'}</small>",
+                    f"**{_h(action['id'])}** — {state} <small>({runs})</small><br>"
+                    f"<small>alerts: {alerts}</small>",
                     unsafe_allow_html=True)
 
     st.divider()
@@ -1011,24 +1170,32 @@ def capabilities_tab():
             valid = proposal.get("ok") and not proposal.get("errors")
             title = f"{'✅' if valid else '⚠️'} {proposal['id']}"
             with st.expander(title, expanded=not valid):
-                st.markdown(f"**Rationale:** {proposal.get('rationale') or '—'}")
-                st.markdown(f"**Evidence:** `{proposal.get('evidence') or '—'}`")
-                st.markdown(f"**Proposed by:** {proposal.get('proposed_by') or '—'}"
-                            f" · *{proposal.get('proposed_at') or '—'}*")
+                st.markdown(f"**Rationale:** {_h(proposal.get('rationale') or '—')}")
+                st.markdown(f"**Evidence:** `{_h(proposal.get('evidence') or '—')}`")
+                st.markdown(f"**Proposed by:** {_h(proposal.get('proposed_by') or '—')}"
+                            f" · *{_h(proposal.get('proposed_at') or '—')}*")
                 for error in proposal.get("errors") or []:
-                    st.error(error)
+                    st.error(_h(error))
                 key = proposal["id"]
                 if st.checkbox(f"Promote {key} (lands as dry-run)", key=f"promote-{key}") \
                         and st.button(f"Promote {key}", key=f"promote-btn-{key}"):
-                    ok, detail = _promote_proposal(key)
-                    (st.success if ok else st.error)(detail)
-                    st.cache_data.clear()
+                    try:
+                        ok, detail = _promote_proposal(key)
+                    except DashboardMutationDenied as e:
+                        st.error(str(e))
+                    else:
+                        (st.success if ok else st.error)(detail)
+                        st.cache_data.clear()
                 if st.checkbox(f"Reject {key}", key=f"reject-{key}"):
                     reason = st.text_input("Reason", key=f"reason-{key}")
                     if st.button(f"Reject {key}", key=f"reject-btn-{key}"):
-                        ok, detail = _reject_proposal(key, reason)
-                        (st.success if ok else st.error)(detail)
-                        st.cache_data.clear()
+                        try:
+                            ok, detail = _reject_proposal(key, reason)
+                        except DashboardMutationDenied as e:
+                            st.error(str(e))
+                        else:
+                            (st.success if ok else st.error)(detail)
+                            st.cache_data.clear()
 
     st.divider()
 
@@ -1046,6 +1213,7 @@ def capabilities_tab():
             width='stretch', height=260)
 
 
+@_mutation_required
 def _promote_proposal(proposal_id: str) -> tuple[bool, str]:
     from smartrim import capability_store
     from smartrim import registry as capability_registry
@@ -1057,6 +1225,7 @@ def _promote_proposal(proposal_id: str) -> tuple[bool, str]:
         return False, f"promote failed: {e}"
 
 
+@_mutation_required
 def _reject_proposal(proposal_id: str, reason: str) -> tuple[bool, str]:
     from smartrim import capability_store
 
@@ -1064,6 +1233,20 @@ def _reject_proposal(proposal_id: str, reason: str) -> tuple[bool, str]:
         return capability_store.reject(proposal_id, reason=reason)
     except Exception as e:
         return False, f"reject failed: {e}"
+
+
+@_mutation_required
+def _judge_blueprint(blueprint_id: str, outcome: str) -> tuple[bool, str]:
+    from smartrim import blueprints
+
+    return blueprints.judge(blueprint_id, outcome)
+
+
+@_mutation_required
+def _edit_blueprint(blueprint_id: str, changes: dict, note: str = "") -> tuple[bool, str]:
+    from smartrim.blueprints import edit
+
+    return edit(blueprint_id, changes, note=note)
 
 
 def blueprints_tab():
@@ -1101,13 +1284,14 @@ def blueprints_tab():
         label = (f"{badge} {blueprint.id} — {blueprint.section}{kind} "
                  f"({blueprint.outcome}, {counters})")
         with st.expander(label):
-            st.markdown(f"**{blueprint.title}**")
+            st.markdown(f"**{_h(blueprint.title)}**")
             if blueprint.description:
-                st.markdown(blueprint.description)
+                st.markdown(_h(blueprint.description))
+            tags = ", ".join(_h(tag) for tag in blueprint.tags) or "none"
+            source_day = blueprint.source_day if blueprint.source_day is not None else "?"
             st.markdown(
-                f"<small>source run `{blueprint.source_run or '?'}` · "
-                f"day {blueprint.source_day if blueprint.source_day is not None else '?'}"
-                f" · tags: {', '.join(blueprint.tags) or 'none'}</small>",
+                f"<small>source run `{_h(blueprint.source_run or '?')}` · "
+                f"day {_h(source_day)} · tags: {tags}</small>",
                 unsafe_allow_html=True)
             if blueprint.ascii:
                 ascii_block(blueprint.ascii, legend=blueprint.legend,
@@ -1116,18 +1300,26 @@ def blueprints_tab():
                 st.caption("No grid stored in this blueprint.")
             if blueprint.notes:
                 st.markdown("**Notes**")
-                st.markdown(blueprint.notes)
+                st.markdown(_h(blueprint.notes))
             key = blueprint.id
             if st.checkbox(f"Judge {key} as helped", key=f"bp-help-{key}") \
                     and st.button("helped", key=f"bp-help-btn-{key}"):
-                ok, detail = _blueprints.judge(key, "helped")
-                (st.success if ok else st.error)(detail)
-                st.cache_data.clear()
+                try:
+                    ok, detail = _judge_blueprint(key, "helped")
+                except DashboardMutationDenied as e:
+                    st.error(str(e))
+                else:
+                    (st.success if ok else st.error)(detail)
+                    st.cache_data.clear()
             if st.checkbox(f"Judge {key} as failed", key=f"bp-fail-{key}") \
                     and st.button("failed", key=f"bp-fail-btn-{key}"):
-                ok, detail = _blueprints.judge(key, "failed")
-                (st.success if ok else st.error)(detail)
-                st.cache_data.clear()
+                try:
+                    ok, detail = _judge_blueprint(key, "failed")
+                except DashboardMutationDenied as e:
+                    st.error(str(e))
+                else:
+                    (st.success if ok else st.error)(detail)
+                    st.cache_data.clear()
             _blueprint_edit_form(blueprint)
 
 
@@ -1141,7 +1333,7 @@ def _blueprint_edit_form(blueprint):
     editable, validated, and recorded in the edit trail.
     """
     from smartrim import blueprints as _blueprints
-    from smartrim.blueprints import EDITABLE_BLUEPRINT_FIELDS, edit
+    from smartrim.blueprints import EDITABLE_BLUEPRINT_FIELDS
 
     sections = sorted(_blueprints.SECTIONS)
     outcomes = list(_blueprints.OUTCOMES)
@@ -1167,14 +1359,18 @@ def _blueprint_edit_form(blueprint):
             if blueprint.section in sections else 0)
         note = st.text_input("Note for the edit trail (optional)")
         if st.form_submit_button(f"Save {blueprint.id}"):
-            ok, detail = edit(blueprint.id, {
-                "title": title, "description": description, "tags": tags,
-                "notes": notes, "kind": kind, "outcome": outcome,
-                "section": section,
-            }, note=note)
-            (st.success if ok else st.error)(detail)
-            if ok:
-                st.cache_data.clear()
+            try:
+                ok, detail = _edit_blueprint(blueprint.id, {
+                    "title": title, "description": description, "tags": tags,
+                    "notes": notes, "kind": kind, "outcome": outcome,
+                    "section": section,
+                }, note=note)
+            except DashboardMutationDenied as e:
+                st.error(str(e))
+            else:
+                (st.success if ok else st.error)(detail)
+                if ok:
+                    st.cache_data.clear()
     st.caption("Editable fields: " + ", ".join(EDITABLE_BLUEPRINT_FIELDS))
 
 
@@ -1190,7 +1386,7 @@ def survey_tab():
     st.caption(f"run {survey.get('run_id')} · day {survey.get('day')} · "
                f"{survey.get('timestamp')}")
     summary = _survey_summary_line(survey)
-    st.markdown(f"**{summary}**")
+    st.markdown(f"**{_h(summary)}**")
 
     layers = survey.get("ascii_layers") or {}
     if layers:
@@ -1220,10 +1416,12 @@ def survey_tab():
     st.subheader("Findings")
     if gaps:
         for gap in gaps:
-            st.markdown(f"- **{gap.get('title')}** "
-                        f"<small>(evidence `{gap.get('evidence')}`, "
-                        f"action `{gap.get('action') or 'none'}`)</small>",
-                        unsafe_allow_html=True)
+            st.markdown(
+                f"- **{_h(gap.get('title'))}** "
+                f"<small>(evidence `{_h(gap.get('evidence'))}`, "
+                f"action `{_h(gap.get('action') or 'none')}`)</small>",
+                unsafe_allow_html=True,
+            )
     else:
         st.info("No spatial findings in this survey.")
 
@@ -1249,13 +1447,27 @@ def debrief_viewer_tab():
     selected_debrief = st.selectbox("Select Debrief", options=debrief_options)
     if selected_debrief:
         debrief_content = next(d['content'] for d in debriefs if d['filename'] == selected_debrief)
-        st.markdown(debrief_content)
+        st.markdown(_h(debrief_content))
+
+
+@_mutation_required
+def _capture_timelapse(run_id: str):
+    from smartrim.timelapse import capture
+
+    return capture(run_id)
+
+
+@_mutation_required
+def _build_timelapse(run_id: str):
+    from smartrim.timelapse import build_gif
+
+    return build_gif(run_id)
 
 
 def timelapse_tab():
     st.header("🎞 Timelapse")
     try:
-        from smartrim.timelapse import build_gif, capture, list_captures
+        from smartrim.timelapse import list_captures
     except Exception as e:
         st.error(f"Timelapse module unavailable: {e}")
         return
@@ -1268,14 +1480,26 @@ def timelapse_tab():
     c1, c2 = st.columns(2)
     with c1:
         if st.button("📸 Capture now", width='stretch'):
-            r = capture(data['run_id'])
-            st.write(r)
-            st.cache_data.clear()
+            try:
+                r = _capture_timelapse(data['run_id'])
+            except DashboardMutationDenied as e:
+                st.error(str(e))
+            except Exception as e:
+                st.error(str(e))
+            else:
+                st.write(r)
+                st.cache_data.clear()
     with c2:
         if st.button("🎞 Build GIF", width='stretch'):
-            r = build_gif(data['run_id'])
-            st.write(r)
-            st.cache_data.clear()
+            try:
+                r = _build_timelapse(data['run_id'])
+            except DashboardMutationDenied as e:
+                st.error(str(e))
+            except Exception as e:
+                st.error(str(e))
+            else:
+                st.write(r)
+                st.cache_data.clear()
     files = data["files"]
     d = data["dir"]
     if not files:
@@ -1316,6 +1540,9 @@ def main():
             st.session_state.theme = theme
             st.rerun()
         st.divider()
+        st.markdown("### Write access")
+        _mutation_auth_panel()
+        st.divider()
         # Session details (moved from top bar)
         try:
             gs = get_live_game_state()
@@ -1332,10 +1559,10 @@ def main():
             reflex = "● live" if _reflex_enabled() else "○ off"
             dry = "dry" if _reflex_dry_run() else "LIVE"
             st.markdown("### Session")
-            st.markdown(f"**Day {day}** · Hour {hour} · {temp}°C")
-            st.markdown(f"{storyteller} · {difficulty}")
+            st.markdown(f"**Day {_h(day)}** · Hour {_h(hour)} · {_h(temp)}°C")
+            st.markdown(f"{_h(storyteller)} · {_h(difficulty)}")
             st.markdown(f"{paused} · reflex {reflex} ({dry})")
-            st.markdown(f"Colonists: {gs.get('colonistCount', '?')}")
+            st.markdown(f"Colonists: {_h(gs.get('colonistCount', '?'))}")
         else:
             st.markdown("### Session")
             st.error("Game not connected")

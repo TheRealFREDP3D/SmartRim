@@ -151,7 +151,12 @@ MOD_TOKEN: str = load_mod_token()
 POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
 MCP_DELAY: float = float(os.getenv("MCP_DELAY", "0.15"))
 
-BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Editable/source installs keep durable data next to the checkout. Wheel installs
+# deliberately do not copy mutable lesson/wiki/capability stores into site-packages:
+# point SMARTRIM_DATA_DIR at a writable checkout/data directory instead.
+_SOURCE_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_configured_data_dir = os.getenv("SMARTRIM_DATA_DIR", "").strip()
+BASE_DIR: str = os.path.abspath(_configured_data_dir) if _configured_data_dir else _SOURCE_BASE_DIR
 
 # ---------- Storage layout ----------
 # memory/  = durable knowledge (committed): lessons, wiki cache, docs, rubrics.
@@ -164,6 +169,7 @@ MONITOR_PID_FILE: str = os.path.join(CONTROL_DIR, "monitor.pid")
 MONITOR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.log")
 MONITOR_ERR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.err.log")
 MONITOR_STARTUP_LOCK: str = os.path.join(CONTROL_DIR, "monitor.startup.lock")
+MONITOR_LOCK_FILE: str = os.path.join(CONTROL_DIR, "monitor.lock")
 REFLEX_LOCK_FILE: str = os.path.join(CONTROL_DIR, "reflex.lock")
 REFLEX_PAUSE_FILE: str = os.path.join(CONTROL_DIR, "reflex_pause.json")
 HUMAN_ACTION_FILE: str = os.path.join(CONTROL_DIR, "last_human_action.json")

@@ -133,16 +133,29 @@ The four loaders live in `data.py` (UI-framework-free), so the TUI can reuse
 them and `tests/test_dashboard_capabilities.py` can exercise them without
 Streamlit.
 
+## Write access and rendering safety
+- Dynamic values interpolated into raw HTML are escaped through
+  `dashboard_security.escape_html()`; static CSS/templates remain trusted HTML.
+- Mutations are guarded at their executable boundaries by
+  `dashboard_security.authorize_mutation()`. Writes require a loopback Streamlit
+  bind and `SMARTRIM_DASHBOARD_TOKEN`, supplied as a Bearer header or the
+  password-masked sidebar session field.
+- `SMARTRIM_DASHBOARD_ALLOW_REMOTE=1` is required for authenticated non-loopback
+  writes. Missing/ambiguous configuration fails closed while read-only views
+  remain available.
+- `data.py` readers retry transient JSON failures and skip malformed JSONL lines,
+  so concurrent partial writes do not abort the whole UI.
+
 ## Launch
 ```bash
 pip install -e ".[dashboard]"
-streamlit run src/smartrim/dashboard.py
+streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1
 # or
 .\start-dashboard.ps1
 ```
 
 ## Notes
-- 1377 lines with inline CSS
+- Ten tabs; the tab order in `main()` is Command Center, Live Monitor, Capability
 - Ten tabs; the tab order in `main()` is Command Center, Live Monitor, Capability
   Surface, Survey, Blueprints, Timelapse, Advice Browser, Lesson Explorer, Run
   History, Debrief Viewer

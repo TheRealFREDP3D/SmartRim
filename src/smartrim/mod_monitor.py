@@ -7,7 +7,6 @@ inside the game and exposes colony state, mode, and UI endpoints.
 import time
 from typing import Any
 
-from smartrim import config
 from smartrim.in_game_ui import InGameUI
 from smartrim.mod_client import ModClient, ModError
 from smartrim.task_list import TaskList

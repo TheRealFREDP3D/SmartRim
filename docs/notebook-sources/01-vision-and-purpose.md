@@ -48,7 +48,7 @@ The third claim is why the architecture looks the way it does. Autonomy is the
 ## Design principles (the ones the code actually follows)
 
 - **The game tool surface is data, not code.** RimMolt answers `tools/list` with
-  114 tools. SmartRim introspects that catalog and overlays a policy file
+  a version-dependent tool catalog. SmartRim introspects that catalog and overlays a policy file
   instead of maintaining a hand-written allow-list that rots the moment the mod
   updates. Reads are classified by naming convention, writes default to dry-run,
   and a short `forbid` list covers session-level operations.

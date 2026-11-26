@@ -1,8 +1,10 @@
 """Simple read-only MCP server for RimWorld game state.
 
-This server replaces the RimMold MCP server with a minimal interface that only
-exposes read-only tools for observing the colony. It does NOT provide any
-tools for controlling the colony (no build, order_pawn, designate, etc.).
+This server provides a minimal stdio interface for observing the colony. It
+does NOT provide any tools for controlling the colony (no build, order_pawn,
+designate, etc.). The legacy unauthenticated HTTP/SSE transport is disabled:
+stdio avoids both an exposed network listener and a collision with RimMolt's
+default HTTP port.
 
 Tools exposed:
 - get_status: Full game status including bundled colonists and alerts
@@ -26,14 +28,16 @@ import logging
 import sys
 from typing import Any
 
-from mcp.server import Server
-from mcp.server.lowlevel.server import ServerRequestContext
-from mcp.server.sse import SseServerTransport
+from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
-from starlette.applications import Starlette
-from starlette.responses import Response
-from starlette.routing import Mount, Route
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    TextContent,
+    Tool,
+)
 
 from smartrim.counselor import (
     alerts as counselor_alerts,
@@ -86,52 +90,52 @@ TOOLS = [
     Tool(
         name="get_status",
         description="Get full game status including bundled colonists and alerts",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="get_conditions",
         description="Get current game conditions (date, weather, temperature)",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="list_colonists",
         description="List all colonists with health, mood, jobs",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="get_alerts",
         description="Get active alerts and letters",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="get_resources",
         description="Get stockpiled resources and wealth",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="get_research",
         description="Get research status",
-        inputSchema={"type": "object", "properties": {"list": {"type": "string"}}},
+        input_schema={"type": "object", "properties": {"list": {"type": "string"}}},
     ),
     Tool(
         name="get_map",
         description="Get map overview (biome, size, name)",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="list_zones",
         description="List all zones",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="list_power_grids",
         description="Get power grid status",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="list_things",
         description="List things on map with optional filters",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "def_name": {"type": "string"},
@@ -148,7 +152,7 @@ TOOLS = [
     Tool(
         name="inspect_thing",
         description="Inspect a thing at coordinates or by ID",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "x": {"type": "integer"},
@@ -160,7 +164,7 @@ TOOLS = [
     Tool(
         name="get_area",
         description="Get area info (terrain, zones, things)",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": {
                 "minX": {"type": "integer"},
@@ -178,12 +182,12 @@ TOOLS = [
     Tool(
         name="get_world",
         description="Get world info",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="list_wildlife",
         description="List wildlife on map",
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
 ]
 
@@ -196,14 +200,14 @@ def _tool_result(result: Any) -> list[TextContent]:
 
 
 async def _list_tools(
-    context: ServerRequestContext, params: Any | None
+    context: ServerRequestContext, params: PaginatedRequestParams | None
 ) -> ListToolsResult:
     """List all available read-only tools."""
     return ListToolsResult(tools=TOOLS)
 
 
 async def _call_tool(
-    context: ServerRequestContext, params: Any
+    context: ServerRequestContext, params: CallToolRequestParams
 ) -> CallToolResult:
     """Handle tool calls - all read-only."""
     name = params.name
@@ -256,16 +260,22 @@ async def _call_tool(
             result = counselor_wildlife()
         else:
             return CallToolResult(
-                content=[TextContent(type="text", text=json.dumps({"error": f"Unknown tool: {name}"}))]
+                content=[
+                    TextContent(type="text", text=json.dumps({"error": f"Unknown tool: {name}"}))
+                ],
+                is_error=True,
             )
 
-        content = _tool_result(result)
-        return CallToolResult(content=content)
+        result_is_error = isinstance(result, dict) and bool(
+            result.get("error") or result.get("ok") is False or result.get("success") is False
+        )
+        return CallToolResult(content=_tool_result(result), is_error=result_is_error)
 
     except Exception as e:
         logger.exception(f"Tool {name} failed")
         return CallToolResult(
-            content=[TextContent(type="text", text=json.dumps({"error": str(e)}))]
+            content=[TextContent(type="text", text=json.dumps({"error": str(e)}))],
+            is_error=True,
         )
 
 
@@ -275,30 +285,6 @@ server = Server(
     on_call_tool=_call_tool,
 )
 
-sse = SseServerTransport("/messages/")
-
-
-async def handle_sse(request):
-    """Handle SSE connection."""
-    async with sse.connect_sse(request.scope, request.receive, request._send) as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
-
-
-async def handle_messages(request):
-    """Handle POST messages."""
-    return await sse.handle_post_message(request.scope, request.receive, request._send)
-
-
-def create_http_app() -> Starlette:
-    """Create the Starlette app for HTTP/SSE transport."""
-    return Starlette(
-        routes=[
-            Route("/sse", handle_sse, methods=["GET"]),
-            Route("/messages/", handle_messages, methods=["POST"]),
-            Mount("/", app=Response("SmartRim Read-Only MCP Server", media_type="text/plain")),
-        ]
-    )
-
 
 async def run_stdio():
     """Run the MCP server over stdio."""
@@ -306,30 +292,27 @@ async def run_stdio():
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
-async def run_http(host: str = "localhost", port: int = 8787):
-    """Run the MCP server over HTTP/SSE."""
-    import uvicorn
-    app = create_http_app()
-    config = uvicorn.Config(app, host=host, port=port, log_level="info")
-    server = uvicorn.Server(config)
-    await server.serve()
-
-
-def main():
-    """Main entry point - supports stdio (default) or HTTP."""
+def main(argv=None) -> int:
+    """Run the stdio server; reject the removed HTTP/SSE transport explicitly."""
     import argparse
-    parser = argparse.ArgumentParser(description="SmartRim Read-Only MCP Server")
-    parser.add_argument("--http", action="store_true", help="Run as HTTP/SSE server")
-    parser.add_argument("--host", default="localhost", help="Host for HTTP server")
-    parser.add_argument("--port", type=int, default=8787, help="Port for HTTP server")
-    args = parser.parse_args()
-
     import asyncio
+
+    parser = argparse.ArgumentParser(description="SmartRim Read-Only MCP Server (stdio only)")
+    parser.add_argument(
+        "--http",
+        action="store_true",
+        help="legacy HTTP/SSE transport (disabled)",
+    )
+    args = parser.parse_args(argv)
     if args.http:
-        asyncio.run(run_http(args.host, args.port))
-    else:
-        asyncio.run(run_stdio())
+        parser.error(
+            "the legacy HTTP/SSE transport is disabled; "
+            "run this read-only server over stdio instead"
+        )
+
+    asyncio.run(run_stdio())
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -84,8 +84,10 @@ the debrief bundle reported `biome: unknown` for a run whose map was one call
 away. A failed `get_map` degrades lesson scoping; it never blocks the run.
 
 ## Locking
-- PID file: `runtime/control/monitor.pid`
-- Stale PID detection (Windows via `ctypes`, Unix via `os.kill(pid, 0)`)
+- Launchers use `runtime/control/monitor.startup.lock` as a short-lived directory.
+- The running monitor uses the separate OS-backed `runtime/control/monitor.lock`.
+- `runtime/control/monitor.pid` records status/diagnostics; stale PID detection is
+  Windows-safe (`ctypes`) and uses `os.kill(pid, 0)` on Unix.
 
 ## Alert Categories (from `run_reflex_checks`)
 - `downed`, `mood_extreme`, `mood_major`, `mood_minor`, `health`

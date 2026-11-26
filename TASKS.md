@@ -71,18 +71,23 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 
 ## 7. Repair CI, packaging, schemas, UI, and launchers
 
-- [ ] Fix all Ruff violations and keep CI green.
-- [ ] Declare core runtime dependencies and package required data, or explicitly restrict distribution to editable installs.
-- [ ] Add clean core-install, extras-install, wheel-install, and C# build jobs.
-- [ ] Mark shell scripts executable in Git.
-- [ ] Reconcile and enforce JSON Schemas against tracked data and every writer.
-- [ ] Escape dashboard HTML and bind write-capable UIs to loopback with authentication.
-- [ ] Make dashboard loaders tolerate concurrent partial writes.
-- [ ] Restore player pause/window state during timelapse and sanitize capture labels.
-- [ ] Fix startup-lock cleanup, process scoping, cwd handling, and developer-specific launcher paths.
-- [ ] Repair or disable the simple MCP HTTP transport, CLI wrapper, self-proxy default, and argument forwarding.
-- [ ] Fix TUI workflow portability/process inspection.
-- [ ] Reconcile README, `.env.example`, module docs, action counts, and safety descriptions; ignore `.mcp.json`.
+- [x] Fix all Ruff violations and keep CI green.
+- [x] Declare core runtime dependencies and package required data, or explicitly restrict distribution to editable installs.
+- [x] Add clean core-install, extras-install, wheel-install, and C# build jobs.
+- [x] Mark shell scripts executable in Git.
+- [x] Reconcile and enforce JSON Schemas against tracked data and every writer.
+- [x] Escape dashboard HTML and bind write-capable UIs to loopback with authentication.
+- [x] Make dashboard loaders tolerate concurrent partial writes.
+- [x] Restore player pause/window state during timelapse and sanitize capture labels.
+- [x] Fix startup-lock cleanup, process scoping, cwd handling, and developer-specific launcher paths.
+- [x] Repair or disable the simple MCP HTTP transport, CLI wrapper, self-proxy default, and argument forwarding.
+- [x] Fix TUI workflow portability/process inspection.
+- [x] Reconcile README, `.env.example`, module docs, action counts, and safety descriptions; ignore `.mcp.json`.
+
+> Validated 2026-11-26: 1152 tests passed, 3 skipped; global Ruff, compilation,
+> lesson/schema validation, and diff checks passed. A clean Python 3.13 wheel
+> build/install passed with `SMARTRIM_DATA_DIR`, and the portable C# build against
+> published RimWorld reference assemblies completed with zero errors.
 
 ## 8. Harden the test suite
 

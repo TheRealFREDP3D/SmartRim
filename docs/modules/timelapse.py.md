@@ -36,10 +36,13 @@ ever created under that name.
 `capture()` finds the region covering all colonists (`list_colonists` →
 `get_pawn` per colonist) with a 35-cell margin, falling back to a 120x120 box
 around the map centre when no positions are available, then calls
-`screenshot(x, z, w, h, include_ui=False)`. It closes any pausing dialog the
-screenshot tool leaves behind (`list_windows` → `window_action close`, then
-`set_speed unpause`), downsizes the PNG to at most 1024px with Pillow (or copies it
-when Pillow is missing), and records day/hour from `get_status`/`get_conditions`.
+`screenshot(x, z, w, h, include_ui=False)`. Before capture it snapshots pause,
+time speed, and open windows. Cleanup runs in `finally`: it closes only newly
+opened, identifiable screenshot-save dialogs, leaves unrelated or ambiguous
+player windows alone, and restores the prior pause/speed through the gated
+`set_speed` tool. Cleanup refusals are returned as `cleanup_error` rather than
+bypassing policy. The PNG is downsized to at most 1024px with Pillow (or copied
+when Pillow is missing), and day/hour are recorded from game state.
 
 ## Data files
 - Writes: `runtime/<run>/timelapse/<label|capture-YYYYmmdd-HHMMSS>.png` and
@@ -61,6 +64,10 @@ when Pillow is missing), and records day/hour from `get_status`/`get_conditions`
   still listed.
 - Every MCP failure inside `capture()` is caught and returned as `{"error": ...}`
   rather than raised: a timelapse that fails must not take the monitor with it.
+- Capture labels are single safe filename components; traversal, absolute/drive/UNC
+  paths, control characters, and Windows device names are rejected. Collisions get
+  a numeric suffix instead of overwriting an earlier frame.
+- Index updates are atomic and serialized across processes.
 
 ## CLI
 ```bash
@@ -71,4 +78,5 @@ python -m smartrim.timelapse status
 ```
 
 ## Notes
-- 299 lines
+- Capture cleanup is best-effort and policy-gated; inspect `cleanup_error` when a
+  screenshot succeeds but the game state could not be fully restored.

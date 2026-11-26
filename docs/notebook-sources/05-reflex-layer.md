@@ -32,7 +32,7 @@ action runs: a `forbid`ed tool makes the action *skip*, and a `dry-run` tool
 *demotes* a live action to a dry run. That is the whole reason the whitelist
 moved out of Python — policy now has a place to act per action, not per module.
 
-## The 11 shipped actions
+## The 15 shipped actions
 
 | Id | What it does |
 |---|---|
@@ -40,25 +40,33 @@ moved out of Python — policy now has a place to act per action, not per module
 | `designate-firefighting` | Designate the fire area so colonists fight it |
 | `assign-beds-to-unassigned` | Assign an unowned bed to each unassigned colonist |
 | `ensure-beds` | Build beds for unassigned colonists (recipe) |
+| `ensure-beds-when-short` | Build the actual bed deficit reported by the game |
 | `ensure-walls` | Build a choke line when the colony has no walls (recipe) |
-| `ensure-stockpile` | Designate a stockpile when none exists (recipe) |
-| `ensure-power` | Say a reminder (needs research + a manual layout) |
+| `ensure-stockpile` | Create an indoor stockpile when none exists (recipe) |
+| `idle-ensure-food-supply` | Start farming/cooking early on the idle-colonist signal |
+| `ensure-work-types` | Restore skill-appropriate baseline work priorities |
+| `ensure-power` | Place a fueled generator through the power recipe |
+| `equip-unarmed-combatant` | Equip a real weapon already owned by the colony |
 | `rescue-downed` | Rescue a downed colonist |
 | `prioritize-treatment` | Prioritise medical treatment |
-| `ensure-food-supply` | Farm zone + a cooking bill (recipe) |
+| `ensure-food-supply` | Farm, cook, and store food safely (recipes) |
 | `set-research-project` | Pick the next research project |
+
+All 15 entries set `dry_run: false`; the global `REFLEX_KILL=1` and
+`REFLEX_DRY_RUN=1` defaults are what keep a fresh installation inert.
 
 ## Gating, in order
 
 1. **Alerts or synthesized gaps** — infrastructure gaps the game never warns
    about come from `situation.infra_gaps()`, shared with the planner board.
-2. **Policy** — the registry verdict for each declared tool.
-3. **Preconditions** — `reflex_preconditions.py` predicate table (e.g. is there
-   actually a bed to assign?).
-4. **Kill switch / dry-run** — `REFLEX_KILL=1` (default) disables everything;
-   `REFLEX_DRY_RUN=1` (default) records intents instead of calling.
-5. **Human-action window** — a recorded human action defers reflex for 60s.
-6. **Then act, then say, then audit** — every outcome lands in
+2. **Kill switch and operator pause** — `REFLEX_KILL=1` (default) disables
+   autonomous writes; the one-in-game-day pause is checked next.
+3. **OS-backed exclusion lock** — only one reflex actor may evaluate at a time.
+4. **Human-action window** — a recorded human action defers reflex for 60s.
+5. **Policy** — the registry verdict for each declared tool.
+6. **Preconditions** — `reflex_preconditions.py` predicate table.
+7. **Dry-run** — `REFLEX_DRY_RUN=1` (default) records intents instead of calling.
+8. **Then act, say, and audit** — every outcome lands in
    `runtime/<run>/actions.jsonl` with the precondition result, dry-run flag and
    `skipped_reason`.
 

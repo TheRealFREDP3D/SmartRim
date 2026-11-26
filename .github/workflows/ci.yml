@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    name: ruff + pytest + lessons-validate
+    name: ruff + pytest + lessons-validate (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -24,11 +24,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
+      - name: Install editable development package
         run: |
           python -m pip install --upgrade pip
-          pip install -e .[dev]
-          pip install pyyaml
+          python -m pip install -e ".[dev]"
 
       - name: Run ruff lint
         run: python -m ruff check
@@ -38,3 +37,80 @@ jobs:
 
       - name: Validate lessons.jsonl
         run: python -m smartrim.situation validate
+
+      - name: Validate tracked JSON schemas
+        run: python -m smartrim.schema_validation
+
+  core-install:
+    name: clean core install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install only declared core dependencies
+        run: |
+          python -m venv .core-venv
+          .core-venv/bin/python -m pip install --upgrade pip
+          .core-venv/bin/python -m pip install .
+      - name: Import core modules and validate external data
+        env:
+          SMARTRIM_DATA_DIR: ${{ github.workspace }}
+        run: |
+          .core-venv/bin/python -c "import smartrim.config, smartrim.monitor, smartrim.tasks, smartrim.outcomes"
+          .core-venv/bin/python -m smartrim.situation validate
+          .core-venv/bin/python -m smartrim.schema_validation
+
+  extras-install:
+    name: clean optional extras install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dashboard, TUI, timelapse, and cloud extras
+        run: |
+          python -m venv .extras-venv
+          .extras-venv/bin/python -m pip install --upgrade pip
+          .extras-venv/bin/python -m pip install ".[dashboard,tui,timelapse,cloud]"
+      - name: Import optional integrations
+        run: |
+          .extras-venv/bin/python -c "import streamlit, pandas, plotly, textual, PIL, openai, anthropic"
+
+  wheel-install:
+    name: build and install wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build wheel and source distribution
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Install wheel into a clean environment
+        run: |
+          python -m venv .wheel-venv
+          .wheel-venv/bin/python -m pip install --upgrade pip
+          .wheel-venv/bin/python -m pip install dist/*.whl
+      - name: Smoke test installed wheel with an explicit mutable data directory
+        env:
+          SMARTRIM_DATA_DIR: ${{ github.workspace }}
+        run: |
+          .wheel-venv/bin/python -c "import smartrim.config, smartrim.monitor; print(smartrim.config.BASE_DIR)"
+          .wheel-venv/bin/python -m smartrim.situation validate
+          .wheel-venv/bin/python -m smartrim.schema_validation
+
+  mod-build:
+    name: C# mod build with RimWorld reference assemblies
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Restore and build
+        run: dotnet build SmartRimMod\SmartRimMod.csproj --configuration Release

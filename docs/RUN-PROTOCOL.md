@@ -23,15 +23,19 @@ Day counting: the run starts on the 1st day (`daysPassed` = 0). Ten full days mu
 2. Start the run's monitor with a fresh run id. Evaluation runs alternate adviser on, then off.
 
    ```powershell
-   $env:RUN_ID = "run-NNN-adv-cassandra"   # NNN = next run number
    .\start-monitor.ps1                     # adviser on: pauses and logs advice
    .\start-monitor.ps1 -ObserveOnly        # adviser off: snapshots only, no pause, no advice
    ```
 
+   Leave `RUN_ID` unset. The monitor allocates the next `run-NNN-adv` or
+   `run-NNN-obs` id and publishes it in `runtime/control/active.json`.
+
    Optional third mode — reflex actor (Layer 2, opt-in): set `REFLEX_KILL=0` in `.env` before starting
    the monitor. Reflex actions then run after urgent-alert detection, guarded by the strict safety order
-   (REFLEX_KILL → REFLEX_PAUSE one in-game day → REFLEX_LOCK PID file → 60s human-action window →
-   preconditions → dry-run → say intent → execute → `runtime/<run>/actions.jsonl` audit). Reflex actions do
+   (REFLEX_KILL → REFLEX_PAUSE one in-game day → OS-backed REFLEX_LOCK → 60s human-action window →
+   registry policy → preconditions → dry-run → say intent → execute → `runtime/<run>/actions.jsonl` audit).
+   Live writes require both `REFLEX_KILL=0` and `REFLEX_DRY_RUN=0`; counselor direct control uses the same gates.
+   Reflex actions do
    not increment `auto_pauses` and do not write `advice_log` records; they are tracked separately.
    Reflex runs record `arm: "reflex"` on the run-end marker for evaluation comparison against `on`/`off`.
    Manage the pause with `python -m smartrim.cli reflex pause|resume|status`.

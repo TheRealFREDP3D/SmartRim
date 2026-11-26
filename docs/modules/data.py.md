@@ -82,7 +82,10 @@ registry = data.load_capability_registry()
   loaders degrade rather than raising at import time.
 - Loaders never create directories — reading state must not leave an empty
   `runtime/<run>/timelapse` behind.
+- JSON reads retry briefly and skip permanently malformed files; JSONL readers
+  keep valid object records around malformed/trailing lines and invalid bytes.
+- Dismissals and memory-edit records use the shared locked `action_ledger`
+  append API rather than unlocked file appends.
 
 ## Notes
-- 512 lines
 - Module-level docstring is the contract: no UI framework imports here, ever

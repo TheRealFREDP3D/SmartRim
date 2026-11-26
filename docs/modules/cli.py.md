@@ -98,6 +98,16 @@ These write to `runtime/control/last_human_action.json` (`config.HUMAN_ACTION_FI
 | `capability promote <id> [--allow]` | Promote a proposal into the recipe store |
 | `capability reject <id> --reason TEXT` | Reject a proposal, keeping it with a reason |
 
+### Optional read-only MCP server
+
+| Command | Description |
+|---------|-------------|
+| `mcp-server` | Start the minimal read-only MCP server over stdio |
+
+Install the optional SDK with `pip install '.[mcp-server]'`. Arguments are forwarded
+unchanged. The legacy HTTP/SSE transport and port-8787 self-proxy are disabled;
+`mcp-server --http` exits with an explicit error.
+
 ---
 
 ## Usage Examples

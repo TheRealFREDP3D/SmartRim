@@ -24,7 +24,8 @@ class TestOutcomes(unittest.TestCase):
         # seed one open advice record linked to L-0001
         rec = {"advice_id": "adv-1", "run_id": "r1", "status": "open", "trigger": "reflex",
                "severity": "urgent", "situation": "Food stock low", "actions": [],
-               "linked_lessons": ["L-0001"], "auto_paused": True, "timestamp": "t"}
+               "snapshot_day": "day-1", "linked_lessons": ["L-0001"],
+               "auto_paused": True, "timestamp": "2026-11-05T12:00:00"}
         with open(advice_log.ADVICE_FILE, "w") as f:
             f.write(json.dumps(rec) + "\n")
 
@@ -72,7 +73,8 @@ class TestOutcomes(unittest.TestCase):
     def test_expired_when_risk_cleared(self):
         rec = {"advice_id": "adv-2", "run_id": "r1", "status": "open", "trigger": "reflex",
                "severity": "warning", "situation": "Some risk", "actions": [],
-               "linked_lessons": [], "auto_paused": False, "timestamp": "t"}
+               "snapshot_day": "day-1", "linked_lessons": [],
+               "auto_paused": False, "timestamp": "2026-11-05T12:00:00"}
         with open(advice_log.ADVICE_FILE, "a") as f:
             f.write(json.dumps(rec) + "\n")
         summary = {"food_days": 10, "medicine_count": 10, "min_mood": 50, "resources": {}}
@@ -87,7 +89,8 @@ class TestOutcomes(unittest.TestCase):
             # reset advice to open each time
             rec = {"advice_id": f"adv-{_}", "run_id": "r1", "status": "open", "trigger": "reflex",
                    "severity": "urgent", "situation": "Food stock low", "actions": [],
-                   "linked_lessons": ["L-0001"], "auto_paused": True, "timestamp": "t"}
+                   "snapshot_day": "day-1", "linked_lessons": ["L-0001"],
+                   "auto_paused": True, "timestamp": "2026-11-05T12:00:00"}
             with open(advice_log.ADVICE_FILE, "a") as f:
                 f.write(json.dumps(rec) + "\n")
         summary = {"food_days": 1, "medicine_count": 10, "min_mood": 50, "resources": {}}
@@ -123,7 +126,7 @@ class TestVerdictSemantics(unittest.TestCase):
     def _seed(self, **overrides):
         rec = {"advice_id": "adv-1", "run_id": "r1", "status": "open", "trigger": "reflex",
                "severity": "warning", "situation": "Some risk", "actions": [],
-               "linked_lessons": ["L-0001"], "auto_paused": False,
+               "snapshot_day": "day-1", "linked_lessons": ["L-0001"], "auto_paused": False,
                "timestamp": "2026-11-05T12:00:00"}
         rec.update(overrides)
         with open(advice_log.ADVICE_FILE, "a") as f:

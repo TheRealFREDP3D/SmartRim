@@ -89,7 +89,8 @@ loop stays one writer per artifact. Each finished task is judged **once**:
 |---|---|---|
 | resolved **and** the sidecar executed its action | `helped` | `times_helped` +1, confidence +0.1 |
 | resolved but nothing ran (the human or the game fixed it) | `expired` | none — not evidence |
-| expired after `RETRY_CAP` attempts | `failed` | `times_failed` +1, confidence −0.15, `needs_review` after 3 |
+| expired after `RETRY_CAP` with no executed action | `expired` | none — refusal/dry-run exhaustion is not evidence |
+| expired after `RETRY_CAP` and an action executed | `failed` | `times_failed` +1, confidence −0.15, `needs_review` after 3 |
 | expired by age | `expired` | none |
 
 The verdict is written to `advice.jsonl` as a `trigger: "planner"` record, so the
