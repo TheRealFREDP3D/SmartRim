@@ -79,7 +79,11 @@ namespace SmartRimMod
                     bool paused = ticks.CurTimeSpeed == TimeSpeed.Paused;
                     if (paused != shouldPause)
                         return RpcRegistry.ErrorResponse("Game did not accept the pause state");
-                    return RpcRegistry.SuccessResponse(new JObject { ["paused"] = paused });
+                    return RpcRegistry.SuccessResponse(new JObject
+                    {
+                        ["paused"] = paused,
+                        ["timeSpeed"] = ticks.CurTimeSpeed.ToString()
+                    });
                 }, 10000);
                 return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }

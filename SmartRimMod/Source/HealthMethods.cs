@@ -33,6 +33,12 @@ namespace SmartRimMod
                     Map map = Find.CurrentMap;
                     string mode = SmartRimModClass.Settings.GetCounselorMode(map);
 
+                    var capabilities = new JArray();
+                    foreach (var method in RpcRegistry.GetRegisteredMethods())
+                    {
+                        capabilities.Add(method);
+                    }
+
                     var health = new JObject
                     {
                         ["version"] = "0.1.0",
@@ -42,6 +48,8 @@ namespace SmartRimMod
                         ["serverEnabled"] = SmartRimModClass.Settings.ServerEnabled,
                         ["frameCount"] = MainThreadQueue.FrameCount,
                         ["mainThreadAlive"] = MainThreadQueue.MainThreadAlive,
+                        ["apiVersion"] = 2,
+                        ["capabilities"] = capabilities,
                     };
 
                     if (map != null)
@@ -57,7 +65,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(health);
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {

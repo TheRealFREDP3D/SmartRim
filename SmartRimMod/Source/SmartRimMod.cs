@@ -397,5 +397,10 @@ namespace SmartRimMod
         {
             return new JObject { ["ok"] = false, ["error"] = message };
         }
+
+        public static IEnumerable<string> GetRegisteredMethods()
+        {
+            return _methods.Keys;
+        }
     }
 }
