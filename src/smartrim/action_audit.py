@@ -1,11 +1,10 @@
 """Append-only audit ledger for low-level game tool calls."""
 
-import json
 import os
 import threading
 from datetime import datetime
 
-from smartrim import config
+from smartrim import action_ledger, config
 from smartrim.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -46,8 +45,7 @@ def record_action(
     }
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        line = json.dumps(record, default=str, sort_keys=True)
-        with _LOCK, open(path, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        with _LOCK:
+            action_ledger.append(path, record)
     except (OSError, TypeError, ValueError) as exc:
         logger.warning("action audit write failed for %s: %s", tool, exc)

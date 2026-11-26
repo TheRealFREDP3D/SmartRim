@@ -369,8 +369,9 @@ def _safe_gap(predicate, game_state):
 def rank_actions(alerts, situation, lessons_list, limit=5, store=None, use_semantic_search=True):
     """Rank actions from alerts + retrieved lessons. Deterministic.
 
-    Returns list of action dicts: {rank, action, rationale, estimated_time, auto_paused}.
-    Also returns the list of linked lesson ids.
+    Returns list of action dicts: {rank, action, rationale, estimated_time,
+    auto_paused, lesson_id}. Also returns the list of linked lesson ids. The
+    per-action id is what lets planner fallback tasks retain real lineage.
 
     Args:
         alerts: List of alert dicts
@@ -460,6 +461,9 @@ def rank_actions(alerts, situation, lessons_list, limit=5, store=None, use_seman
                 "rationale": c["rationale"],
                 "estimated_time": c["estimated_time"],
                 "auto_paused": False,
+                # Preserve provenance through deterministic planner fallback;
+                # dropping it here left every advice-derived task unlinked.
+                "lesson_id": c["lesson_id"],
             }
         )
 

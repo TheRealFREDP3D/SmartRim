@@ -27,6 +27,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from smartrim import action_controls, advice_log, config, situation
+from smartrim.file_lock import exclusive_lock
 
 BOARD_FILE = "tasks.json"
 
@@ -102,6 +103,11 @@ class Task:
     # A layout this task builds on, when the plan follows a blueprint.
     blueprint_ref: str = ""
 
+    def __post_init__(self):
+        # The dataclass is also constructed directly by older callers. Keep the
+        # lineage invariant at the object boundary, not only in make_task().
+        self.lesson_ids = _clean_lesson_ids(self.lesson_ids)[0]
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -118,8 +124,7 @@ class Task:
             task.status = STATUS_OPEN
         if task.tier not in TIER_ORDER:
             task.tier = "normal"
-        if not isinstance(task.lesson_ids, list):
-            task.lesson_ids = []
+        task.lesson_ids = _clean_lesson_ids(task.lesson_ids)[0]
         return task
 
 
@@ -135,21 +140,39 @@ def _env_flag(name, default):
 
 
 def _normalize(text) -> str:
-    return re.sub(r"\s+", " ", str(text or "").strip().lower())
-
-
-def evidence_key(category, evidence) -> str:
-    """Stable dedupe key: category + normalized evidence, hashed."""
-    digest = hashlib.sha1(
-        f"{_normalize(category)}|{_normalize(evidence)}".encode()
-    ).hexdigest()
-    return digest[:12]
+    # Zero is a meaningful coordinate (and False is a meaningful scalar), not
+    # missing data. Only None collapses to an empty identity component.
+    value = "" if text is None else str(text)
+    return re.sub(r"\s+", " ", value.strip().lower())
 
 
 # Arguments that name *what* an action would touch. Two proposals with the same
 # action and the same target are the same work however differently the model
-# worded it; a different def/project/item is different work.
-_TARGET_ARGS = ("def", "project", "item", "op", "target", "designator")
+# worded it; a different def/project/item/location is different work. Coordinate
+# values are checked for presence rather than truthiness so (0, 0) is a real
+# target, not a missing one.
+_BUILD_COORD_ARGS = ("x", "z", "minX", "minZ", "maxX", "maxZ")
+_TARGET_ARGS = ("def", "project", "item", "op", "target", "designator",
+                *_BUILD_COORD_ARGS)
+
+
+def evidence_key(category, evidence, action=None, arguments=None) -> str:
+    """Stable dedupe key: category + normalized evidence, hashed.
+
+    Direct ``build`` tasks also include their action target (def and
+    coordinates). Otherwise two placements with identical prose but different
+    cells share an id and the second proposal is folded into the first. Calls
+    without action arguments retain the original category/evidence identity.
+    """
+    identity = _normalize(evidence)
+    if _normalize(action) == "build":
+        target = action_key(action, arguments)
+        if target:
+            identity = f"{identity}|{target}"
+    digest = hashlib.sha1(
+        f"{_normalize(category)}|{identity}".encode()
+    ).hexdigest()
+    return digest[:12]
 
 # A resolved no-op ("meal bill already present") suppresses the same action for
 # an hour instead of letting the next poll re-plan it from the unchanged alert.
@@ -232,11 +255,8 @@ def save_board(tasks, run_id=None) -> str | None:
         return None
     payload = {"version": 1, "updated_at": _now(),
                "tasks": [task.to_dict() for task in tasks]}
-    tmp = path + ".tmp"
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=1)
-    os.replace(tmp, path)
+    with exclusive_lock(path + ".lock", timeout=5):
+        action_controls.atomic_write_json(path, payload)
     return path
 
 
@@ -266,21 +286,50 @@ def _clean_arguments(arguments) -> dict:
     return out
 
 
+_LESSON_ID = re.compile(r"^L-[0-9]{4}$")
+
+
+def _clean_lesson_ids(lesson_ids, known_ids=None) -> tuple[list[str], list]:
+    """Return unique real ``L-XXXX`` ids and the rejected values.
+
+    ``known_ids=None`` preserves the historical API for callers that only need
+    syntax validation. Planner validation passes the retrieved lesson catalog,
+    which also rejects well-formed but fabricated ids.
+    """
+    if not isinstance(lesson_ids, list):
+        return [], []
+    clean = []
+    rejected = []
+    for value in lesson_ids:
+        lesson_id = value.strip() if isinstance(value, str) else ""
+        if not _LESSON_ID.fullmatch(lesson_id):
+            rejected.append(value)
+            continue
+        if known_ids is not None and lesson_id not in known_ids:
+            rejected.append(value)
+            continue
+        if lesson_id not in clean:
+            clean.append(lesson_id)
+    return clean, rejected
+
+
 def make_task(title, category="other", tier="normal", evidence="", action="",
               rationale="", lesson_ids=None, day=None, days_passed=None,
               now=None, arguments=None) -> Task:
     stamp = _now(now)
     category = category if category in CATEGORIES else "other"
+    action = str(action or "")
+    arguments = _clean_arguments(arguments)
     return Task(
-        id=evidence_key(category, evidence or title),
+        id=evidence_key(category, evidence or title, action, arguments),
         title=str(title).strip(),
         category=category,
         tier=tier if tier in TIER_ORDER else "normal",
         evidence=str(evidence or title),
-        action=str(action or ""),
+        action=action,
         rationale=str(rationale or ""),
-        arguments=_clean_arguments(arguments),
-        lesson_ids=[str(x) for x in (lesson_ids or [])],
+        arguments=arguments,
+        lesson_ids=_clean_lesson_ids(lesson_ids)[0],
         day=day,
         created_at=stamp,
         updated_at=stamp,
@@ -316,7 +365,8 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
         action = str(candidate.get("action") or "")
         if action and known and action not in known:
             action = ""
-        key = evidence_key(category, evidence)
+        arguments = _clean_arguments(candidate.get("arguments"))
+        key = evidence_key(category, evidence, action, arguments)
         existing = by_id.get(key)
         if existing is not None:
             if existing.status == STATUS_OPEN:
@@ -325,11 +375,11 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
                 if existing.tier not in TIER_ORDER:
                     existing.tier = "normal"
                 existing.rationale = str(candidate.get("rationale") or existing.rationale)
-                existing.lesson_ids = [str(x) for x in
-                                       (candidate.get("lesson_ids") or existing.lesson_ids)]
+                if "lesson_ids" in candidate:
+                    existing.lesson_ids = _clean_lesson_ids(candidate["lesson_ids"])[0]
                 existing.action = action or existing.action
                 if candidate.get("arguments"):
-                    existing.arguments = _clean_arguments(candidate["arguments"])
+                    existing.arguments = arguments
                 existing.updated_at = _now(now)
                 updated += 1
             continue
@@ -337,7 +387,7 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
         # that would run the same action on the same target instead of adding a
         # near-duplicate. This is what collapsed run-040's six "cooking bill"
         # tasks and nine "defensive cover" tasks to one each.
-        akey = action_key(action, candidate.get("arguments"))
+        akey = action_key(action, arguments)
         if akey:
             twin = next(
                 (task for task in board
@@ -351,10 +401,10 @@ def merge_board(board, candidates, day=None, days_passed=None, known_actions=Non
                 if twin.tier not in TIER_ORDER:
                     twin.tier = "normal"
                 twin.rationale = str(candidate.get("rationale") or twin.rationale)
-                twin.lesson_ids = [str(x) for x in
-                                   (candidate.get("lesson_ids") or twin.lesson_ids)]
+                if "lesson_ids" in candidate:
+                    twin.lesson_ids = _clean_lesson_ids(candidate["lesson_ids"])[0]
                 if candidate.get("arguments"):
-                    twin.arguments = _clean_arguments(candidate["arguments"])
+                    twin.arguments = arguments
                 twin.updated_at = _now(now)
                 updated += 1
                 continue
@@ -519,7 +569,7 @@ def collect_gaps(summary, game_state, survey=None) -> list[dict]:
                 "title": "Food supply under 2 days",
                 "category": "food",
                 "tier": "urgent",
-                "evidence": f"food_days<2 (now {summary['food_days']})",
+                "evidence": "food_days<2",
                 "action": "",
                 "rationale": "Cooked food will run out before the next harvest.",
                 "kind": "gap",
@@ -530,7 +580,7 @@ def collect_gaps(summary, game_state, survey=None) -> list[dict]:
                 "title": "Colonist health below 60%",
                 "category": "health",
                 "tier": "high",
-                "evidence": f"min_health<60 (now {min_health})",
+                "evidence": "min_health<60",
                 "action": "",
                 "rationale": "An untreated injury can become permanent.",
                 "kind": "gap",
@@ -546,7 +596,8 @@ def gap_keys(gaps) -> set[str]:
     """Dedupe keys for the gaps currently present (used by auto-resolve)."""
     return {
         evidence_key(gap.get("category") or "other",
-                     gap.get("evidence") or gap.get("title"))
+                     gap.get("evidence") or gap.get("title"),
+                     gap.get("action"), gap.get("arguments"))
         for gap in gaps or []
     }
 
@@ -558,7 +609,7 @@ def gap_keys(gaps) -> set[str]:
 # plan the colony ignored. This table is the one vocabulary the say channel, the
 # board and the dispatcher all use.
 ADVICE_ACTIONS = (
-    (("research", "study", "analyze", "analyse"), "ensure-beds"),
+    (("research", "study", "analyze", "analyse"), "set_research"),
     (("bed", "sleep", "bunk"), "ensure-beds"),
     (("cooler", "freezer", "refrigerat"), "ensure-freezer"),
     (("cook", "meal", "stove", "kitchen", "bill"), "ensure-cooking-bill"),
@@ -600,7 +651,8 @@ def deterministic_candidates(summary, alerts, actions, lessons=None,
             "evidence": f"advice:{text}",
             "action": advice_action(text),
             "rationale": str(action.get("rationale") or ""),
-            "lesson_ids": [action["lesson_id"]] if action.get("lesson_id") else [],
+            "lesson_ids": _clean_lesson_ids(
+                [action["lesson_id"]] if action.get("lesson_id") else [])[0],
             "kind": "advice",
         })
     for alert in alerts or []:
@@ -635,7 +687,8 @@ def deterministic_candidates(summary, alerts, actions, lessons=None,
             "evidence": f"advice:{text}",
             "action": advice_action(text),
             "rationale": str(action.get("rationale") or ""),
-            "lesson_ids": [action["lesson_id"]] if action.get("lesson_id") else [],
+            "lesson_ids": _clean_lesson_ids(
+                [action["lesson_id"]] if action.get("lesson_id") else [])[0],
             "kind": "advice",
         })
     alert_candidates = []
@@ -660,11 +713,26 @@ def deterministic_candidates(summary, alerts, actions, lessons=None,
     return candidates
 
 
-def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], list[str]]:
+def _lesson_catalog_ids(lessons) -> set[str] | None:
+    """Valid ids in a retrieved lesson catalog, or None when none was supplied."""
+    if lessons is None:
+        return None
+    return {
+        str(lesson.get("id")).strip()
+        for lesson in lessons
+        if isinstance(lesson, dict)
+        and _LESSON_ID.fullmatch(str(lesson.get("id") or "").strip())
+    }
+
+
+def validate_plan(data, known_actions=None, limit=None,
+                  lessons=None) -> tuple[list[dict], list[str]]:
     """Validate a planner proposal payload. Returns (tasks, errors).
 
     Malformed input yields an empty task list and the reasons, so the caller can
     fall back to the deterministic ranker instead of trusting a bad payload.
+    When ``lessons`` is supplied, lineage must name one of those real lessons as
+    well as matching ``L-XXXX``; invalid ids are reported and cleared.
     """
     limit = limit or MAX_PROPOSALS
     errors = []
@@ -674,6 +742,7 @@ def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], lis
     if not isinstance(raw, list):
         return [], ["proposal has no 'tasks' list"]
     known = set(known_actions or [])
+    known_lessons = _lesson_catalog_ids(lessons)
     tasks = []
     for index, item in enumerate(raw[:limit]):
         if not isinstance(item, dict):
@@ -689,9 +758,13 @@ def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], lis
             action = ""
         category = str(item.get("category") or "other")
         tier = str(item.get("tier") or "normal")
-        lessons = item.get("lesson_ids") or []
-        if not isinstance(lessons, list):
-            lessons = []
+        raw_lessons = item.get("lesson_ids") or []
+        if not isinstance(raw_lessons, list):
+            errors.append(f"task {index}: lesson_ids must be a list")
+            raw_lessons = []
+        lesson_ids, rejected = _clean_lesson_ids(raw_lessons, known_lessons)
+        for lesson_id in rejected:
+            errors.append(f"task {index}: invalid or unknown lesson id {lesson_id!r}")
         tasks.append({
             "title": title,
             "category": category if category in CATEGORIES else "other",
@@ -700,7 +773,7 @@ def validate_plan(data, known_actions=None, limit=None) -> tuple[list[dict], lis
             "action": action,
             "arguments": _clean_arguments(item.get("arguments")),
             "rationale": str(item.get("rationale") or ""),
-            "lesson_ids": [str(x) for x in lessons],
+            "lesson_ids": lesson_ids,
         })
     return tasks, errors
 
@@ -739,6 +812,12 @@ def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary,
             sorted(action_signatures.get(name, name) for name in action_vocabulary))
     else:
         actions_line = json.dumps(sorted(action_vocabulary))
+    lesson_rows = [
+        {"id": str(lesson.get("id")), "title": str(lesson.get("title") or "")}
+        for lesson in (lessons or [])[:8]
+        if isinstance(lesson, dict)
+        and _LESSON_ID.fullmatch(str(lesson.get("id") or "").strip())
+    ]
     lines = [
         "You are the planner for a RimWorld colony sidecar.",
         ("Return JSON only: {\"tasks\": [{\"title\": str, \"category\": "
@@ -750,7 +829,8 @@ def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary,
          "listed ids or empty; never invent tool names; when an action takes "
          "arguments, fill in \"arguments\" with their values (see the names in "
          "parentheses) - an action with no arguments is skipped; when naming a "
-         "build target, use ONLY a def listed under BUILD DEFS."),
+         "build target, use ONLY a def listed under BUILD DEFS; lesson_ids must "
+         "contain only real L-XXXX ids shown under LESSONS, or be empty."),
         "",
         "COLONY: " + json.dumps(summary or {}, default=str)[:1200],
         "ALERTS: " + json.dumps([a.get("message") for a in (alerts or [])
@@ -758,8 +838,7 @@ def build_prompt(summary, alerts, lessons, board, gaps, action_vocabulary,
         "GAPS: " + json.dumps([g.get("title") for g in (gaps or [])])[:400],
         "OPEN TASKS: " + json.dumps([t.title for t in open_now])[:600],
         "RECENTLY RESOLVED: " + json.dumps([t.title for t in resolved])[:400],
-        "LESSONS: " + json.dumps([str((lesson.get("title") or "")[:80])
-                                  for lesson in (lessons or [])[:8]])[:600],
+        "LESSONS: " + json.dumps(lesson_rows)[:900],
         "ACTIONS: " + actions_line[:1200],
     ]
     if build_defs:
@@ -962,6 +1041,7 @@ def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
     # advice_action() leaves lines it cannot carry out without an action.
     advice = [row for row in (advice or []) if isinstance(row, dict)]
     generate = _default_generate() if generate is None else generate
+    known_lessons = _lesson_catalog_ids(lessons)
     errors = []
     proposals = []
     source = "fallback"
@@ -978,7 +1058,8 @@ def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
         if payload is None:
             errors.append("llm: no JSON object in reply")
         else:
-            proposals, parse_errors = validate_plan(payload, action_vocabulary)
+            proposals, parse_errors = validate_plan(
+                payload, action_vocabulary, lessons=lessons)
             errors.extend(parse_errors)
             if proposals:
                 source = "llm"
@@ -993,6 +1074,11 @@ def reflect(summary, alerts, lessons, board, gaps, action_vocabulary,
         proposals.extend(row for row in deterministic_candidates(
             summary, [], advice, gaps=[]) if row.get("action")
             and row.get("action") not in covered)
+    # Advice rows and legacy callers can bypass validate_plan. Enforce the same
+    # lineage boundary before any proposal reaches the persistent board.
+    for proposal in proposals:
+        proposal["lesson_ids"] = _clean_lesson_ids(
+            proposal.get("lesson_ids"), known_lessons)[0]
     return {
         "tasks": proposals,
         "plan": _plan_from_proposals(proposals),
@@ -1075,9 +1161,9 @@ def _missing_required(spec, arguments) -> list[str]:
     # exactly what the game rejects ("Provide a target: 'x'+'z', or a
     # rectangle ..."), and exactly the shape an LLM emits for "build a cooler":
     # an unanimous no-op in the ledger.
-    if name == "build" and arguments.get("def") and not (
-            arguments.get("x") or arguments.get("z")
-            or arguments.get("minX") or arguments.get("minZ")):
+    if name == "build" and arguments.get("def") and not any(
+            arguments.get(axis) not in (None, "")
+            for axis in ("x", "z", "minX", "minZ")):
         return ["x+z (or minX/minZ)"]
     required = schema.get("required")
     if not isinstance(required, list) or not required:
@@ -1371,7 +1457,8 @@ def task_verdict(task: "Task") -> tuple[str | None, str]:
     ``verdict`` is ``helped``/``failed``/``expired``, or ``None`` when the task
     is still open. The honesty rule: a gap that cleared counts as a win only if
     the sidecar actually did something — otherwise the human or the game fixed
-    it, and that is not evidence for a lesson.
+    it, and that is not evidence for a lesson. Retry exhaustion is likewise a
+    failure only after at least one action actually executed.
     """
     if task.status == STATUS_OPEN:
         return None, ""
@@ -1379,8 +1466,10 @@ def task_verdict(task: "Task") -> tuple[str | None, str]:
         if task.executed:
             return "helped", f"gap cleared after the sidecar ran {task.action}"
         return "expired", "resolved without a sidecar action (human or game fixed it)"
-    if task.retry_count >= RETRY_CAP:
+    if task.executed and task.retry_count >= RETRY_CAP:
         return "failed", f"exhausted {task.retry_count} attempt(s) on {task.action}"
+    if task.retry_count >= RETRY_CAP:
+        return "expired", "retry cap reached without an executed sidecar action"
     return "expired", "no outcome recorded before expiry"
 
 
@@ -1402,37 +1491,68 @@ def close_board_outcomes(board, run_id=None, day=None, now=None) -> list[dict]:
         verdict, note = task_verdict(task)
         if verdict is None:  # pragma: no cover - defensive
             continue
+        advice_id = f"planner-{run_id or 'unknown'}-{task.id}"
+        existing = advice_log.find_advice_by_id(advice_id)
+        if existing is not None and existing.get("status") != "open":
+            # The advice commit survived a crash before the board save. Reuse
+            # its terminal verdict instead of emitting or teaching it twice.
+            recorded_verdict = existing.get("status")
+            application_id = f"task:{run_id or 'unknown'}:{task.id}:{recorded_verdict}"
+            # The advice row may have committed before a lesson/blueprint write
+            # failed. Reapply idempotently before marking the board complete.
+            outcomes.apply_verdict(
+                task.lesson_ids, recorded_verdict, run_id=run_id,
+                application_id=application_id,
+            )
+            if task.blueprint_ref and recorded_verdict in ("helped", "failed"):
+                try:
+                    from smartrim import blueprints as _blueprints
+
+                    _blueprints.judge(
+                        task.blueprint_ref, recorded_verdict, run_id=run_id,
+                        note=f"via task {task.id}", application_id=application_id,
+                    )
+                except (ImportError, OSError, ValueError):
+                    logger_blueprint_skip(task)
+                    raise
+            task.outcome_logged = True
+            logged.append({
+                "task_id": task.id,
+                "advice_id": advice_id,
+                "verdict": recorded_verdict,
+                "note": existing.get("outcome_note") or note,
+            })
+            continue
         advice_id = advice_log.log_advice(
             run_id=run_id,
             snapshot_day=day or task.day or "unknown",
             trigger="planner",
-            # severity describes the *risk*, and a failed plan is a warning; a
-            # resolved one is informational. The verdict itself lives in status.
-            severity="warning" if verdict == "failed" else "info",            situation=f"Task {task.title}",
+            severity="warning" if verdict == "failed" else "info",
+            situation=f"Task {task.title}",
             actions=[{"action": task.action, "task_id": task.id,
                       "lesson_id": lid} for lid in task.lesson_ids] or
-            [{"action": task.action, "task_id": task.id}],
+                     [{"action": task.action, "task_id": task.id}],
             linked_lessons=list(task.lesson_ids),
             days_passed=task.days_passed,
             event_cause="planner task",
+            advice_id=advice_id,
         )
         if advice_id is None:
-            # No run to record against yet: leave outcome_logged clear so the
-            # verdict is written once a run actually exists, instead of being
-            # silently dropped on a fresh checkout.
             logger_planner_skip(task)
             continue
         advice_log.update_outcome(advice_id, verdict, note)
-        outcomes.apply_verdict(task.lesson_ids, verdict, run_id=run_id)
-        # A task that followed a blueprint also teaches that blueprint: the same
-        # arithmetic, the same caller, so a layout's confidence is earned exactly
-        # like a lesson's.
-        if task.blueprint_ref:
+        application_id = f"task:{run_id or 'unknown'}:{task.id}:{verdict}"
+        outcomes.apply_verdict(
+            task.lesson_ids, verdict, run_id=run_id, application_id=application_id
+        )
+        if task.blueprint_ref and verdict in ("helped", "failed"):
             try:
                 from smartrim import blueprints as _blueprints
 
-                _blueprints.judge(task.blueprint_ref, verdict, run_id=run_id,
-                                  note=f"via task {task.id}")
+                _blueprints.judge(
+                    task.blueprint_ref, verdict, run_id=run_id,
+                    note=f"via task {task.id}", application_id=application_id,
+                )
             except (ImportError, OSError, ValueError):
                 logger_blueprint_skip(task)
         task.outcome_logged = True
@@ -1468,9 +1588,9 @@ def _audit(record, path=None):
     path = path or config.actions_file(create=True)
     if not path:
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, default=str) + "\n")
+    from smartrim import action_ledger
+
+    action_ledger.append(path, record)
 
 
 def action_vocabulary(registry, recipes_dir=None) -> set[str]:

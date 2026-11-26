@@ -49,21 +49,25 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 
 ## 6. Repair persistence, planning, and evaluation integrity
 
-- [ ] Preserve unknown lesson provenance fields during edits.
-- [ ] Make lesson/advice/task writes atomic and serialized; make SQLite reindex transactional.
-- [ ] Make promotion fallback idempotent so partially written batches are not duplicated.
-- [ ] Make outcome application exactly-once across crashes and write failures.
-- [ ] Fix planner action mappings, including research-to-research rather than research-to-beds.
-- [ ] Do not classify unexecuted retry exhaustion as lesson failure.
-- [ ] Validate and persist real `L-XXXX` lesson lineage.
-- [ ] Include coordinates in build-task dedupe and accept `(0,0)` as valid.
-- [ ] Anchor run-ID parsing, reject path traversal, and add containment checks to every run-path entry point.
-- [ ] Include archived runs in evaluation or rewrite archived marker paths.
-- [ ] Read the requested run's advice ledger when generating debriefs.
-- [ ] Use final `end-day-*` snapshots and meal-aware food units in debrief bundles.
-- [ ] Correct arm labels, pause counts, and event metrics.
-- [ ] Prevent pipeline dry-run writes/LLM calls and stop sweeps from closing the live run.
-- [ ] Bound background-future retention and reject stale planner dispatches.
+- [x] Preserve unknown lesson provenance fields during edits.
+- [x] Make lesson/advice/task writes atomic and serialized; make SQLite reindex transactional.
+- [x] Make promotion fallback idempotent so partially written batches are not duplicated.
+- [x] Make outcome application exactly-once across crashes and write failures.
+- [x] Fix planner action mappings, including research-to-research rather than research-to-beds.
+- [x] Do not classify unexecuted retry exhaustion as lesson failure.
+- [x] Validate and persist real `L-XXXX` lesson lineage.
+- [x] Include coordinates in build-task dedupe and accept `(0,0)` as valid.
+- [x] Anchor run-ID parsing, reject path traversal, and add containment checks to every run-path entry point.
+- [x] Include archived runs in evaluation or rewrite archived marker paths.
+- [x] Read the requested run's advice ledger when generating debriefs.
+- [x] Use final `end-day-*` snapshots and meal-aware food units in debrief bundles.
+- [x] Correct arm labels, pause counts, and event metrics.
+- [x] Prevent pipeline dry-run writes/LLM calls and stop sweeps from closing the live run.
+- [x] Bound background-future retention and reject stale planner dispatches.
+
+> Validated 2026-11-25: 914 tests passed, 1 skipped; changed-file Ruff, compilation,
+> lesson validation, and diff checks passed. Global Ruff's six remaining findings
+> are the pre-existing violations tracked by task #7.
 
 ## 7. Repair CI, packaging, schemas, UI, and launchers
 

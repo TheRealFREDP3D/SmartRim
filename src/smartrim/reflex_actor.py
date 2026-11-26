@@ -21,7 +21,7 @@ import uuid
 from contextlib import suppress
 from datetime import datetime, timedelta
 
-from smartrim import config, counselor, situation
+from smartrim import action_ledger, config, counselor, situation
 from smartrim import recipes as capability_recipes
 from smartrim import registry as capability_registry
 from smartrim.action_controls import human_recent
@@ -341,17 +341,13 @@ def _read_jsonl(path):
 
 
 def _write_jsonl(path, records):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        f.writelines(json.dumps(rec, default=str) + "\n" for rec in records)
+    action_ledger.rewrite(path, records)
 
 
 def _append_jsonl(path, record):
     if not path:
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, default=str) + "\n")
+    action_ledger.append(path, record)
 
 
 def _alert_id(alert):
@@ -1175,28 +1171,26 @@ def close_action_outcomes(snapshot_summary, run_id=None, actions_file=None):
     actions_file = actions_file or _actions_file()
     if not actions_file or not os.path.exists(actions_file):
         return False
-    records = _read_jsonl(actions_file)
-    changed = False
-    check_at = _now()
-    for rec in records:
-        if rec.get("executed") is not True:
-            continue
-        if rec.get("outcome_status"):
-            continue
-        if rec.get("run_id") != run_id:
-            continue
-        advice = {"situation": f"{rec.get('alert_id', '')} {rec.get('action', '')}".strip()}
-        new_status, note = outcomes._close_advice(advice, snapshot_summary)
-        if new_status is None:
-            continue
-        rec["outcome_status"] = new_status
-        if note:
-            rec["outcome_note"] = note
-        rec["outcome_check_at"] = check_at
-        changed = True
-    if changed:
-        _write_jsonl(actions_file, records)
-    return changed
+    with action_ledger.transaction(actions_file) as records:
+        changed = False
+        check_at = _now()
+        for rec in records:
+            if rec.get("executed") is not True:
+                continue
+            if rec.get("outcome_status"):
+                continue
+            if rec.get("run_id") != run_id:
+                continue
+            advice = {"situation": f"{rec.get('alert_id', '')} {rec.get('action', '')}".strip()}
+            new_status, note = outcomes._close_advice(advice, snapshot_summary)
+            if new_status is None:
+                continue
+            rec["outcome_status"] = new_status
+            if note:
+                rec["outcome_note"] = note
+            rec["outcome_check_at"] = check_at
+            changed = True
+        return changed
 
 
 def _colonists(game_state):

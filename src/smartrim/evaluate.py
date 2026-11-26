@@ -13,6 +13,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import statistics
 from datetime import date
 
@@ -69,88 +70,263 @@ def _load_json(path):
         return json.load(fh)
 
 
-def _load_end_marker(runs_dir, run_id):
-    """Run-end marker: runtime/<id>/end.json (new) or <id>.end.json (legacy)."""
-    for path in (
-        os.path.join(runs_dir, run_id, "end.json"),
-        os.path.join(runs_dir, f"{run_id}.end.json"),
-    ):
-        if os.path.exists(path):
-            return _load_json(path)
+def _validated_run_id(run_id) -> str:
+    if config is not None:
+        return config.validate_run_id(run_id)
+    value = str(run_id)
+    if not value or value in (".", "..") or "/" in value or "\\" in value:
+        raise ValueError(f"invalid run id: {run_id!r}")
+    return value
+
+
+def _load_marker(path):
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        marker = _load_json(path)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return marker if isinstance(marker, dict) else None
+
+
+def _archive_fallback_id(name):
+    return re.sub(r"-\d{8}-\d{6}$", "", name)
+
+
+def _locations_in_root(root, *, archived=False):
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return []
+    locations = []
+    seen = set()
+
+    def add(path, marker_path, fallback):
+        if not _path_within(marker_path, [root]):
+            return
+        marker = _load_marker(marker_path)
+        if marker is None:
+            return
+        try:
+            run_id = _validated_run_id(marker.get("run_id") or fallback)
+        except ValueError:
+            return
+        if run_id in seen:
+            return
+        if os.path.isdir(path):
+            record_dir = path
+        else:
+            candidate = os.path.join(root, run_id)
+            record_dir = candidate if os.path.isdir(candidate) else root
+        seen.add(run_id)
+        locations.append((run_id, record_dir, marker_path, marker, archived))
+
+    # Directory markers are authoritative when a legacy root marker also exists.
+    for name in names:
+        path = os.path.join(root, name)
+        if os.path.isdir(path) and _path_within(path, [root]):
+            fallback = _archive_fallback_id(name) if archived else name
+            add(path, os.path.join(path, "end.json"), fallback)
+    for name in names:
+        if name.endswith(".end.json"):
+            path = os.path.join(root, name)
+            add(path, path, name[:-len(".end.json")])
+    return locations
+
+
+def _iter_run_records(runs_dir):
+    """Return live and archived run records, preferring a live copy on duplicates."""
+    records = {}
+    archived_root = os.path.join(runs_dir, "archive")
+    for record in _locations_in_root(archived_root, archived=True):
+        records.setdefault(record[0], record)
+    for record in _locations_in_root(runs_dir):
+        if record[0] in ("control", "archive"):
+            continue
+        records[record[0]] = record
+    return [records[run_id] for run_id in sorted(records)]
+
+
+def _find_run_record(runs_dir, run_id):
+    run_id = _validated_run_id(run_id)
+    for record in _iter_run_records(runs_dir):
+        if record[0] == run_id:
+            return record
     return None
+
+
+def _load_end_marker(runs_dir, run_id, marker_path=None):
+    """Run-end marker from the live tree or runtime/archive/ (legacy supported)."""
+    if marker_path:
+        return _load_marker(marker_path)
+    record = _find_run_record(runs_dir, run_id)
+    return record[3] if record else None
 
 
 def _load_advice(advice_file, run_id):
     if not advice_file or not os.path.exists(advice_file):
         return []
     out = []
-    with open(advice_file, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if rec.get("run_id") == run_id:
-                out.append(rec)
+    try:
+        with open(advice_file, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict) and rec.get("run_id") == run_id:
+                    out.append(rec)
+    except OSError:
+        return []
     return out
 
 
-def resolve_snapshots_dir(run_id, marker=None, snapshots_root=None):
-    """Prefer the directory recorded on the end marker, then the run's snapshots."""
-    if marker and marker.get("snapshots_dir") and os.path.isdir(marker["snapshots_dir"]):
-        return marker["snapshots_dir"]
+def _path_within(path, roots):
+    if not path or not isinstance(path, (str, os.PathLike)):
+        return False
+    realpath = config._normalized_realpath if config is not None else os.path.realpath
+    candidate = realpath(path)
+    for root in roots:
+        if not root:
+            continue
+        try:
+            real_root = realpath(root)
+            common = os.path.commonpath((real_root, candidate))
+            if os.path.normcase(common) == os.path.normcase(real_root):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _has_snapshots(path):
+    return bool(
+        path
+        and os.path.isdir(path)
+        and (
+            glob.glob(os.path.join(path, "day-*.json"))
+            or glob.glob(os.path.join(path, "end-day-*.json"))
+        )
+    )
+
+
+def resolve_snapshots_dir(run_id, marker=None, snapshots_root=None, run_dir=None, runs_dir=None):
+    """Resolve live/archived snapshots without trusting stale or escaping marker paths."""
+    nested = ""
+    if run_id is not None:
+        run_id = _validated_run_id(run_id)
+    if run_dir:
+        actual = os.path.join(run_dir, "snapshots")
+        if _path_within(actual, [run_dir]) and _has_snapshots(actual):
+            return actual
     if snapshots_root:
         nested = os.path.join(snapshots_root, str(run_id)) if run_id else snapshots_root
     elif config is not None:
-        nested = config.snapshots_dir(run_id) or ""
+        try:
+            nested = config.snapshots_dir(run_id) or ""
+        except ValueError:
+            nested = ""
     else:  # pragma: no cover
         nested = os.path.join(BASE_DIR, "runtime", str(run_id), "snapshots")
-    if nested and os.path.isdir(nested) and glob.glob(os.path.join(nested, "day-*.json")):
+    allowed = [snapshots_root]
+    if run_dir and os.path.isdir(run_dir):
+        allowed.append(run_dir)
+    else:
+        allowed.extend([runs_dir, config.RUNTIME_DIR if config is not None else None])
+    marker_dir = (marker or {}).get("snapshots_dir")
+    if _path_within(marker_dir, allowed) and os.path.isdir(marker_dir):
+        return marker_dir
+    if run_dir and os.path.isdir(run_dir):
+        nested_roots = [snapshots_root]
+    else:
+        nested_roots = [snapshots_root, runs_dir, config.RUNTIME_DIR if config is not None else None]
+    if _path_within(nested, nested_roots) and _has_snapshots(nested):
         return nested
     final = (marker or {}).get("final_snapshot")
-    if final:
+    if _path_within(final, allowed) and os.path.isfile(final):
         parent = os.path.dirname(final)
         if os.path.isdir(parent):
             return parent
     return nested
 
 
+def _snapshot_data_sort_key(data, path):
+    timestamp = str(data.get("timestamp") or "")
+    status = data.get("status") if isinstance(data.get("status"), dict) else {}
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    dp = status.get("daysPassed")
+    if dp is None:
+        dp = summary.get("days_passed")
+    try:
+        day = int(dp)
+    except (TypeError, ValueError):
+        day_label = summary.get("day") or data.get("day") or ""
+        match = re.search(r"(\d+)", str(day_label))
+        try:
+            day = int(match.group(1)) if match else 9999
+        except (TypeError, ValueError):
+            day = 9999
+    is_final = os.path.basename(path).startswith("end-day-")
+    return (day, timestamp, 1 if is_final else 0, path)
+
+
 def _snapshot_sort_key(path):
     try:
         data = _load_json(path)
     except (json.JSONDecodeError, OSError):
-        return (9999, path)
-    status = data.get("status") or {}
-    dp = status.get("daysPassed")
-    if dp is not None:
-        try:
-            return (int(dp), path)
-        except (ValueError, TypeError):
-            pass
-    summary = data.get("summary") or {}
-    day_label = summary.get("day") or data.get("day") or ""
-    m = __import__("re").search(r"(\d+)", str(day_label))
-    if m:
-        try:
-            return (int(m.group(1)), path)
-        except (ValueError, TypeError):
-            pass
-    return (9999, path)
+        return (9999, "", 0, path)
+    if not isinstance(data, dict):
+        return (9999, "", 0, path)
+    return _snapshot_data_sort_key(data, path)
 
 
 def _load_snapshots(snapshots_dir):
+    """Daily stills plus the single newest final end-day still, in game order."""
+    if not snapshots_dir or not os.path.isdir(snapshots_dir):
+        return []
+    paths = (
+        glob.glob(os.path.join(snapshots_dir, "day-*.json"))
+        + glob.glob(os.path.join(snapshots_dir, "end-day-*.json"))
+    )
+    daily = [p for p in paths if not os.path.basename(p).startswith("end-day-")]
+    finals = [p for p in paths if os.path.basename(p).startswith("end-day-")]
+    snaps = []
+    for path in sorted(daily, key=_snapshot_sort_key):
+        try:
+            snap = _load_json(path)
+        except (json.JSONDecodeError, OSError):
+            continue
+        if isinstance(snap, dict):
+            snap["_file"] = os.path.basename(path)
+            snaps.append(snap)
+    if finals:
+        path = max(finals, key=_snapshot_sort_key)
+        try:
+            final = _load_json(path)
+        except (json.JSONDecodeError, OSError):
+            final = None
+        if isinstance(final, dict):
+            final["_file"] = os.path.basename(path)
+            snaps.append(final)
+    return snaps
+
+
+def _load_reflex_snapshots(snapshots_dir):
     if not snapshots_dir or not os.path.isdir(snapshots_dir):
         return []
     snaps = []
-    paths = glob.glob(os.path.join(snapshots_dir, "day-*.json"))
-    for path in sorted(paths, key=_snapshot_sort_key):
+    for path in sorted(glob.glob(os.path.join(snapshots_dir, "reflex-*.json")),
+                       key=_snapshot_sort_key):
         try:
-            snaps.append(_load_json(path))
+            snap = _load_json(path)
         except (json.JSONDecodeError, OSError):
             continue
+        if isinstance(snap, dict):
+            snap["_file"] = os.path.basename(path)
+            snaps.append(snap)
     return snaps
 
 
@@ -163,7 +339,7 @@ def _days_passed(snap):
     status = snap.get("status")
     if isinstance(status, dict) and status.get("daysPassed") is not None:
         return status.get("daysPassed")
-    return None
+    return _summary(snap).get("days_passed")
 
 
 def _day_label(snap):
@@ -179,10 +355,13 @@ def _is_day10(snap):
     used only as a fallback.
     """
     passed = _days_passed(snap)
-    if passed == 10:
-        return True
+    try:
+        if passed is not None and int(passed) == 10:
+            return True
+    except (TypeError, ValueError):
+        pass
     label = str(_day_label(snap) or "")
-    return label.startswith(("10th", "10 "))
+    return bool(re.match(r"^10(?:th|\b)", label))
 
 
 def _colonists_alive(snap):
@@ -199,19 +378,24 @@ def _alert_texts(snap):
     texts = []
     summary = _summary(snap)
     for item in summary.get("alerts") or []:
-        texts.append(str(item))
+        if isinstance(item, dict):
+            texts.append(str(item.get("label") or item.get("message") or ""))
+        else:
+            texts.append(str(item))
     alerts = snap.get("alerts")
     if isinstance(alerts, dict):
         for item in alerts.get("activeAlerts") or []:
             if isinstance(item, dict):
-                texts.append(str(item.get("label") or ""))
+                texts.append(str(item.get("label") or item.get("message") or ""))
             else:
                 texts.append(str(item))
     elif isinstance(alerts, list):
         for item in alerts:
             if isinstance(item, dict):
                 texts.append(str(item.get("label") or item.get("message") or ""))
-    return texts
+            else:
+                texts.append(str(item))
+    return [text for text in texts if text]
 
 
 def _first_day(snaps, predicate):
@@ -233,71 +417,146 @@ def _is_break(text):
     return any(phrase in text for phrase in _BREAK_PHRASES)
 
 
-def _arm(marker):
-    if marker:
-        arm = marker.get("arm")
-        if arm in ("on", "off", "reflex"):
-            return arm
-        if marker.get("observe_only") is True:
-            return "off"
-        if marker.get("observe_only") is False:
-            return "on"
+def _downed_names(snap):
+    names = set()
+    for item in _summary(snap).get("downed") or []:
+        name = item.get("name") if isinstance(item, dict) else item
+        if name:
+            names.add(name)
+    wrap = snap.get("colonists") or {}
+    colonists = (wrap.get("colonists") or []) if isinstance(wrap, dict) else []
+    for colonist in colonists:
+        if isinstance(colonist, dict) and colonist.get("downed") and colonist.get("name"):
+            names.add(colonist["name"])
+    return names
+
+
+def _event_metrics(snapshots):
+    """Count incident onsets, not unique pawns or repeated daily observations."""
+    downed_events = 0
+    break_events = 0
+    previous_downed = set()
+    previous_breaks = set()
+    for snap in snapshots:
+        current_downed = _downed_names(snap)
+        downed_events += len(current_downed - previous_downed)
+        current_breaks = {
+            text.strip().lower()
+            for text in _alert_texts(snap)
+            if _is_break(text.lower())
+        }
+        break_events += len(current_breaks - previous_breaks)
+        previous_downed = current_downed
+        previous_breaks = current_breaks
+    return downed_events, break_events
+
+
+def _arm(marker, run_id=None):
+    if config is not None:
+        return config.normalize_arm(
+            (marker or {}).get("arm"),
+            observe_only=(marker or {}).get("observe_only"),
+            run_id=run_id,
+        )
+    arm = str((marker or {}).get("arm") or "").lower()
+    if arm in ("on", "off", "reflex"):
+        return arm
+    if (marker or {}).get("observe_only") is True:
+        return "off"
+    if (marker or {}).get("observe_only") is False:
+        return "on"
     return "unknown"
 
 
-def summarize_run(run_id, runs_dir, advice_file, snapshots_root=None):
-    marker = _load_end_marker(runs_dir, run_id)
-    if not advice_file and config is not None:
-        advice_file = config.advice_file(run_id)
+def _marker_count(marker, key):
+    value = (marker or {}).get(key)
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def summarize_run(run_id, runs_dir, advice_file, snapshots_root=None, *,
+                  run_dir=None, marker_path=None):
+    run_id = _validated_run_id(run_id)
+    if run_dir is None or marker_path is None:
+        record = _find_run_record(runs_dir, run_id)
+        if record:
+            run_dir = run_dir or record[1]
+            marker_path = marker_path or record[2]
+    marker = _load_end_marker(runs_dir, run_id, marker_path)
+    if not advice_file:
+        if run_dir:
+            candidate = os.path.join(run_dir, "advice.jsonl")
+            advice_file = candidate if _path_within(candidate, [run_dir]) else None
+        elif config is not None:
+            advice_file = config.advice_file(run_id)
     advice = _load_advice(advice_file, run_id)
-    snaps = _load_snapshots(resolve_snapshots_dir(run_id, marker, snapshots_root))
+    snapshots_dir = resolve_snapshots_dir(
+        run_id, marker, snapshots_root, run_dir=run_dir, runs_dir=runs_dir,
+    )
+    snaps = _load_snapshots(snapshots_dir)
+    reflex = _load_reflex_snapshots(snapshots_dir)
+    observed = sorted(
+        [*snaps, *reflex],
+        key=lambda snap: _snapshot_sort_key(os.path.join(snapshots_dir, snap["_file"])),
+    )
 
     days_survived = marker.get("days_passed") if marker else None
     day10 = next((snap for snap in snaps if _is_day10(snap)), None)
-    end_snap = None
-    if marker and marker.get("final_snapshot") and os.path.exists(marker["final_snapshot"]):
+    end_snap = snaps[-1] if snaps else None
+    allowed_final_roots = [run_dir, snapshots_root]
+    if not run_dir or not os.path.isdir(run_dir):
+        allowed_final_roots.extend([runs_dir, config.RUNTIME_DIR if config is not None else None])
+    final_path = (marker or {}).get("final_snapshot")
+    if _path_within(final_path, allowed_final_roots) and os.path.isfile(final_path):
         try:
-            end_snap = _load_json(marker["final_snapshot"])
+            marked_final = _load_json(final_path)
+            if isinstance(marked_final, dict):
+                end_snap = marked_final
         except (json.JSONDecodeError, OSError):
-            end_snap = None
-    if end_snap is None and snaps:
-        end_snap = snaps[-1]
+            pass
     colonists = _colonists_alive(day10) if day10 is not None else _colonists_alive(end_snap or {})
 
     lowest_mood = None
-    downed_names = set()
-    break_events = 0
-    for snap in snaps:
-        summary = _summary(snap)
-        mood = summary.get("min_mood")
-        if mood is not None and (lowest_mood is None or mood < lowest_mood):
+    for snap in observed:
+        mood = _summary(snap).get("min_mood")
+        if (
+            isinstance(mood, (int, float))
+            and not isinstance(mood, bool)
+            and (lowest_mood is None or mood < lowest_mood)
+        ):
             lowest_mood = mood
-        for name in summary.get("downed") or []:
-            if name:
-                downed_names.add(name)
-        if any(_is_break(text.lower()) for text in _alert_texts(snap)):
-            break_events += 1
+    downed_events, break_events = _event_metrics(observed)
 
     helped = sum(1 for rec in advice if rec.get("status") == "helped")
     failed = sum(1 for rec in advice if rec.get("status") == "failed")
     ignored = sum(1 for rec in advice if rec.get("status") in ("open", "dismissed", "expired"))
-    auto_pauses = marker.get("auto_pauses") if marker and marker.get("auto_pauses") is not None else sum(
-        1 for rec in advice if rec.get("auto_paused")
-    )
-    urgent = marker.get("urgent_alerts") if marker and marker.get("urgent_alerts") is not None else sum(
-        1 for rec in advice if rec.get("severity") == "urgent"
-    )
+    arm = _arm(marker, run_id)
+    marker_pauses = _marker_count(marker, "auto_pauses")
+    if arm in ("off", "reflex"):
+        auto_pauses = 0
+    elif marker_pauses is not None:
+        auto_pauses = marker_pauses
+    else:
+        auto_pauses = sum(1 for rec in advice if rec.get("auto_paused") is True)
+    urgent = _marker_count(marker, "urgent_alerts")
+    if urgent is None:
+        urgent = sum(1 for rec in advice if rec.get("severity") == "urgent")
 
     return {
         "run_id": run_id,
-        "arm": _arm(marker),
+        "arm": arm,
         "days_survived": days_survived,
         "colonists_alive_day10": colonists,
         "lowest_mood": lowest_mood,
-        "downed_events": len(downed_names),
+        "downed_events": downed_events,
         "break_events": break_events,
-        "first_low_food_day": _first_day(snaps, _is_food),
-        "first_medicine_day": _first_day(snaps, _is_medicine),
+        "first_low_food_day": _first_day(observed, _is_food),
+        "first_medicine_day": _first_day(observed, _is_medicine),
         "urgent_alerts": urgent,
         "auto_pauses": auto_pauses,
         "advice_helped": helped,
@@ -460,16 +719,12 @@ def _rows_from_dir(runs_dir, advice_file, snapshots_root, include_inconclusive=F
                    include_any_protocol=False):
     if not os.path.isdir(runs_dir):
         return None, []
-    run_ids = sorted(
-        {name[:-len(".end.json")] for name in os.listdir(runs_dir) if name.endswith(".end.json")}
-        | {
-            name
-            for name in os.listdir(runs_dir)
-            if name != "control"
-            and os.path.exists(os.path.join(runs_dir, name, "end.json"))
-        }
-    )
-    rows = [summarize_run(run_id, runs_dir, advice_file, snapshots_root) for run_id in run_ids]
+    records = _iter_run_records(runs_dir)
+    rows = [
+        summarize_run(run_id, runs_dir, advice_file, snapshots_root,
+                      run_dir=record_dir, marker_path=marker_path)
+        for run_id, record_dir, marker_path, _marker, _archived in records
+    ]
     return _exclude_rows(rows, include_inconclusive, include_any_protocol)
 
 

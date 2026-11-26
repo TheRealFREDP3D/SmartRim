@@ -38,8 +38,9 @@ memory/advice/
 # Re-scrape into this dir, then re-run the html->md conversion.
 memory/wiki/raw/
 
-# Derived lesson query index; rebuild with `python -m smartrim.situation reindex`
+# Derived lesson query index and cross-process lesson lock; rebuild/remove safely.
 memory/lessons.sqlite
+memory/*.lock
 *.zip
 
 # Python coverage output

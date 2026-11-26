@@ -96,6 +96,14 @@ def test_close_run_writes_inconclusive_marker():
     assert runmarker.validate_marker(marker) == []
 
 
+def test_close_run_does_not_infer_pauses_for_observe_only_arm():
+    _make_run("run-906-obs")
+    path = runmarker.close_run("run-906-obs", stop_reason="manual_close")
+    marker = json.load(open(path, encoding="utf-8"))
+    assert marker["arm"] == "off"
+    assert marker["auto_pauses"] == 0
+
+
 def test_close_run_carries_the_map_biome_from_meta():
     """schemas/end.schema.json documents biome/map_name/biome_source as coming
     from runtime/<run>/meta.json; a manual close used to drop all three, so
@@ -168,6 +176,17 @@ def test_sweep_excludes_current_run():
     closed = runmarker.close_abandoned_runs(exclude="run-913-adv")
     assert closed == []
     assert not os.path.isfile(os.path.join(config.run_dir("run-913-adv"), "end.json"))
+
+
+def test_sweep_automatically_excludes_the_live_active_run():
+    _make_run("run-914-adv")
+    _make_run("run-915-adv")
+    config.write_active_run("run-914-adv", pid=os.getpid(), arm="on")
+
+    assert runmarker.find_unfinished_runs() == ["run-915-adv"]
+    assert runmarker.close_abandoned_runs() == ["run-915-adv"]
+    assert not os.path.isfile(os.path.join(config.run_dir("run-914-adv"), "end.json"))
+    assert os.path.isfile(os.path.join(config.run_dir("run-915-adv"), "end.json"))
 
 
 def test_evaluate_quarantines_inconclusive_runs():

@@ -14,6 +14,8 @@ import os
 import re
 from datetime import datetime
 
+from smartrim.debrief import _load_snapshots, read_run_advice
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -467,15 +469,29 @@ def _advice_section(advice_records):
     return out
 
 
-FOOD_KEYS = ("meal", "rice", "corn", "potato", "berry", "meat", "bread", "kibble")
+# Ready-to-eat food only, matching the monitor's meal heuristic. Raw crops and
+# meat are ingredients, not meals; mixing them hid run-005's empty cooked-food
+# supply behind a full pantry.
+FOOD_KEYS = ("meal", "pemmican", "kibble")
 
 
 def _food_units(snap):
     total = 0
-    for r in (snap.get("resources") or {}).get("resources") or []:
-        label = str(r.get("label") or r.get("defName") or "").lower()
-        if any(k in label for k in FOOD_KEYS):
-            total += r.get("count") or 0
+    for resource in (snap.get("resources") or {}).get("resources") or []:
+        if not isinstance(resource, dict):
+            continue
+        label = f"{resource.get('defName') or ''} {resource.get('label') or ''}".lower()
+        ready = (
+            any(key in label for key in FOOD_KEYS)
+            or ("survival" in label and "pack" in label)
+            or ("paste" in label and "nutrient" in label)
+        )
+        if not ready:
+            continue
+        try:
+            total += int(resource.get("count") or 0)
+        except (TypeError, ValueError):
+            continue
     return total
 
 
@@ -540,6 +556,7 @@ def _event_digest(snapshots, advice_records, reflex_snapshots=None):
     events = []
     prev_alerts = set()
     prev_hp = {}
+    prev_downed = set()
     prev_food = None
     for snap in snapshots:
         label = _day_label(snap)
@@ -549,22 +566,26 @@ def _event_digest(snapshots, advice_records, reflex_snapshots=None):
         new = sorted(alerts - prev_alerts)
         if new:
             events.append((label, hour, "new alerts: " + "; ".join(new)))
+        downed = set()
         for c in _colonists(snap):
             name = c.get("name")
             hp = c.get("health")
             old = prev_hp.get(name)
             if old is not None and hp is not None and old - hp >= 10:
                 events.append((label, hour, f"{name} health {old}% -> {hp}% (injury)"))
-            if c.get("downed"):
-                events.append((label, hour, f"{name} DOWNED"))
+            if c.get("downed") and name:
+                downed.add(name)
             if hp is not None:
                 prev_hp[name] = hp
+        for name in sorted(downed - prev_downed):
+            events.append((label, hour, f"{name} DOWNED"))
+        prev_downed = downed
         food = _food_units(snap)
         if prev_food is not None and food >= 0:
             if prev_food - food >= max(20, prev_food * 0.5):
-                events.append((label, hour, f"food stock fell {prev_food} -> {food} units"))
+                events.append((label, hour, f"food stock fell {prev_food} -> {food} meals"))
             elif food - prev_food >= max(50, prev_food * 2):
-                events.append((label, hour, f"food stock jumped {prev_food} -> {food} units"))
+                events.append((label, hour, f"food stock jumped {prev_food} -> {food} meals"))
         prev_food = food
         prev_alerts = alerts
 
@@ -658,17 +679,18 @@ def _derive_outcome(marker, final_summary):
 
 def build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=None):
     """Write the paste-ready bundle and the response template. Returns (bundle_path, response_path)."""
-    files = sorted(glob.glob(os.path.join(snapshots_dir, "day-*.json")))
-    snapshots = []
-    for f in files:
-        try:
-            with open(f, encoding="utf-8") as fh:
-                snap = json.load(fh)
-        except (OSError, json.JSONDecodeError):
-            continue
-        snap["_file"] = os.path.basename(f)
-        snapshots.append(snap)
-    snapshots.sort(key=_make_sort_key)
+    if config is not None:
+        run_id = config.validate_run_id(run_id)
+    marker = _load_run_marker(run_id)
+    if marker and config is not None:
+        arm = config.normalize_arm(marker.get("arm"), observe_only=marker.get("observe_only"),
+                                   run_id=run_id)
+        if arm in ("off", "reflex"):
+            marker = dict(marker)
+            marker["auto_pauses"] = 0
+    snapshots = _load_snapshots(snapshots_dir, marker.get("final_snapshot"))
+    if advice_records is None:
+        advice_records = read_run_advice(run_id)
 
     # Incident snapshots: taken by the monitor when a new urgent alert fires. They are kept
     # out of the timeline (which stays one still per day) and shown in the digest instead.
@@ -684,7 +706,6 @@ def build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=
     reflex.sort(key=lambda s: (_make_sort_key(s), str(s.get("timestamp") or "")))
 
     meta = dict(meta or {})
-    marker = _load_run_marker(run_id)
     final_summary = (snapshots[-1].get("summary") or {}) if snapshots else {}
     if not meta.get("outcome"):
         derived = _derive_outcome(marker, final_summary)
@@ -821,17 +842,22 @@ def build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=
 if __name__ == "__main__":
     import sys
 
-    from smartrim.advice_log import read_advice
-
     run = sys.argv[1] if len(sys.argv) > 1 else config.resolve_run_id()
     if not run:
         print("No active run. Pass a run id: python -m smartrim.debrief_bundle <run-id>")
         raise SystemExit(1)
+    try:
+        if run.startswith("-"):
+            raise ValueError("run id may not start with '-'")
+        config.validate_run_id(run)
+    except ValueError:
+        print(f"Invalid run id: {run!r}")
+        raise SystemExit(2) from None
     snap_dir = config.snapshots_dir(run)
     if not snap_dir:
         print(f"No snapshots for run {run}")
         raise SystemExit(1)
     debrief_dir = config.debriefs_dir(run, create=True)
-    b, r = build_bundle(snap_dir, debrief_dir, run, read_advice(run_id=run))
+    b, r = build_bundle(snap_dir, debrief_dir, run, read_run_advice(run))
     print("bundle:", b)
     print("response template:", r)

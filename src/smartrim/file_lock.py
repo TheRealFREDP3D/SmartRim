@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import time
 
 
 class FileLock:
@@ -26,8 +27,15 @@ class FileLock:
 
                 handle.seek(0, os.SEEK_END)
                 if handle.tell() == 0:
-                    handle.write(b"\0")
-                    handle.flush()
+                    # Two processes can observe an empty lock file together. If
+                    # the other process already locked it, skip initialization
+                    # and let the nonblocking lock attempt decide ownership.
+                    try:
+                        handle.write(b"\0")
+                        handle.flush()
+                    except OSError:
+                        # Another handle owns the byte range or file.
+                        pass
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
@@ -42,7 +50,8 @@ class FileLock:
             self._file = handle
             return True
         except (OSError, ValueError):
-            handle.close()
+            with contextlib.suppress(OSError):
+                handle.close()
             return False
 
     def release(self) -> None:
@@ -72,10 +81,13 @@ class FileLock:
 
 
 @contextlib.contextmanager
-def exclusive_lock(path, *, write_pid=True):
+def exclusive_lock(path, *, write_pid=True, timeout=0.0):
     lock = FileLock(path)
-    if not lock.acquire(write_pid=write_pid):
-        raise BlockingIOError(f"lock is held: {path}")
+    deadline = time.monotonic() + max(0.0, timeout)
+    while not lock.acquire(write_pid=write_pid):
+        if time.monotonic() >= deadline:
+            raise BlockingIOError(f"lock is held: {path}")
+        time.sleep(0.05)
     try:
         yield lock
     finally:

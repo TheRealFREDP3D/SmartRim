@@ -3,6 +3,7 @@ import glob
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -666,26 +667,50 @@ def submit_background(fn, *args, **kwargs):
             return None
 
     future = _background_pool().submit(run)
+
+    def forget(done):
+        with _BACKGROUND_LOCK:
+            if done in _BACKGROUND_FUTURES:
+                _BACKGROUND_FUTURES.remove(done)
+
     with _BACKGROUND_LOCK:
         _BACKGROUND_FUTURES.append(future)
+    future.add_done_callback(forget)
     return future
 
 
 def drain_background(timeout: float = 10.0) -> None:
-    """Wait for queued background work to finish (tests, shutdown)."""
+    """Wait for queued background work without losing timed-out futures."""
     with _BACKGROUND_LOCK:
-        pending = list(_BACKGROUND_FUTURES)
-        _BACKGROUND_FUTURES.clear()
+        pending = [future for future in _BACKGROUND_FUTURES if not future.done()]
     for future in pending:
-        with contextlib.suppress(Exception):
+        try:
             future.result(timeout=timeout)
+        except Exception:
+            future.cancel()
+    with _BACKGROUND_LOCK:
+        _BACKGROUND_FUTURES[:] = [future for future in _BACKGROUND_FUTURES if not future.done()]
+
+
+def shutdown_background() -> None:
+    """Cancel queued work and release the executor without blocking shutdown."""
+    global _BACKGROUND
+    with _BACKGROUND_LOCK:
+        pool = _BACKGROUND
+        pending = list(_BACKGROUND_FUTURES)
+        _BACKGROUND = None
+    for future in pending:
+        future.cancel()
+    if pool is not None:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _run_arm():
     """Arm recorded on the run-end marker: reflex when reflex actions are opted in."""
     if OBSERVE_ONLY:
         return "off"
-    return "reflex" if REFLEX_ENABLED else "on"
+    live_reflex = REFLEX_ENABLED and os.getenv("REFLEX_DRY_RUN", "1") == "0"
+    return "reflex" if live_reflex else "on"
 
 
 def _submit_proposals(state: "PollResult", gaps) -> None:
@@ -919,6 +944,14 @@ def _planner_run_id():
     return config.resolve_run_id()
 
 
+def _planner_alert_signature(alerts):
+    return tuple(sorted(
+        (str(alert.get("type") or ""), str(alert.get("category") or ""),
+         re.sub(r"\d+(?:\.\d+)?", "#", str(alert.get("message") or "").lower()))
+        for alert in (alerts or []) if isinstance(alert, dict)
+    ))
+
+
 def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
     """Everything ``reflect`` needs, gathered in the loop (the cheap part).
 
@@ -951,6 +984,8 @@ def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label
         "signatures": signatures,
         "build_defs": build_defs,
         "research_projects": projects,
+        "alert_signature": _planner_alert_signature(alerts),
+        "gap_keys": _tasks.gap_keys(gaps),
     }
 
 
@@ -978,7 +1013,8 @@ def _submit_planner(state: "PollResult") -> None:
     )
 
 
-def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) -> None:
+def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now,
+                   status_now=None, conditions=None, alerts=None) -> None:
     """Apply a finished reflect turn: merge, auto-resolve, expire, dispatch, say."""
     if _tasks is None or state.planner_future is None or not state.planner_future.done():
         return
@@ -990,6 +1026,19 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now) 
     except Exception as e:  # a dead LLM turn must not stop the loop
         logger.error(f"planner turn failed: {e}")
         return
+    if status_now is not None and alerts is not None and pending.get("gap_keys") is not None:
+        current_summary, _situation_now, _actions, _linked = _advice_context(
+            client, status_now, conditions or {}, alerts)
+        game_state = _counselor.game_state() if _counselor is not None else {}
+        current_gaps = _tasks.collect_gaps(
+            current_summary, game_state,
+            survey=_survey.latest_survey() if _survey is not None else None,
+        )
+        if (_tasks.gap_keys(current_gaps) != set(pending.get("gap_keys") or ()) or
+                _planner_alert_signature(alerts) != pending.get("alert_signature")):
+            logger.info("Planner result discarded: colony evidence changed during the LLM turn")
+            state.planner_inputs = None
+            return
     vocabulary = pending.get("vocabulary") or set()
     gaps = pending.get("gaps") or []
     board, stats = _tasks.apply_plan(
@@ -1123,7 +1172,7 @@ def _log_urgent(client, status_now, conditions, alerts, urgent, day_label):
         risks=[{"label": a.get("message", ""), "severity": "urgent"} for a in urgent],
         linked_lessons=linked,
         reflex_name=",".join(sorted({a.get("category", "") for a in urgent})),
-        auto_paused=True,
+        auto_paused=not REFLEX_ENABLED,
         event_cause=_auto_event_cause(urgent),
     )
     return situation
@@ -1157,6 +1206,14 @@ class PollResult:
 
 def poll_once(client: McpClient, state: PollResult) -> PollResult:
     """Perform one monitoring iteration. Mutates and returns ``state``."""
+    global RUN_ID
+    if RUN_ID == UNSET_RUN_ID:
+        resolved = config.resolve_run_id()
+        if resolved:
+            RUN_ID = resolved
+            config.RUN_ID = resolved
+            if _REFLEX_ACTOR is not None:
+                _REFLEX_ACTOR.rebind_run(resolved)
     # Ensure runtime directories exist so alert/snapshot writes never fail
     # on a fresh checkout (everything under runtime/ is disposable).
     ensure_dirs()
@@ -1229,7 +1286,8 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
         # Planner, half one: apply a reflect turn the background pool finished.
         if TASK_BOARD and _tasks is not None:
             try:
-                _apply_planner(client, state, current_day, days_now)
+                _apply_planner(client, state, current_day, days_now,
+                               status_now, conditions, alerts)
             except (OSError, ValueError, TypeError, KeyError,
                     json.JSONDecodeError, RuntimeError) as e:
                 logger.error(f"planner apply error: {e}")
@@ -1510,6 +1568,7 @@ def main() -> None:
                 logger.debug(f"Timelapse capture failed: {e}")
             time.sleep(POLL_INTERVAL)
     finally:
+        shutdown_background()
         clear_active_run(pid=os.getpid())
         _release_lock()
 

@@ -195,6 +195,7 @@ def test_planner_apply_failure_never_kills_the_loop(monkeypatch):
 
 def test_planner_dispatches_through_the_registry_gate(monkeypatch):
     _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_survey", None)
     monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
     monkeypatch.setattr(config, "RUN_ID", "run-planner-dispatch")
     config.write_active_run("run-planner-dispatch")
@@ -226,6 +227,7 @@ def test_a_dispatched_task_keeps_its_state_on_the_board(monkeypatch):
     so ``task_verdict`` credited nobody and the retry cap reset each turn.
     """
     _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_survey", None)
     monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
     monkeypatch.setattr(config, "RUN_ID", "run-planner-persist")
     config.write_active_run("run-planner-persist")
@@ -285,6 +287,7 @@ steps:
 def test_a_gap_with_no_capability_becomes_a_proposal(monkeypatch, tmp_path):
     """Phase 5 tail: the loop asks for a capability instead of giving up."""
     _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_survey", None)
     monkeypatch.setattr(config, "CAPABILITY_PENDING_DIR", str(tmp_path / "pending"))
     monkeypatch.setattr(config, "RECIPES_DIR", str(tmp_path / "recipes"))
     monkeypatch.setattr(capability_registry, "get_default", lambda: _proposal_registry())

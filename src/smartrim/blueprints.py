@@ -31,13 +31,16 @@ There is no index file to keep in sync: the YAML files are the authority, and th
 derived lookup (like ``lessons.sqlite``) is rebuilt on demand.
 """
 
+import contextlib
 import json
 import os
 import re
+import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from smartrim import config, outcomes
+from smartrim.file_lock import exclusive_lock
 
 BLUEPRINT_DIR = os.path.join(config.BASE_DIR, "memory", "blueprints")
 
@@ -84,6 +87,8 @@ class Blueprint:
     created_at: str = ""
     updated_at: str = ""
     path: str = ""
+    verdict_ids: list[str] = field(default_factory=list)
+    source_runs: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -108,6 +113,10 @@ class Blueprint:
             blueprint.outcome = OUTCOME_PENDING
         if not isinstance(blueprint.tags, list):
             blueprint.tags = []
+        if not isinstance(blueprint.verdict_ids, list):
+            blueprint.verdict_ids = []
+        if not isinstance(blueprint.source_runs, list):
+            blueprint.source_runs = []
         return blueprint
 
     @property
@@ -203,19 +212,32 @@ def get_blueprint(bid) -> Blueprint | None:
     return None
 
 
-def save_blueprint(blueprint: Blueprint) -> str:
-    """Write one blueprint atomically. Returns its path."""
+def _locked_store():
+    return exclusive_lock(os.path.join(BLUEPRINT_DIR, ".lock"), timeout=5)
+
+
+def _save_blueprint_unlocked(blueprint: Blueprint) -> str:
     payload = blueprint.to_dict()
     payload.pop("path", None)
     target = blueprint_path(blueprint.id, blueprint.section, create=True)
     blueprint.path = target
-    tmp = target + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        import yaml
+    tmp = f"{target}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            import yaml
 
-        yaml.safe_dump(payload, f, sort_keys=False, allow_unicode=True)
-    os.replace(tmp, target)
+            yaml.safe_dump(payload, f, sort_keys=False, allow_unicode=True)
+        os.replace(tmp, target)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
     return target
+
+
+def save_blueprint(blueprint: Blueprint) -> str:
+    """Write one blueprint atomically. Returns its path."""
+    with _locked_store():
+        return _save_blueprint_unlocked(blueprint)
 
 
 def delete_blueprint(bid) -> bool:
@@ -286,23 +308,33 @@ def _favourite_layer(survey):
     return layers.get("terrain") or layers.get("overview")
 
 
-def judge(bid, verdict, run_id=None, note="") -> tuple[bool, str]:
+def judge(bid, verdict, run_id=None, note="", application_id=None) -> tuple[bool, str]:
     """Record whether a blueprint helped or failed, and move its counters."""
+    with _locked_store():
+        return _judge_unlocked(bid, verdict, run_id, note, application_id)
+
+
+def _judge_unlocked(bid, verdict, run_id=None, note="", application_id=None):
     blueprint = get_blueprint(bid)
     if blueprint is None:
         return False, f"no blueprint named {bid!r}"
     if verdict not in (OUTCOME_HELPED, OUTCOME_FAILED):
         return False, f"verdict must be helped or failed, not {verdict!r}"
+    if application_id and application_id in blueprint.verdict_ids:
+        return True, f"{blueprint.id} verdict already applied ({verdict})"
     blueprint.outcome = verdict
     blueprint.times_used = blueprint.times_used + 1
     record = blueprint.to_dict()
     outcomes._apply_verdict_counters(record, verdict, run_id)
     for key in ("times_helped", "times_failed", "confidence", "times_used"):
         setattr(blueprint, key, record[key])
+    blueprint.source_runs = list(record.get("source_runs") or [])
     if note:
         blueprint.notes = (blueprint.notes + "\n" + note).strip() if blueprint.notes else note
     blueprint.updated_at = _now()
-    save_blueprint(blueprint)
+    if application_id:
+        blueprint.verdict_ids.append(application_id)
+    _save_blueprint_unlocked(blueprint)
     return True, f"{blueprint.id} -> {verdict} (confidence {blueprint.confidence})"
 
 

@@ -296,6 +296,23 @@ class TestRankActions(unittest.TestCase):
         actions, _ = situation.rank_actions([], sit, self.lessons, limit=5)
         self.assertIsInstance(actions, list)
 
+    def test_rank_actions_preserves_lesson_id_for_planner_lineage(self):
+        lesson = {
+            "id": "L-0123", "title": "Research electricity", "status": "active",
+            "recommendation": "Research electricity", "rationale": "Power machines",
+            "confidence": 0.5, "times_helped": 0, "times_failed": 0,
+            "trigger": {"phases": ["early_survival"],
+                        "threats": ["low_food"], "resources": []},
+        }
+        sit = {"phase": "early_survival", "difficulty": "any",
+               "storyteller": "any", "biome": "any",
+               "threats": ["low_food"], "resources": []}
+        alerts = [{"type": "warning", "category": "food_low",
+                   "message": "Food stock low"}]
+        actions, linked = situation.rank_actions(alerts, sit, [lesson], limit=5)
+        self.assertEqual(actions[0]["lesson_id"], "L-0123")
+        self.assertEqual(linked, ["L-0123"])
+
 
 class TestEnemyAlertParsing(unittest.TestCase):
     """Regression: RimWorld's 'Enemies' alert (Crucior on the map, 05:50 run-011) was invisible."""

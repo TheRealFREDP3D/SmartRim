@@ -77,3 +77,33 @@ def test_the_highest_number_wins_not_the_last_listed(monkeypatch, tmp_path):
     # A much older run archived later must not lower the next id.
     _make_runs(runtime / "archive", 30, 3)
     assert config.allocate_run_id("adv") == "run-031-adv"
+
+
+def test_current_run_timestamps_and_unanchored_names_do_not_consume_numbers(monkeypatch, tmp_path):
+    runtime = _fresh_runtime(tmp_path)
+    monkeypatch.setattr(config, "RUNTIME_DIR", str(runtime))
+    monkeypatch.setattr(config, "BASE_DIR", str(tmp_path))
+    _make_runs(runtime, 2)
+    (runtime / "current-run-20261125-103011").mkdir()
+    (runtime / "archive").mkdir()
+    (runtime / "archive" / "current-run-20261126-120000").mkdir()
+    (runtime / "notrun-999-adv").mkdir()
+    (runtime / "run-17oops").mkdir()
+    legacy = tmp_path / "memory" / "runs"
+    legacy.mkdir(parents=True)
+    (legacy / "current-run-20261127-080000").mkdir()
+
+    assert config.allocate_run_id("adv") == "run-003-adv"
+
+
+def test_latest_run_ignores_current_run_timestamp_directories(monkeypatch, tmp_path):
+    runtime = _fresh_runtime(tmp_path)
+    monkeypatch.setattr(config, "RUNTIME_DIR", str(runtime))
+    canonical = runtime / "run-001-adv"
+    canonical.mkdir()
+    (canonical / "end.json").write_text("{}", encoding="utf-8")
+    timestamped = runtime / "current-run-20261125-103011"
+    timestamped.mkdir()
+    (timestamped / "end.json").write_text("{}", encoding="utf-8")
+
+    assert config.latest_run_id() == "run-001-adv"

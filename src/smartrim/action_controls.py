@@ -31,16 +31,36 @@ def human_recent(path=None, now=None) -> bool:
         return True
 
 
-def atomic_write_json(path, payload) -> None:
-    """Publish a complete JSON control record with one atomic replace."""
+def atomic_write_text(path, content: str) -> None:
+    """Publish complete text with one same-directory atomic replace."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(payload, f, sort_keys=True)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         with contextlib.suppress(OSError):
             os.remove(tmp)
+
+
+def atomic_write_json(path, payload) -> None:
+    """Publish a complete JSON control record with one atomic replace."""
+    atomic_write_text(path, json.dumps(payload, sort_keys=True, default=str) + "\n")
+
+
+def atomic_append_jsonl(path, record) -> None:
+    """Append one complete JSONL record under a cross-process lock."""
+    from smartrim.file_lock import exclusive_lock
+
+    line = json.dumps(record, default=str, sort_keys=True) + "\n"
+    with exclusive_lock(path + ".lock", timeout=5):
+        existing = ""
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", newline="") as f:
+                existing = f.read()
+        if existing and not existing.endswith("\n"):
+            existing += "\n"
+        atomic_write_text(path, existing + line)

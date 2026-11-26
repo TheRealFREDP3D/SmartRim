@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 
-from smartrim import evaluate, monitor
+from smartrim import evaluate, monitor, protocol
 
 
 def _snap(day, days_passed, colonists, mood, alerts, downed=None):
@@ -118,6 +118,88 @@ class TestEvaluate(unittest.TestCase):
         self.assertIn("fewer than 3 runs", text)
         report = evaluate.render_report(rows)
         self.assertIn("Exit not met", report)
+
+    def test_arm_aliases_and_legacy_id_suffixes_are_normalized(self):
+        self.assertEqual(evaluate._arm({"arm": "ADV"}), "on")
+        self.assertEqual(evaluate._arm({"arm": "obs"}), "off")
+        self.assertEqual(evaluate._arm({}, "run-001-obs-cassandra"), "off")
+        self.assertEqual(evaluate._arm({}, "run-001-adv-cassandra"), "on")
+        self.assertEqual(evaluate._arm({}, "manual-check"), "unknown")
+
+    def test_non_adviser_arms_never_report_auto_pauses(self):
+        snaps = [_snap("10th of Aprimay, 5500", 10, 3, 50, [])]
+        advice = [{"status": "open", "severity": "urgent", "auto_paused": True}]
+        self._write_run("run-reflex", "reflex", 11, snaps, advice, pauses=99)
+        self._write_run("run-001-obs", "off", 11, snaps, advice, pauses=99)
+
+        reflex = evaluate.summarize_run("run-reflex", self.runs, self.advice, self.snaps)
+        off = evaluate.summarize_run("run-001-obs", self.runs, self.advice, self.snaps)
+        self.assertEqual(reflex["auto_pauses"], 0)
+        self.assertEqual(off["auto_pauses"], 0)
+
+    def test_event_metrics_count_onsets_and_include_incident_snapshots(self):
+        snaps = [
+            _snap("1st of Aprimay, 5500", 0, 3, 50, ["Mental break"], downed=["A"]),
+            _snap("2nd of Aprimay, 5500", 1, 3, 50, ["Mental break"], downed=["A"]),
+            _snap("3rd of Aprimay, 5500", 2, 3, 50, []),
+            _snap("4th of Aprimay, 5500", 3, 3, 50, [], downed=["A"]),
+        ]
+        self._write_run("run-events", "on", 11, snaps, [])
+        incident = _snap("3rd of Aprimay, 5500", 2, 3, 20, ["Berserk"], downed=["B"])
+        incident["timestamp"] = "2026-11-05T12:30:00"
+        incident_path = os.path.join(self.snaps, "run-events", "reflex-20261105-123000.json")
+        with open(incident_path, "w", encoding="utf-8") as fh:
+            json.dump(incident, fh)
+
+        row = evaluate.summarize_run("run-events", self.runs, self.advice, self.snaps)
+        self.assertEqual(row["downed_events"], 3)  # A twice, plus B's short incident
+        self.assertEqual(row["break_events"], 2)  # persistent daily alert counted once
+        self.assertEqual(row["lowest_mood"], 20)
+
+    def test_archived_runs_are_discovered_with_their_own_artifacts(self):
+        run_id = "run-800-adv"
+        snaps = [_snap("10th of Aprimay, 5500", 10, 2, 40, [])]
+        advice = [{"status": "helped", "severity": "urgent", "auto_paused": True}]
+        self._write_run(run_id, "adv", 11, snaps, advice)
+        legacy_marker = os.path.join(self.runs, f"{run_id}.end.json")
+        with open(legacy_marker, encoding="utf-8") as fh:
+            marker = json.load(fh)
+        os.remove(legacy_marker)
+        marker["protocol"] = protocol.protocol_fingerprint(
+            storyteller="Cassandra Classic", difficulty="Adventure story", run_days=11,
+        )
+
+        archived = os.path.join(self.runs, "archive", f"{run_id}-20261125-120000")
+        os.makedirs(archived)
+        shutil.move(os.path.join(self.snaps, run_id), os.path.join(archived, "snapshots"))
+        with open(os.path.join(archived, "advice.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(dict(advice[0], run_id=run_id)) + "\n")
+        with open(os.path.join(archived, "end.json"), "w", encoding="utf-8") as fh:
+            json.dump(marker, fh)  # deliberately retains the now-stale live paths
+
+        row = evaluate.summarize_run(run_id, self.runs, None)
+        self.assertEqual(row["arm"], "on")
+        self.assertEqual(row["colonists_alive_day10"], 2)
+        self.assertEqual(row["advice_helped"], 1)
+        self.assertTrue(row["protocol_ok"])
+        rows, excluded = evaluate._rows_from_dir(self.runs, None, None)
+        self.assertEqual([item["run_id"] for item in rows], [run_id])
+        self.assertEqual(excluded, [])
+
+    def test_legacy_root_marker_uses_the_runs_own_advice_ledger(self):
+        run_id = "run-legacy"
+        snaps = [_snap("10th of Aprimay, 5500", 10, 3, 50, [])]
+        self._write_run(run_id, "on", 11, snaps, [
+            {"status": "failed", "severity": "info", "auto_paused": False},
+        ])
+        run_dir = os.path.join(self.runs, run_id)
+        os.makedirs(run_dir)
+        with open(os.path.join(run_dir, "advice.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"run_id": run_id, "status": "helped"}) + "\n")
+
+        row = evaluate.summarize_run(run_id, self.runs, None, self.snaps)
+        self.assertEqual(row["advice_helped"], 1)
+        self.assertEqual(row["advice_failed"], 0)
 
     def test_missing_marker_does_not_crash(self):
         row = evaluate.summarize_run("missing", self.runs, self.advice, self.snaps)

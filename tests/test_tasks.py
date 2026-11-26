@@ -127,6 +127,14 @@ class TestPersistence:
         assert tasks.Task.from_dict({"id": "x"}) is None
         assert tasks.Task.from_dict("nonsense") is None
 
+    def test_invalid_lesson_lineage_is_cleared_on_load(self, active_run):
+        path = config.run_file(tasks.BOARD_FILE, create=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"tasks": [{"id": "a" * 12, "title": "t",
+                                  "lesson_ids": ["L-0001", "L-1", "bogus",
+                                                 None, "L-0001"]}]}, f)
+        assert tasks.load_board()[0].lesson_ids == ["L-0001"]
+
 
 # --------------------------------------------------------------------------
 # merge semantics
@@ -183,6 +191,32 @@ class TestMergeBoard:
             "title": "t", "category": "nonsense", "tier": "whenever"}])
         assert board[0].category == "other"
         assert board[0].tier == "normal"
+
+    def test_build_dedupe_includes_coordinates(self):
+        first = {"title": "Build a wall", "category": "infrastructure",
+                 "evidence": "build:wall", "action": "build",
+                 "arguments": {"def": "Wall", "x": 0, "z": 0}}
+        second = {**first, "arguments": {"def": "Wall", "x": 1, "z": 0}}
+        repeat = {**first, "title": "Place wall at the origin"}
+
+        board, added, updated = tasks.merge_board([], [first, second, repeat])
+
+        assert (added, updated) == (2, 1)
+        assert len(board) == 2
+        assert board[0].id != board[1].id
+        assert board[0].arguments == {"def": "Wall", "x": 0, "z": 0}
+        origin = tasks.action_key("build", first["arguments"])
+        assert "x=0" in origin and "z=0" in origin
+        assert origin != tasks.action_key(
+            "build", {"def": "Wall", "x": 0, "z": 1})
+
+    def test_invalid_lesson_ids_are_cleared_on_update(self):
+        board = [tasks.make_task("Build beds", category="infrastructure",
+                                 evidence="gap:no_beds", lesson_ids=["L-0001"])]
+        board, added, updated = tasks.merge_board(
+            board, [{**_gap("no_beds"), "lesson_ids": ["not-a-lesson"]}])
+        assert (added, updated) == (0, 1)
+        assert board[0].lesson_ids == []
 
 
 class TestAutoResolve:
@@ -314,7 +348,9 @@ class TestCollectGaps:
                   {"rank": 2, "action": "Put colonists in beds",
                    "rationale": "unassigned", "lesson_id": None},
                   {"rank": 3, "action": "wait_for_event can get stuck",
-                   "rationale": "agent note", "lesson_id": None}]
+                   "rationale": "agent note", "lesson_id": None},
+                  {"rank": 4, "action": "Research electricity",
+                   "rationale": "unlock powered machines", "lesson_id": "L-0002"}]
         candidates = tasks.deterministic_candidates({}, [], ranked, gaps=[])
         by_title = {c["title"]: c for c in candidates}
         assert by_title["Build a cooler so food keeps"]["action"] == "ensure-freezer"
@@ -322,6 +358,8 @@ class TestCollectGaps:
         # An agent-facing note has no colony action, and is left empty (logged,
         # not shown as a task).
         assert by_title["wait_for_event can get stuck"]["action"] == ""
+        assert by_title["Research electricity"]["action"] == "set_research"
+        assert by_title["Research electricity"]["lesson_ids"] == ["L-0002"]
 
     def test_gap_actions_map_to_recipes(self):
         gaps = {g["evidence"]: g["action"] for g in
@@ -341,6 +379,17 @@ class TestCollectGaps:
         assert "Colonist health below 60%" in titles
         assert tasks.collect_gaps({"food_days": 9, "min_health": 90},
                                   _complete) == []
+
+    def test_threshold_evidence_is_stable_as_values_change(self):
+        first = tasks.collect_gaps({"food_days": 1.9, "min_health": 59}, _complete)
+        second = tasks.collect_gaps({"food_days": 1.1, "min_health": 41}, _complete)
+        assert {g["evidence"] for g in first} == {g["evidence"] for g in second}
+        assert {g["evidence"] for g in first} == {"food_days<2", "min_health<60"}
+
+        board, added, updated = tasks.merge_board([], first)
+        board, more, touched = tasks.merge_board(board, second)
+        assert (added, updated, more, touched) == (2, 0, 0, 2)
+        assert len(board) == 2
 
     def test_non_mapping_state_is_safe(self):
         assert tasks.collect_gaps(None, "nonsense") == []
@@ -418,9 +467,18 @@ class TestValidatePlan:
         assert out[0]["tier"] == "normal"
 
     def test_non_list_lesson_ids_are_dropped(self):
-        out, _ = tasks.validate_plan(
+        out, errors = tasks.validate_plan(
             {"tasks": [{"title": "t", "lesson_ids": "L-0001"}]}, set())
         assert out[0]["lesson_ids"] == []
+        assert any("lesson_ids must be a list" in error for error in errors)
+
+    def test_invalid_and_unknown_lesson_ids_are_rejected_and_cleared(self):
+        out, errors = tasks.validate_plan(
+            {"tasks": [{"title": "t", "lesson_ids": [
+                "L-0001", "L-1", "L-9999", None, "L-0001"]}]},
+            set(), lessons=[{"id": "L-0001", "title": "Real lesson"}])
+        assert out[0]["lesson_ids"] == ["L-0001"]
+        assert sum("invalid or unknown lesson id" in error for error in errors) == 3
 
     def test_limit_is_honoured(self):
         data = {"tasks": [{"title": f"t{i}"} for i in range(9)]}
@@ -474,6 +532,29 @@ class TestReflect:
         tasks.reflect(**args)
         assert "ensure-beds" in seen["prompt"]
         assert "no_beds" in seen["prompt"]
+        assert "L-0001" in seen["prompt"]
+        assert "Wall early" in seen["prompt"]
+
+    def test_fabricated_lesson_lineage_is_cleared(self):
+        args = self._inputs()
+        args["generate"] = lambda prompt: json.dumps({"tasks": [
+            {"title": "Build beds", "action": "ensure-beds",
+             "lesson_ids": ["L-9999"]}]})
+        result = tasks.reflect(**args)
+        assert result["source"] == "llm"
+        assert result["tasks"][0]["lesson_ids"] == []
+        assert any("unknown lesson id 'L-9999'" in error
+                   for error in result["errors"])
+
+    def test_fallback_advice_cannot_persist_fabricated_lineage(self):
+        args = self._inputs(generate=False)
+        args["advice"] = [{"action": "Research electricity",
+                           "lesson_id": "L-9999"}]
+        result = tasks.reflect(**args)
+        research = next(task for task in result["tasks"]
+                        if task["title"] == "Research electricity")
+        assert research["action"] == "set_research"
+        assert research["lesson_ids"] == []
 
     def test_bad_json_falls_back(self):
         args = self._inputs()
@@ -595,6 +676,22 @@ class TestDispatchPlan:
         assert rows[0]["executed"] is False
         assert "missing required arguments" in rows[0]["skipped_reason"]
         assert "x+z" in rows[0]["skipped_reason"]
+
+    def test_build_at_the_origin_is_a_valid_target(self, monkeypatch):
+        monkeypatch.setattr(tasks, "build_defs", lambda client: {"Cooler": "Cooler"})
+        reg = CapabilityRegistry(
+            tools=[{"name": "build", "inputSchema": {
+                "type": "object",
+                "properties": {"def": {}, "x": {}, "z": {}},
+            }}],
+            policy={"allow": ["build"]})
+        client = FakeClient()
+        arguments = {"def": "Cooler", "x": 0, "z": 0}
+        rows = tasks.dispatch_plan(self._board("build", arguments),
+                                   registry=reg, client=client,
+                                   dry_run=False, kill=False)
+        assert rows[0]["executed"] is True
+        assert client.calls == [("build", arguments)]
 
     def test_forbidden_tool_is_skipped(self):
         reg = _registry()

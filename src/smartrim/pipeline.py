@@ -32,14 +32,14 @@ import json
 import os
 
 from smartrim import config
-from smartrim.advice_log import read_advice
-from smartrim.debrief import generate_debrief
+from smartrim.debrief import generate_debrief, read_run_advice
 from smartrim.debrief_bundle import build_bundle
 from smartrim.debrief_llm import analyze_debrief, write_analysis
 from smartrim.llm import resolve_model
 from smartrim.promote import (
     annotate_candidates_file,
     load_candidates,
+    load_existing_lessons,
     promote_rule_based,
 )
 from smartrim.situation import render_markdown
@@ -77,11 +77,42 @@ def run_pipeline(run_id, *, use_llm=True, auto_promote=True, render=True,
                  dry_run=False, model=None, provider=None,
                  render_path=None, lessons_file=None):
     """Run the post-run pipeline. Returns a report dict."""
+    run_id = config.validate_run_id(run_id)
     snap_dir = config.snapshots_dir(run_id)
-    if not snap_dir or not glob.glob(os.path.join(snap_dir, "day-*.json")):
+    has_snapshots = snap_dir and (
+        glob.glob(os.path.join(snap_dir, "day-*.json"))
+        or glob.glob(os.path.join(snap_dir, "end-day-*.json"))
+    )
+    if not has_snapshots:
         print(f"No snapshots for run {run_id}")
         return None
     _warn_inconclusive(run_id)
+
+    if dry_run:
+        # A dry-run is a read-only promotion preview. In particular it must not
+        # regenerate debriefs/bundles, create directories, or invoke a model.
+        print(f"== pipeline dry-run: {run_id} ==")
+        if not auto_promote:
+            print("promotion skipped (--no-promote)")
+            return {"run_id": run_id, "candidates_path": None, "promoted": [], "skipped": []}
+        candidates_path = _newest_candidates(config.candidates_dir(run_id), run_id)
+        if not candidates_path:
+            print("error: dry-run needs an existing candidates file; no LLM call was made")
+            return {"run_id": run_id, "candidates_path": None, "promoted": [],
+                    "skipped": [], "error": "no candidates"}
+        print(f"using existing candidates: {candidates_path}")
+        candidates = load_candidates(candidates_path)
+        existing = load_existing_lessons(lessons_file)
+        promoted, skipped, _mapping = promote_rule_based(
+            candidates, existing, lessons_file=lessons_file, dry_run=True,
+        )
+        for lesson in promoted:
+            print(f"  WOULD PROMOTE {lesson['id']}  {lesson['title']}")
+        for cid, reasons in skipped:
+            print(f"  SKIPPED  {cid}  {'; '.join(reasons)}")
+        print("dry-run; no artifacts written and no LLM called")
+        return {"run_id": run_id, "candidates_path": candidates_path,
+                "promoted": [lesson["id"] for lesson in promoted], "skipped": skipped}
 
     debrief_dir = config.debriefs_dir(run_id, create=True)
     print(f"== pipeline: {run_id} ==")
@@ -91,7 +122,7 @@ def run_pipeline(run_id, *, use_llm=True, auto_promote=True, render=True,
 
     print("step 2/5  bundle")
     bundle_path, _response = build_bundle(snap_dir, debrief_dir, run_id,
-                                          read_advice(run_id=run_id))
+                                          read_run_advice(run_id))
     print(f"bundle: {bundle_path}")
 
     print("step 3/5  llm analysis")
@@ -132,8 +163,6 @@ def run_pipeline(run_id, *, use_llm=True, auto_promote=True, render=True,
     print("step 4/5  auto-promote (needs_review)")
     candidates = load_candidates(candidates_path)
     print(f"candidates: {len(candidates)}")
-    from smartrim.promote import load_existing_lessons
-
     existing = load_existing_lessons(lessons_file)
     promoted, skipped, mapping = promote_rule_based(candidates, existing,
                                                     lessons_file=lessons_file,
@@ -172,12 +201,14 @@ def main(argv=None):
     parser.add_argument("--no-render", action="store_true",
                         help="Do not regenerate lessons-learned.md")
     parser.add_argument("--dry-run", action="store_true",
-                        help="Report what would be promoted; write nothing")
+                        help="Preview existing candidates; write no artifacts and call no LLM")
     parser.add_argument("--model", default=None, help="Override debrief model")
     parser.add_argument("--provider", default=None, help="Override debrief provider")
     args = parser.parse_args(argv)
 
-    if "/" in args.run_id or "\\" in args.run_id or args.run_id.startswith("-"):
+    try:
+        config.validate_run_id(args.run_id)
+    except ValueError:
         print(f"Invalid run id: {args.run_id!r}")
         return 2
 

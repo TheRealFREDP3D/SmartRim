@@ -83,6 +83,13 @@ class TestTaskVerdict:
         verdict, note = tasks.task_verdict(task)
         assert verdict == "failed" and f"{tasks.RETRY_CAP} attempt" in note
 
+    def test_unexecuted_retry_exhaustion_is_inconclusive(self):
+        task = _board(status=tasks.STATUS_EXPIRED,
+                      retry_count=tasks.RETRY_CAP, executed=False)[0]
+        verdict, note = tasks.task_verdict(task)
+        assert verdict == "expired"
+        assert "without an executed sidecar action" in note
+
     def test_aged_out_is_inconclusive(self):
         task = _board(status=tasks.STATUS_EXPIRED, retry_count=1)[0]
         assert tasks.task_verdict(task)[0] == "expired"
@@ -124,6 +131,17 @@ class TestCloseBoardOutcomes:
         assert logged[0]["verdict"] == "expired"
         lesson = _read_lessons(lessons)[0]
         assert lesson["times_applied"] == 0 and lesson["confidence"] == 0.3
+
+    def test_unexecuted_retry_exhaustion_does_not_teach_failure(self, lessons):
+        board = _board(status=tasks.STATUS_EXPIRED,
+                       retry_count=tasks.RETRY_CAP, executed=False)
+        logged = close_board_outcomes(board, run_id="run-x")
+        assert logged[0]["verdict"] == "expired"
+        lesson = _read_lessons(lessons)[0]
+        assert lesson["times_applied"] == 0 and lesson["times_failed"] == 0
+        record = advice_log.read_advice(run_id="run-x")[0]
+        assert record["status"] == "expired"
+        assert record["linked_lessons"] == ["L-0099"]
 
     def test_it_runs_once_per_task(self, lessons):
         board = _board(status=tasks.STATUS_RESOLVED, executed=True)
