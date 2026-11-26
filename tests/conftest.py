@@ -9,7 +9,16 @@ Tests may still override individual paths; this is only the default.
 
 import pytest
 
-from smartrim import advice_log, config, debrief_llm, monitor, outcomes, quests, timelapse
+from smartrim import (
+    advice_log,
+    config,
+    debrief_llm,
+    monitor,
+    outcomes,
+    quests,
+    reflex_actor,
+    timelapse,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +62,23 @@ def isolate_runtime(tmp_path, monkeypatch):
     # Force run resolution to use the isolated runtime root.
     monkeypatch.delenv("RUN_ID", raising=False)
     monkeypatch.setattr(config, "RUN_ID", config.UNSET_RUN_ID)
+    # Never read the developer's real mod auth token during tests.
+    monkeypatch.setattr(config, "MOD_TOKEN_FILE", str(tmp_path / "missing-mod-token.txt"))
+    monkeypatch.setattr(config, "MOD_TOKEN", "")
+
+    # Production ReflexActor deliberately has no pytest-specific behavior.
+    # Tests that need recipe semantics inject their own runner; everything else
+    # gets an explicit no-op so an accidental actor evaluation cannot build in
+    # the real colony.
+    monkeypatch.setattr(
+        reflex_actor,
+        "_default_recipe_runner",
+        lambda rid: {
+            "ok": False,
+            "executed": False,
+            "detail": f"recipe disabled by test isolation: {rid}",
+        },
+    )
 
     yield tmp_path
 

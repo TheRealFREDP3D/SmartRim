@@ -90,7 +90,7 @@ def test_concurrent_calls_get_distinct_ids(monkeypatch):
         except Exception as e:  # pragma: no cover - surfaced by the test
             errors.append(e)
 
-    threads = [threading.Thread(target=hammer, args=(f"tool_{i}",))
+    threads = [threading.Thread(target=hammer, args=(f"get_tool_{i}",))
                for i in range(6)]
     for t in threads:
         t.start()

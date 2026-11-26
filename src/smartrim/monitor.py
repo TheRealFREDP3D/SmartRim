@@ -35,6 +35,7 @@ from smartrim.config import (
     clear_active_run,
     write_active_run,
 )
+from smartrim.file_lock import FileLock
 from smartrim.logging_config import get_logger, setup_logging
 from smartrim.mcp_client import McpClient, McpError
 
@@ -461,71 +462,26 @@ def configure_observe_only(argv=None):
 PID_FILE = config.MONITOR_PID_FILE
 
 
-def _pid_alive(pid):
-    """Check if a process with the given PID is alive. Windows-safe."""
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        try:
-            import ctypes
-            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            STILL_ACTIVE = 259
-            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-            if not handle:
-                return False
-            try:
-                code = ctypes.c_ulong()
-                if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                    return False
-                return code.value == STILL_ACTIVE
-            finally:
-                ctypes.windll.kernel32.CloseHandle(handle)
-        except (OSError, AttributeError, ValueError, TypeError):
-            # If we cannot safely query, assume not alive to avoid blocking
-            return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+_MONITOR_LOCKS: dict[str, FileLock] = {}
 
 
 def _acquire_lock(path=None) -> bool:
-    path = path or config.MONITOR_PID_FILE
-    if os.path.exists(path):
-        try:
-            with open(path) as f:
-                old_pid = int(f.read().strip())
-            # If the PID is our own, the launcher wrote it before we started
-            if old_pid == os.getpid():
-                logger.info(f"PID file contains our PID ({old_pid}), continuing.")
-            elif _pid_alive(old_pid):
-                logger.warning(f"Monitor already running (PID {old_pid}). Exiting.")
-                return False
-        except (ValueError, OSError):
-            pass
-    import contextlib
-    with contextlib.suppress(Exception):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(str(os.getpid()))
+    path = str(path or config.MONITOR_PID_FILE)
+    if path in _MONITOR_LOCKS:
+        return False
+    lock = FileLock(path)
+    if not lock.acquire():
+        return False
+    _MONITOR_LOCKS[path] = lock
+    logger.info("Monitor lock acquired (PID %s, %s)", os.getpid(), path)
     return True
 
 
 def _release_lock(path=None):
-    path = path or config.MONITOR_PID_FILE
-    try:
-        if os.path.exists(path):
-            with open(path) as f:
-                pid = int(f.read().strip())
-            if pid == os.getpid():
-                os.remove(path)
-    except (ValueError, OSError):
-        pass
+    path = str(path or config.MONITOR_PID_FILE)
+    lock = _MONITOR_LOCKS.pop(path, None)
+    if lock is not None:
+        lock.release()
 
 
 def run_length_reached(days_passed: int, run_days: int | None = None) -> bool:
@@ -540,7 +496,7 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
     # never pause (observe only, no intervention), even at the end of the run.
     if not observe_only:
         import contextlib
-        with contextlib.suppress(Exception):
+        with contextlib.suppress(Exception), capability_registry.action_context("monitor"):
             client.call_tool("set_speed", {"action": "pause"})
     if arm is None:
         arm = "off" if observe_only else "on"
@@ -626,6 +582,8 @@ def _say_thoughts(client, status_now, conditions, alerts, day_label):
     Read-only and observational: never pauses. The player sees what the monitor
     is thinking and what it would do, every poll, when SAY_THOUGHTS=1.
     """
+    if OBSERVE_ONLY:
+        return None
     snap_summary, situation, actions, linked = _advice_context(
         client, status_now, conditions, alerts)
     days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
@@ -765,6 +723,11 @@ def _propose_capability(gap) -> None:
                      gap.get("evidence"), detail)
 
 
+def _counselor_enabled(observe_only):
+    """Counselor turns are adviser behavior and never run in observe-only mode."""
+    return COUNSELOR_MODE in ("counselor", "direct_control") and adviser_acts(observe_only)
+
+
 def _run_counselor_llm(client: McpClient, status_now, conditions, alerts, day_label):
     """Run the counselor LLM in the background. Returns the response."""
     if _counselor_llm is None:
@@ -786,6 +749,9 @@ def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
         response = future.result()
         if response is None:
             return
+        if OBSERVE_ONLY:
+            logger.info("Counselor result suppressed in observe-only mode")
+            return
 
         # Say the reasoning and recommendations in-game
         msg = f"Counselor ({COUNSELOR_MODE}): {response.reasoning}"
@@ -794,9 +760,16 @@ def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
         if response.recommendations:
             if COUNSELOR_MODE == "direct_control":
                 actions_str = "; ".join(f"{r.get('tool', '?')}" for r in response.recommendations[:3])
-                msg += f" | Executing: {actions_str}"
-                # Execute the actions
-                results = _counselor_llm.execute_direct_actions(response.recommendations)
+                msg += f" | Applying: {actions_str}"
+                # Execute through the same registry and safety gates as every
+                # other autonomous write path.
+                results = _counselor_llm.execute_direct_actions(
+                    response.recommendations,
+                    client=client,
+                    registry=capability_registry.get_default(),
+                    observe_only=OBSERVE_ONLY,
+                    current_day=day_label,
+                )
                 for r in results:
                     status = "OK" if r["success"] else "FAILED"
                     logger.info(f"Counselor action {status}: {r['tool']} -> {r['result']}")
@@ -826,28 +799,15 @@ def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
 
 
 def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
-    """Send an in-game 'say' message, ensuring it actually renders.
+    """Send an in-game message without changing player-controlled game speed.
 
-    The RimMolt 'say' command only displays while the game is unpaused, so when
-    the colony is paused we briefly unpause, show the message, and restore the
-    previous pause state afterwards.
+    Observe-only mode emits no advice at all. Adviser mode may call ``say``, but
+    never unpauses or restores a stale pause state.
     """
-    was_paused = False
-    try:
-        st = client.call_tool("get_status")
-        if isinstance(st, dict):
-            was_paused = bool(st.get("paused"))
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-        was_paused = False
-    if was_paused:
-        with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-            client.call_tool("set_speed", {"action": "unpause"})
-    try:
+    if OBSERVE_ONLY:
+        return {"shown": False, "reason": "observe_only"}
+    with capability_registry.action_context("monitor"):
         return client.call_tool("say", {"text": text})
-    finally:
-        if was_paused:
-            with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-                client.call_tool("set_speed", {"action": "pause"})
 
 
 # Advice rows from the last daily status that was actually shown in game. The
@@ -875,6 +835,8 @@ def _drain_advice_rows() -> list[dict]:
 
 def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
     """Display a daily status + advice message via the in-game say command."""
+    if OBSERVE_ONLY:
+        return False
     if _say_daily is None:
         return False
     try:
@@ -1328,7 +1290,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         # Counselor LLM: run off the poll loop at configured cadence.
         # Only runs when COUNSELOR_MODE is "counselor" or "direct_control".
-        if COUNSELOR_MODE in ("counselor", "direct_control") and _counselor_llm is not None:
+        if _counselor_enabled(OBSERVE_ONLY) and _counselor_llm is not None:
             global _counselor_future, _counselor_last_poll
             try:
                 if _counselor_future is None and (
@@ -1341,7 +1303,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 logger.debug(f"counselor submit error: {e}")
 
         # Apply finished counselor LLM turn
-        if COUNSELOR_MODE in ("counselor", "direct_control") and _counselor_llm is not None and _counselor_future is not None:
+        if _counselor_enabled(OBSERVE_ONLY) and _counselor_llm is not None and _counselor_future is not None:
             try:
                 if _counselor_future.done():
                     _apply_counselor_llm(client, _counselor_future, current_day, status_now)
@@ -1381,7 +1343,8 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                     # repeatedly would freeze the fight it is trying to win.
                     if not REFLEX_ENABLED:
                         try:
-                            client.call_tool("set_speed", {"action": "pause"})
+                            with capability_registry.action_context("monitor"):
+                                client.call_tool("set_speed", {"action": "pause"})
                             if logged:
                                 state.auto_pauses += 1
                         except McpError as e:
@@ -1539,7 +1502,7 @@ def main() -> None:
             # Optional timelapse capture at configured hours
             try:
                 from smartrim.timelapse import capture, should_capture_now
-                if should_capture_now():
+                if adviser_acts(OBSERVE_ONLY) and should_capture_now():
                     logger.info("Timelapse capture triggered")
                     capture_result = capture()
                     logger.info(f"Timelapse capture: {capture_result}")

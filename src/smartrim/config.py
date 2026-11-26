@@ -37,6 +37,24 @@ except ImportError:
 
 MCP_URL: str = os.getenv("MCP_URL", "http://localhost:8787/")
 MOD_URL: str = os.getenv("MOD_URL", "http://localhost:8788/")
+MOD_TOKEN_FILE: str = os.getenv(
+    "SMARTRIM_MOD_TOKEN_FILE",
+    os.path.join(os.path.expanduser("~"), ".smartrim", "mod-token.txt"),
+)
+
+
+def load_mod_token() -> str:
+    configured = os.getenv("SMARTRIM_MOD_TOKEN", "").strip()
+    if configured:
+        return configured
+    try:
+        with open(MOD_TOKEN_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
+MOD_TOKEN: str = load_mod_token()
 POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
 MCP_DELAY: float = float(os.getenv("MCP_DELAY", "0.15"))
 
@@ -241,7 +259,8 @@ def _pid_alive(pid) -> bool:
         return False
 
 
-def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False) -> None:
+def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False,
+                     reflex_kill=None, reflex_dry_run=None) -> None:
     """Record the run the monitor is writing. Read by every other process."""
     if not run_id or run_id == UNSET_RUN_ID:
         return
@@ -254,6 +273,8 @@ def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False) -> 
         "pid": int(pid) if pid is not None else os.getpid(),
         "arm": arm,
         "observe_only": bool(observe_only),
+        "reflex_kill": str(reflex_kill if reflex_kill is not None else os.getenv("REFLEX_KILL", "1")),
+        "reflex_dry_run": str(reflex_dry_run if reflex_dry_run is not None else os.getenv("REFLEX_DRY_RUN", "1")),
         "started_at": datetime.now().isoformat(),
     }
     with open(ACTIVE_RUN_FILE, "w", encoding="utf-8") as f:

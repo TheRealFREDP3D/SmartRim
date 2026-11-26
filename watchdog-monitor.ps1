@@ -11,6 +11,7 @@
 # marker for the current RUN_ID is written (the run is over, no need to keep polling).
 param(
     [switch]$Detached,
+    [switch]$PrintRestartSettings,
     [int]$CheckIntervalSeconds = 15
 )
 $ErrorActionPreference = "Continue"
@@ -36,6 +37,60 @@ function Get-MonitorProcess {
         Where-Object { $_.CommandLine -like "*smartrim.monitor*" -or $_.CommandLine -like "*monitor.py*" }
 }
 
+function Get-RestartSettings {
+    $active = $null
+    $activeFile = Join-Path $controlDir "active.json"
+    if (Test-Path $activeFile) {
+        try { $active = Get-Content $activeFile -Raw | ConvertFrom-Json } catch { $active = $null }
+    }
+
+    $runId = $env:RUN_ID
+    if (-not $runId -and $active) { $runId = $active.run_id }
+    if (-not $runId) { $runId = "current-run" }
+
+    $observeOnly = $false
+    if ($active) {
+        # Either signal is sufficient to fail closed; arm=off must never be
+        # resumed as adviser-on even if observe_only is missing or false.
+        $observeOnly = [bool]$active.observe_only -or $active.arm -eq "off"
+    } elseif (Test-Path $activeFile) {
+        # A malformed active record is not permission to escalate.
+        $observeOnly = $true
+    } else {
+        $observeOnly = $env:OBSERVE_ONLY -eq "1"
+    }
+
+    $kill = "1"
+    $dryRun = "1"
+    if ($active) {
+        $recordedKill = [string]$active.reflex_kill
+        $recordedDryRun = [string]$active.reflex_dry_run
+        if ($active.arm -eq "reflex" -and $recordedKill -eq "0") { $kill = "0" }
+        elseif ($active.arm -eq "reflex" -and [string]::IsNullOrEmpty($recordedKill)) { $kill = "0" }
+        if ($recordedDryRun -in @("0", "1")) { $dryRun = $recordedDryRun }
+    }
+
+    $monitorArgs = @("-u", "-m", "smartrim.monitor")
+    if ($observeOnly) {
+        $monitorArgs += "--observe-only"
+    } else {
+        $monitorArgs += "--advise"
+    }
+
+    return @{
+        RunId = $runId
+        ObserveOnly = $observeOnly
+        ReflexKill = $kill
+        ReflexDryRun = $dryRun
+        Arguments = $monitorArgs
+    }
+}
+
+if ($PrintRestartSettings) {
+    Get-RestartSettings | ConvertTo-Json -Depth 5 -Compress
+    exit 0
+}
+
 if ($Detached) {
     # Re-launch this script detached so it survives the calling shell.
     $args = "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$($MyInvocation.MyCommand.Path)`""
@@ -54,16 +109,12 @@ while ($true) {
         break
     }
 
-    $runId = $env:RUN_ID
-    if (-not $runId) {
-        # Resume the run recorded by the monitor if it crashed mid-run.
-        $activeFile = Join-Path $controlDir "active.json"
-        if (Test-Path $activeFile) {
-            try { $runId = (Get-Content $activeFile -Raw | ConvertFrom-Json).run_id } catch { }
-        }
-    }
-    if (-not $runId) { $runId = "current-run" }
+    $settings = Get-RestartSettings
+    $runId = $settings.RunId
     if ($runId -ne "current-run") { $env:RUN_ID = $runId }
+    $env:OBSERVE_ONLY = if ($settings.ObserveOnly) { "1" } else { "0" }
+    $env:REFLEX_KILL = $settings.ReflexKill
+    $env:REFLEX_DRY_RUN = $settings.ReflexDryRun
     $endMarker = Join-Path $root "runtime\$runId\end.json"
     if (Test-Path $endMarker) {
         Write-WatchdogLog "Run-end marker present for $runId. Exiting."
@@ -72,12 +123,13 @@ while ($true) {
 
     $procs = Get-MonitorProcess
     if (-not $procs) {
-        Write-WatchdogLog "Monitor not running. Restarting..."
+        Write-WatchdogLog ("Monitor not running. Restarting run={0} observe_only={1} arm_kill={2} dry_run={3}" -f `
+            $runId, $settings.ObserveOnly, $settings.ReflexKill, $settings.ReflexDryRun)
         $py = Join-Path $root ".venv\Scripts\python.exe"
         if (-not (Test-Path $py)) { $py = "python" }
         $env:PYTHONPATH = Join-Path $root "src"
         Start-Process -FilePath $py `
-            -ArgumentList "-u", "-m", "smartrim.monitor" `
+            -ArgumentList $settings.Arguments `
             -RedirectStandardOutput (Join-Path $controlDir "monitor.log") `
             -RedirectStandardError (Join-Path $controlDir "monitor.err.log") `
             -NoNewWindow | Out-Null

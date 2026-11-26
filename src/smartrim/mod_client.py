@@ -18,17 +18,47 @@ class ModError(Exception):
     """Base exception for mod client errors."""
 
 
+READ_METHODS = frozenset({
+    "counselor.mode.get",
+    "state.summary",
+    "state.pawns",
+    "state.bills",
+    "state.stockpiles",
+    "state.quests",
+    "state.research",
+    "state.factions",
+    "mod.health",
+    "time.now",
+    "counselor.advice.get",
+    "counselor.feedback.get",
+    "reflex.status",
+    "counselor.soft_limits",
+})
+
+
 class ModClient:
-    def __init__(self, url: str | None = None, delay: float = 0.1, max_retries: int = 3) -> None:
+    def __init__(self, url: str | None = None, delay: float = 0.1, max_retries: int = 3,
+                 token: str | None = None) -> None:
         self.url = url or config.MOD_URL
+        self.token = config.load_mod_token() if token is None else token.strip()
         self.id_counter = 0
         self.delay = delay
         self.max_retries = max_retries
         self._last_call = 0.0
         self._rpc_lock = threading.Lock()
 
+    def _ensure_token(self) -> bool:
+        if not self.token:
+            self.token = config.load_mod_token()
+        return bool(self.token)
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"} if self.token else {}
+
     def ping(self, timeout: float = 3.0) -> tuple[bool, str | None]:
         """Quick check if mod server is reachable."""
+        if not self._ensure_token():
+            return False, f"mod auth token unavailable (expected {config.MOD_TOKEN_FILE})"
         payload = {
             "jsonrpc": "2.0",
             "id": 0,
@@ -36,7 +66,9 @@ class ModClient:
             "params": {},
         }
         try:
-            resp = requests.post(self.url, json=payload, timeout=timeout)
+            resp = requests.post(
+                self.url, json=payload, timeout=timeout, headers=self._headers()
+            )
             resp.raise_for_status()
             return True, None
         except requests.RequestException as e:
@@ -49,32 +81,42 @@ class ModClient:
             time.sleep(self.delay - elapsed)
         self._last_call = time.time()
 
-    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 30.0) -> dict[str, Any]:
+    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 30.0,
+             correlation_id: str | None = None) -> dict[str, Any]:
         """Call a mod RPC method.
 
         Returns the parsed JSON-RPC response dict with 'ok', 'result', 'error'.
         """
+        if not self._ensure_token():
+            raise ModError(f"mod auth token unavailable (expected {config.MOD_TOKEN_FILE})")
+        call_params = dict(params or {})
+        if correlation_id:
+            call_params.setdefault("correlationId", correlation_id)
         with self._rpc_lock:
             self.id_counter += 1
             payload = {
                 "jsonrpc": "2.0",
                 "id": self.id_counter,
                 "method": method,
-                "params": params or {},
+                "params": call_params,
             }
             self._throttle()
 
         last_err = None
-        for attempt in range(self.max_retries):
+        # Only read-only RPCs are safe to repeat after an ambiguous timeout.
+        attempts = self.max_retries if method in READ_METHODS else 1
+        for attempt in range(attempts):
             self._throttle()
             try:
-                resp = requests.post(self.url, json=payload, timeout=timeout)
+                resp = requests.post(
+                    self.url, json=payload, timeout=timeout, headers=self._headers()
+                )
                 resp.raise_for_status()
                 result = resp.json()
                 return result
             except (requests.RequestException, ValueError) as e:
                 last_err = e
-                if attempt < self.max_retries - 1:
+                if attempt < attempts - 1:
                     time.sleep(0.5 * (attempt + 1))
         raise ModError(f"transport error calling {method}: {last_err}")
 
@@ -161,6 +203,13 @@ class ModClient:
             return resp.get("result")
         return None
 
+    def get_time(self) -> dict[str, Any] | None:
+        """Get in-game time from mod."""
+        resp = self.call("time.now")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
     def push_advice(self, message: str, source: str = "counselor", tick: int | None = None) -> bool:
         """Push advice to the mod for display in MainTab."""
         params = {"message": message, "source": source}
@@ -208,10 +257,10 @@ class ModClient:
         params = {"actions": actions}
         if correlation_id:
             params["correlationId"] = correlation_id
-        resp = self.call("counselor.execute_plan", params)
+        resp = self.call("counselor.execute_plan", params, correlation_id=correlation_id)
         if resp.get("ok"):
             return resp.get("result")
-        return None
+        return {"error": resp.get("error") or "full-auto plan execution refused"}
 
     def get_soft_limits(self) -> dict[str, Any] | None:
         """Get soft limits status from mod."""

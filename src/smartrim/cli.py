@@ -1,15 +1,19 @@
 """SmartRim CLI - Command-line interface for game interaction."""
 
+import contextlib
 import json
 import os
 import sys
 import time
+import uuid
 from datetime import datetime
 
-from smartrim import config
+from smartrim import action_controls, config
 from smartrim import counselor as c
 from smartrim import counselor_llm as counselor_llm
 from smartrim import mod_client as mc
+from smartrim import registry as capability_registry
+from smartrim.file_lock import FileLock
 from smartrim.reflex_actor import ReflexActor
 
 HUMAN_ACTIONS = ("order_pawn", "build", "designate")
@@ -54,13 +58,11 @@ def _record_human_action(action):
     """
     if action not in HUMAN_ACTIONS:
         return
-    try:
-        path = config.HUMAN_ACTION_FILE
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"action": action, "timestamp": datetime.now().isoformat()}, f)
-    except OSError:
-        pass
+    with contextlib.suppress(OSError):
+        action_controls.atomic_write_json(
+            config.HUMAN_ACTION_FILE,
+            {"action": action, "timestamp": datetime.now().isoformat()},
+        )
 
 
 def _build(args):
@@ -117,12 +119,13 @@ def run_reflex(args):
         conditions = c.conditions() or {}
         day = conditions.get("date") if isinstance(conditions, dict) else None
         paused = actor._paused(day)
+        lock_held = FileLock.is_held(actor.lock_file)
         lock_pid = None
-        try:
-            if os.path.exists(actor.lock_file):
+        if lock_held:
+            try:
                 lock_pid = int(open(actor.lock_file).read().strip())
-        except (OSError, ValueError):
-            lock_pid = None
+            except (OSError, ValueError):
+                lock_pid = None
         human = None
         try:
             human = json.load(open(actor.human_action_file, encoding="utf-8"))
@@ -138,7 +141,8 @@ def run_reflex(args):
               f"REFLEX_DRY_RUN={os.getenv('REFLEX_DRY_RUN', '1')} "
               f"REFLEX_PAUSE={os.getenv('REFLEX_PAUSE', '1')}")
         print(f"pause: {'active' if paused else 'inactive'} (day={day})")
-        print(f"lock: held by PID {lock_pid}" if lock_pid else "lock: free")
+        print(f"lock: held by PID {lock_pid}" if lock_held and lock_pid
+              else "lock: held" if lock_held else "lock: free")
         if human:
             age = f"{human_age:.0f}s ago" if human_age is not None else "unknown age"
             print(f"last human action: {human.get('action')} ({human.get('timestamp')}, {age})")
@@ -448,6 +452,7 @@ def run_counselor(args):
         print("Usage: smartrim counselor <counselor|direct_control>", file=sys.stderr)
         return 1
 
+    runtime = counselor_llm.prepare_direct_control() if mode == "direct_control" else {}
     response = counselor_llm.run_counselor_cycle(mode)
     print(f"Mode: {response.mode}")
     print(f"Reasoning: {response.reasoning}")
@@ -460,10 +465,11 @@ def run_counselor(args):
 
     if mode == "direct_control" and response.recommendations:
         print("\nExecuting actions...")
-        results = counselor_llm.execute_direct_actions(response.recommendations)
+        results = counselor_llm.execute_direct_actions(response.recommendations, **runtime)
         for r in results:
-            status = "OK" if r["success"] else "FAILED"
-            print(f"  {status}: {r['tool']} -> {r['result']}")
+            status = "OK" if r["success"] else "SKIPPED/FAILED"
+            reason = f" ({r['skipped_reason']})" if r.get("skipped_reason") else ""
+            print(f"  {status}: {r['tool']}{reason} -> {r['result']}")
     return 0
 
 
@@ -578,7 +584,10 @@ def main(argv=None):
         print(f"Available commands: {', '.join(COMMANDS.keys())}")
         sys.exit(1)
     try:
-        result = COMMANDS[cmd](args)
+        with capability_registry.action_context(
+            "human", human=True, correlation_id=uuid.uuid4().hex[:12]
+        ):
+            result = COMMANDS[cmd](args)
         if result is not None:
             # Detect integer return codes (e.g., from run_reflex)
             if isinstance(result, int):

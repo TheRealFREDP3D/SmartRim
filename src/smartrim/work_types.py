@@ -93,7 +93,13 @@ def ensure_work_types(colonists=None) -> tuple[bool, str, int]:
         result = counselor._call("set_work_priority", {"name": name,
                                                       "workType": work_type,
                                                       "priority": priority})
-        if isinstance(result, dict) and not result.get("error"):
+        if isinstance(result, dict) and not (
+            result.get("error")
+            or result.get("ok") is False
+            or result.get("success") is False
+            or result.get("dry_run")
+            or result.get("blocked")
+        ):
             done += 1
             continue
         # A WorkTypeDef the server does not know is a vocabulary problem, not a

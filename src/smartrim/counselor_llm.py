@@ -8,10 +8,13 @@ game session (game state + stored memory + lessons) and returns either:
 
 import json
 import os
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from smartrim import action_audit, config
 from smartrim import counselor as c
+from smartrim import registry as capability_registry
 from smartrim import situation as sit
 from smartrim.config import BASE_DIR
 from smartrim.llm import generate
@@ -47,7 +50,7 @@ In direct_control mode: Provide specific tool calls that can be executed.
 
 Available read-only tools: get_status, get_conditions, list_colonists, get_alerts, get_resources, get_research, get_map, list_zones, list_power_grids, list_things, inspect_thing, get_area, get_world, list_wildlife
 
-Available write tools (direct_control only): build, order_pawn, designate, set_speed, set_work_priority, draft, set_research, assign_building, do_thing_action, main_menu, select_scenario, select_storyteller, create_world, select_starting_site, start_game, edit_starting_pawn, save_game, wait_for_event, say, manage_gear, assign_building
+Available write tools (direct_control only): build, order_pawn, designate, set_speed, set_work_priority, draft, set_research, assign_building, do_thing_action, wait_for_event, say, manage_gear
 """
 
 DIRECT_CONTROL_SYSTEM_PROMPT = """You are an expert RimWorld colony manager with DIRECT CONTROL over the colony.
@@ -79,7 +82,6 @@ Available write tools:
 - set_research: {"project": "ResearchProjectDefName"}
 - assign_building: {"pawn": "colonist_name", "building": "building_id"}
 - do_thing_action: {"id": "thing_id", "label": "ActionLabel"}
-- save_game: {"name": "save_name"?}
 - wait_for_event: {"maxGameHours": int, "pause": "always"|"never"|"major"}
 - say: {"text": "message"}
 - manage_gear: {"id": "colonist_id", "op": "equip"|"wear"|"remove", "item": "ThingDefName"}
@@ -324,63 +326,204 @@ def direct_control_mode(game_state: dict[str, Any] | None = None) -> CounselorRe
         )
 
 
-def execute_direct_actions(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Execute a list of direct control actions via the counselor MCP tools."""
+_DIRECT_TOOL_REQUIRED = {
+    "build": ("def", "x", "z"),
+    "order_pawn": ("id", "targetId"),
+    "designate": ("designator", "minX", "minZ", "maxX", "maxZ"),
+    "set_speed": ("action",),
+    "set_work_priority": ("name", "workType", "priority"),
+    "draft": ("action", "ids"),
+    "set_research": ("project",),
+    "assign_building": ("pawn", "building"),
+    "do_thing_action": ("id", "label"),
+    "save_game": (),
+    "wait_for_event": (),
+    "say": ("text",),
+    "manage_gear": ("op", "item"),
+}
+
+
+def _direct_tool_call(action) -> tuple[str, dict[str, Any]]:
+    """Validate the small direct-control vocabulary and normalize aliases."""
+    if not isinstance(action, dict):
+        raise ValueError("action must be an object")
+    tool = action.get("tool")
+    if tool not in _DIRECT_TOOL_REQUIRED:
+        raise ValueError(f"unknown direct-control tool: {tool!r}")
+    raw = action.get("arguments") or {}
+    if not isinstance(raw, dict):
+        raise ValueError("arguments must be an object")
+    args = dict(raw)
+    if tool == "manage_gear" and "name" not in args and "id" in args:
+        args["name"] = args.pop("id")
+    if tool == "manage_gear":
+        args.setdefault("name", args.get("id"))
+    required = list(_DIRECT_TOOL_REQUIRED[tool])
+    if tool == "manage_gear":
+        required.append("name")
+    missing = [key for key in required if key not in args or args[key] is None]
+    if missing:
+        raise ValueError(f"missing arguments for {tool}: {', '.join(missing)}")
+    if tool == "set_speed" and args["action"] not in (
+        "pause", "unpause", "normal", "fast", "fastest"
+    ):
+        raise ValueError(f"invalid set_speed action: {args['action']!r}")
+    if tool == "draft" and args["action"] not in ("draft", "undraft"):
+        raise ValueError(f"invalid draft action: {args['action']!r}")
+    if tool == "wait_for_event":
+        args.setdefault("maxGameHours", 1)
+        args.setdefault("pause", "always")
+        if args["pause"] not in ("always", "never", "major"):
+            raise ValueError(f"invalid wait_for_event pause mode: {args['pause']!r}")
+    return str(tool), args
+
+
+def _direct_result_succeeded(result) -> bool:
+    if not isinstance(result, dict):
+        return bool(result)
+    if result.get("dry_run") or result.get("blocked"):
+        return False
+    return not (
+        result.get("error") or result.get("ok") is False or result.get("success") is False
+    )
+
+
+def execute_direct_actions(
+    actions: list[dict[str, Any]],
+    *,
+    client=None,
+    registry=None,
+    observe_only: bool | None = None,
+    current_day=None,
+) -> list[dict[str, Any]]:
+    """Execute direct-control actions through the registry and safety gates.
+
+    Every action is gated independently so a human action or pause that appears
+    during a multi-action LLM plan stops the remaining writes.
+    """
+    from smartrim.reflex_actor import autonomous_action_block_reason
+
+    if observe_only is None:
+        observe_only = os.getenv("OBSERVE_ONLY", "0") == "1"
+    reg = registry if registry is not None else capability_registry.get_default()
     results = []
     for action in actions:
-        tool = action.get("tool")
-        arguments = action.get("arguments", {})
-        rationale = action.get("rationale", "")
-
+        tool = action.get("tool") if isinstance(action, dict) else None
+        arguments = action.get("arguments", {}) if isinstance(action, dict) else {}
+        rationale = action.get("rationale", "") if isinstance(action, dict) else ""
+        skipped_reason = None
+        correlation_id = uuid.uuid4().hex[:12]
+        result = None
         try:
-            if tool == "set_speed":
-                result = c.pause() if arguments.get("action") == "pause" else c.resume()
+            tool, args = _direct_tool_call(action)
+            arguments = args
+            skipped_reason = autonomous_action_block_reason(observe_only, current_day)
+            if skipped_reason == "dry_run":
+                result = {
+                    "dry_run": True,
+                    "tool": tool,
+                    "arguments": args,
+                    "actor": "counselor-direct-control",
+                    "correlation_id": correlation_id,
+                }
+            elif skipped_reason:
+                result = {
+                    "error": skipped_reason,
+                    "blocked": True,
+                    "tool": tool,
+                    "arguments": args,
+                    "actor": "counselor-direct-control",
+                    "correlation_id": correlation_id,
+                }
+            elif reg is None:
+                skipped_reason = "registry_unavailable"
+                result = {"error": skipped_reason, "tool": tool, "blocked": True}
             elif tool == "build":
-                result = c.build(arguments["def"], arguments["x"], arguments["z"],
-                                arguments.get("stuff"), arguments.get("rot"))
-            elif tool == "order_pawn":
-                result = c.order(arguments["id"], arguments["targetId"], arguments.get("command"))
-            elif tool == "designate":
-                result = c.designate(arguments["designator"], arguments["minX"], arguments["minZ"],
-                                    arguments["maxX"], arguments["maxZ"])
-            elif tool == "set_work_priority":
-                result = c.set_priority(arguments["name"], arguments["workType"], arguments["priority"])
-            elif tool == "draft":
-                result = c.draft(arguments["ids"]) if arguments["action"] == "draft" else c.undraft(arguments["ids"])
-            elif tool == "set_research":
-                result = c.set_research(arguments["project"])
-            elif tool == "assign_building":
-                result = c.assign(arguments["pawn"], arguments["building"])
-            elif tool == "do_thing_action":
-                result = c.do_action(arguments["id"], arguments["label"])
-            elif tool == "save_game":
-                result = c.save(arguments.get("name"))
-            elif tool == "wait_for_event":
-                result = c.wait(arguments.get("maxGameHours", 1))
-            elif tool == "say":
-                result = c.say(arguments["text"])
-            elif tool == "manage_gear":
-                result = c.equip(arguments["id"], arguments.get("item"), arguments.get("apparel"))
-            else:
-                result = {"error": f"Unknown tool: {tool}"}
+                def gated_call(tool_name, tool_args=None, _correlation_id=correlation_id):
+                    tool_args = tool_args or {}
+                    reason = autonomous_action_block_reason(observe_only, current_day)
+                    if reason:
+                        return {
+                            "error": reason,
+                            "blocked": True,
+                            "tool": tool_name,
+                            "arguments": tool_args,
+                        }
+                    return reg.dispatch(
+                        tool_name,
+                        tool_args,
+                        actor="counselor-direct-control",
+                        client=client,
+                        correlation_id=_correlation_id,
+                    )
 
-            results.append({
-                "tool": tool,
-                "arguments": arguments,
-                "rationale": rationale,
-                "result": result,
-                "success": not (isinstance(result, dict) and result.get("error")),
-            })
+                # Preserve construction verification/cancellation while routing
+                # every secondary read/write through the same gate.
+                result = c.build(
+                    args["def"],
+                    args["x"],
+                    args["z"],
+                    stuff=args.get("stuff"),
+                    rotation=args.get("rot"),
+                    call=gated_call,
+                )
+            else:
+                result = reg.dispatch(
+                    tool,
+                    args,
+                    actor="counselor-direct-control",
+                    client=client,
+                    correlation_id=correlation_id,
+                )
+            if isinstance(result, dict) and result.get("dry_run"):
+                skipped_reason = "dry_run"
+            elif isinstance(result, dict) and result.get("blocked"):
+                skipped_reason = str(result.get("error") or "blocked")
         except Exception as e:
-            results.append({
-                "tool": tool,
-                "arguments": arguments,
-                "rationale": rationale,
-                "result": {"error": str(e)},
-                "success": False,
-            })
+            result = {"error": str(e), "tool": tool}
+            skipped_reason = "invalid_action"
+
+        if skipped_reason and not (isinstance(result, dict) and result.get("audited")):
+            action_audit.record_action(
+                tool=tool,
+                arguments=arguments,
+                result=result,
+                actor="counselor-direct-control",
+                correlation_id=correlation_id,
+                dry_run=skipped_reason == "dry_run",
+                executed=False,
+            )
+        results.append({
+            "tool": tool,
+            "arguments": arguments,
+            "rationale": rationale,
+            "result": result,
+            "success": skipped_reason is None and _direct_result_succeeded(result),
+            "skipped_reason": skipped_reason,
+            "correlation_id": correlation_id,
+        })
 
     return results
+
+
+def prepare_direct_control(client=None, registry=None):
+    """Build the injected runtime used by CLI/module direct-control entry points."""
+    from smartrim.mcp_client import McpClient
+
+    client = client or McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+    reg = registry if registry is not None else capability_registry.bootstrap(client)
+    active = config.read_active_run()
+    observe_only = bool(active.get("observe_only")) if active else (
+        os.getenv("OBSERVE_ONLY", "0") == "1"
+    )
+    conditions = c.conditions() or {}
+    current_day = conditions.get("date") if isinstance(conditions, dict) else None
+    return {
+        "client": client,
+        "registry": reg,
+        "observe_only": observe_only,
+        "current_day": current_day,
+    }
 
 
 def run_counselor_cycle(mode: str = "counselor") -> CounselorResponse:
@@ -393,10 +536,15 @@ def run_counselor_cycle(mode: str = "counselor") -> CounselorResponse:
         return counselor_mode(game_state)
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
     import sys
 
-    mode = sys.argv[1] if len(sys.argv) > 1 else "counselor"
+    argv = sys.argv[1:] if argv is None else argv
+    mode = argv[0] if argv else "counselor"
+    if mode not in ("counselor", "direct_control"):
+        print("Usage: python -m smartrim.counselor_llm [counselor|direct_control]")
+        return 2
+    runtime = prepare_direct_control() if mode == "direct_control" else {}
     response = run_counselor_cycle(mode)
 
     print(f"Mode: {response.mode}")
@@ -409,8 +557,14 @@ if __name__ == "__main__":
             print(f"     Tool: {rec['tool']}, Args: {rec.get('arguments', {})}")
 
     if mode == "direct_control" and response.recommendations:
-        print("\nExecuting actions...")
-        results = execute_direct_actions(response.recommendations)
+        print("\nApplying actions...")
+        results = execute_direct_actions(response.recommendations, **runtime)
         for r in results:
-            status = "OK" if r["success"] else "FAILED"
-            print(f"  {status}: {r['tool']} -> {r['result']}")
+            status = "OK" if r["success"] else "SKIPPED/FAILED"
+            reason = f" ({r['skipped_reason']})" if r.get("skipped_reason") else ""
+            print(f"  {status}: {r['tool']}{reason} -> {r['result']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -26,7 +26,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
-from smartrim import advice_log, config, situation
+from smartrim import action_controls, advice_log, config, situation
 
 BOARD_FILE = "tasks.json"
 
@@ -1198,6 +1198,7 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
                 "run_id": config.resolve_run_id() or None,
                 "actor": "planner",
                 "task_id": task.id,
+                "correlation_id": task.id,
                 "action": action,
                 "kind": "tool" if tool_known else "recipe",
                 "policy": reg.policy_for(action) if tool_known else recipe_policy,
@@ -1299,15 +1300,17 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
                         continue
                     task.arguments["item"] = item_def
                 outcome = reg.dispatch(action, task.arguments or {},
-                                       actor="planner", client=client)
-                failed = bool(isinstance(outcome, dict) and outcome.get("error"))
-                planned = bool(isinstance(outcome, dict) and outcome.get("dry_run"))
-                record["executed"] = not (failed or planned)
+                                       actor="planner", client=client,
+                                       correlation_id=task.id)
+                record["executed"] = bool(outcome.get("executed")) if isinstance(outcome, dict) \
+                    else False
                 record["result"] = outcome
-                note = str((outcome or {}).get("error") or "dispatched")
+                note = str((outcome or {}).get("error") or
+                           (outcome or {}).get("message") or "dispatched")
             else:
                 run = recipes.run_recipe_id(action, client=client, actor="planner",
-                                            directory=recipes_dir, registry=reg)
+                                            directory=recipes_dir, registry=reg,
+                                            correlation_id=task.id)
                 if run.get("noop"):
                     # The need is already met ("meal bill already present"):
                     # that is a resolved task, not a failed attempt. Without
@@ -1324,6 +1327,11 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
                     continue
                 record["executed"] = bool(run.get("executed"))
                 record["detail"] = run.get("detail")
+                record["tool_calls"] = run.get("calls") or []
+                record["intents"] = run.get("intents") or []
+                record["partial_success"] = bool(
+                    run.get("executed") and run.get("last_error")
+                )
                 note = str(run.get("detail") or "dispatched")
             if record["executed"]:
                 record["skipped_reason"] = None
@@ -1338,13 +1346,19 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
         else:
             record["skipped_reason"] = "dry_run"
             if tool_known:
-                record.update(reg.dispatch(action, task.arguments or {},
-                                           actor="planner"))
+                record.update({
+                    "dry_run": True,
+                    "executed": False,
+                    "policy": reg.policy_for(action),
+                    "arguments": task.arguments or {},
+                    "correlation_id": task.id,
+                })
             else:
                 run = recipes.run_recipe_id(action, client=client, actor="planner",
                                             dry_run=True, directory=recipes_dir,
-                                            registry=reg)
+                                            registry=reg, correlation_id=task.id)
                 record.update({"detail": run.get("detail"),
+                               "tool_calls": run.get("calls") or [],
                                "intents": run.get("intents") or []})
         results.append(record)
         _audit(record, audit_path)
@@ -1446,12 +1460,7 @@ def logger_planner_skip(task) -> None:
 
 
 def _human_recent() -> bool:
-    from smartrim import reflex_actor
-
-    try:
-        return reflex_actor.ReflexActor()._human_recent()
-    except (OSError, ValueError, TypeError, KeyError):
-        return False
+    return action_controls.human_recent()
 
 
 def _audit(record, path=None):

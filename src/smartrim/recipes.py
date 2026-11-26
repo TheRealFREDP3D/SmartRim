@@ -29,6 +29,7 @@ what makes the verb meaningful.
 
 import os
 import re
+import uuid
 
 from smartrim import config
 from smartrim import registry as capability_registry
@@ -1302,12 +1303,14 @@ def _needs_blocking(recipe, run_id=None, day=None):
 class _Context:
     """Read/write transport plus the intent ledger for one recipe run."""
 
-    def __init__(self, client, actor, registry, dry_run, run_id=None):
+    def __init__(self, client, actor, registry, dry_run, run_id=None,
+                 correlation_id=None):
         self.client = client
         self.actor = actor
         self.registry = registry
         self.dry_run = dry_run
         self.run_id = run_id
+        self.correlation_id = correlation_id or uuid.uuid4().hex[:12]
         self.reads = 0
         self.writes = 0
         self.calls = []
@@ -1318,27 +1321,54 @@ class _Context:
     def read(self, tool, args):
         self.reads += 1
         result = self.client.call_tool(tool, args or {})
-        if isinstance(result, dict) and result.get("error"):
-            raise _ExprError(f"{tool} failed: {result['error']}")
+        self.calls.append({
+            "tool": tool,
+            "arguments": dict(args or {}),
+            "result": result,
+            "correlation_id": self.correlation_id,
+            "kind": "read",
+        })
+        if isinstance(result, dict) and (
+            result.get("error") or result.get("ok") is False or result.get("success") is False
+        ):
+            detail = result.get("error") or result.get("message") or "tool reported failure"
+            raise _ExprError(f"{tool} failed: {detail}")
         return result
 
     def transport(self, tool, args=None):
-        self.calls.append({"tool": tool, "arguments": dict(args or {})})
         # Everything that is not a plain read goes through the registry's choke
-        # point. Without it a recipe step could execute a forbid-listed tool (or
-        # a write the policy holds at dry-run) as long as the recipe's own
-        # ``policy: allow`` permitted it --- the policy overlay was decorative on
-        # this path. With no registry loaded (tests, offline survey), the call
-        # goes straight to the client as before.
+        # point. A real MCP client also enforces this automatically, so the
+        # no-registry fallback is safe for the only callers that need it: fakes
+        # and offline tests.
         if self.registry is not None:
-            return self.registry.dispatch(tool, args or {}, actor=self.actor,
-                                          client=self.client)
-        return self.client.call_tool(tool, args or {})
+            result = self.registry.dispatch(
+                tool,
+                args or {},
+                actor=self.actor,
+                client=self.client,
+                correlation_id=self.correlation_id,
+            )
+        else:
+            result = self.client.call_tool(tool, args or {})
+        self.calls.append({
+            "tool": tool,
+            "arguments": dict(args or {}),
+            "result": result,
+            "correlation_id": self.correlation_id,
+            "kind": "write",
+        })
+        if not self.dry_run and _is_ok(result) and not (
+            isinstance(result, dict) and result.get("dry_run")
+        ):
+            # Count at the transport boundary: an adapter may perform a write
+            # and then fail during verification, which is still partial success.
+            self.writes += 1
+        return result
 
     def write(self, tool, args):
         if self.dry_run:
             intent = {"tool": tool, "arguments": dict(args or {}), "policy": "dry-run",
-                      "actor": self.actor}
+                      "actor": self.actor, "correlation_id": self.correlation_id}
             self.intents.append(intent)
             logger.info("recipe dry-run: would call %s %s", tool, args)
             return {"dry_run": True, **intent}
@@ -1359,8 +1389,13 @@ def _adapter_build(ctx, args):
     stuff = params.pop("stuff", None)
     rotation = params.pop("rot", None)
     verify = bool(params.pop("verify", True))
+    def build_call(tool, args=None):
+        if capability_registry.is_read_only(tool):
+            return ctx.read(tool, args)
+        return ctx.transport(tool, args)
+
     return counselor.build(def_name, x, z, stuff=stuff, rotation=rotation,
-                           verify=verify, call=ctx.transport)
+                           verify=verify, call=build_call)
 
 
 _ADAPTERS = {"build": _adapter_build}
@@ -1374,9 +1409,11 @@ def _call_tool(ctx, tool, args):
 
 def _is_ok(result):
     if isinstance(result, dict):
+        if result.get("dry_run"):
+            return True
         if result.get("error"):
             return False
-        if result.get("ok") is False:
+        if result.get("ok") is False or result.get("success") is False:
             return False
     return True
 
@@ -1439,8 +1476,6 @@ def _run_call(step, scope, ctx):
                             "policy": (result or {}).get("policy"),
                             "actor": ctx.actor})
         logger.info("recipe policy held %s at %s", tool, (result or {}).get("policy"))
-    elif not ctx.dry_run:
-        ctx.writes += 1
     detail = _result_detail(result)
     if detail and not ctx.dry_run:
         ctx.last_detail = detail
@@ -1482,7 +1517,8 @@ def _default_client():
     return _client
 
 
-def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None):
+def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None,
+               correlation_id=None):
     """Run one recipe. Reads always happen; writes follow policy/dry_run.
 
     Returns a result dict with ``ok``/``executed``/``dry_run``/``detail`` plus
@@ -1493,7 +1529,7 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
     # and a recipe whose policy is dry-run never executes a write.
     dry = (recipe.policy != RECIPE_POLICY_ALLOW) or bool(dry_run)
     ctx = _Context(client or _default_client(), actor, reg, dry,
-                   run_id=config.resolve_run_id())
+                   run_id=config.resolve_run_id(), correlation_id=correlation_id)
     scope = {}
     ok = False
     detail = None
@@ -1525,9 +1561,12 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None)
     ok = bool(ok and (executed or ctx.intents or not _has_writes(recipe)))
     result = {
         "recipe": recipe.id,
+        "correlation_id": ctx.correlation_id,
         "ok": ok,
         "executed": executed,
         "dry_run": dry,
+        "last_error": ctx.last_error,
+        "partial_success": bool(executed and (ctx.last_error or not ok)),
         "detail": detail,
         "calls": ctx.calls,
         "intents": ctx.intents,

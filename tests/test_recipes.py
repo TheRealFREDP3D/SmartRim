@@ -783,7 +783,9 @@ class TestShippedRecipes:
         run = recipes.run_recipe_id("ensure-stockpile", client=client, dry_run=False)
         assert run["ok"] is False
         assert run["detail"] == "stockpile zone already present"
-        assert run["calls"] == []
+        assert run["executed"] is False
+        assert run["calls"]
+        assert all(call["kind"] == "read" for call in run["calls"])
 
     def test_ensure_beds_dry_run_builds_a_room_per_missing_bed(self):
         def handler(name, args):

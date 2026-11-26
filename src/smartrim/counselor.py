@@ -407,7 +407,13 @@ def designate(designator, x1, z1, x2=None, z2=None, x=None, z=None):
 
 
 def _is_error(result):
-    return isinstance(result, dict) and "error" in result
+    return isinstance(result, dict) and bool(
+        result.get("error")
+        or result.get("ok") is False
+        or result.get("success") is False
+        or result.get("dry_run")
+        or result.get("blocked")
+    )
 
 
 def _zone_list(zones_result):

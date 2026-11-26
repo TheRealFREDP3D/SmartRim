@@ -15,27 +15,34 @@ namespace SmartRimMod
 
         private static JObject GetTime(JObject @params)
         {
-            long ticks = Find.TickManager.TicksGame;
-            long ticksAbs = Find.TickManager.TicksAbs;
-            Vector2 longLat = Find.WorldGrid.LongLatOf(Find.CurrentMap?.Tile ?? 0);
-            float longitude = longLat.x;
-            string date = GenDate.DateFullStringAt(ticksAbs, longLat);
-            int hour = GenDate.HourOfDay(ticksAbs, longitude);
-            int day = GenDate.DayOfYear(ticksAbs, longitude);
-            int year = GenDate.Year(ticksAbs, longitude);
-            Quadrum quadrum = GenDate.Quadrum(ticksAbs, longitude);
-
-            return RpcRegistry.SuccessResponse(new JObject
+            try
             {
-                ["tick"] = ticks,
-                ["tickAbs"] = ticksAbs,
-                ["date"] = date,
-                ["hour"] = hour,
-                ["day"] = day,
-                ["year"] = year,
-                ["quadrum"] = quadrum.ToString(),
-                ["season"] = GenDate.Season(ticksAbs, longLat).ToString()
-            });
+                var result = MainThreadQueue.Run(() =>
+                {
+                    Map? map = Find.CurrentMap;
+                    if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
+                    long ticks = Find.TickManager.TicksGame;
+                    long ticksAbs = Find.TickManager.TicksAbs;
+                    Vector2 longLat = Find.WorldGrid.LongLatOf(map.Tile);
+                    float longitude = longLat.x;
+                    return RpcRegistry.SuccessResponse(new JObject
+                    {
+                        ["tick"] = ticks,
+                        ["tickAbs"] = ticksAbs,
+                        ["date"] = GenDate.DateFullStringAt(ticksAbs, longLat),
+                        ["hour"] = GenDate.HourOfDay(ticksAbs, longitude),
+                        ["day"] = GenDate.DayOfYear(ticksAbs, longitude),
+                        ["year"] = GenDate.Year(ticksAbs, longitude),
+                        ["quadrum"] = GenDate.Quadrum(ticksAbs, longitude).ToString(),
+                        ["season"] = GenDate.Season(ticksAbs, longLat).ToString()
+                    });
+                }, 10000);
+                return (JObject)result;
+            }
+            catch (Exception ex)
+            {
+                return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
+            }
         }
     }
 }

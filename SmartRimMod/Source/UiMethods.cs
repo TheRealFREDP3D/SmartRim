@@ -8,6 +8,8 @@ namespace SmartRimMod
 {
     public static class UiMethods
     {
+        private const int MaxMessageLength = 4000;
+
         public static void Register()
         {
             RpcRegistry.Register("ui.show_message", ShowMessage);
@@ -17,18 +19,16 @@ namespace SmartRimMod
 
         private static JObject ShowMessage(JObject @params)
         {
-            string message = @params?["message"]?.ToString();
-            string title = @params?["title"]?.ToString() ?? "SmartRim";
+            string? message = @params?["message"]?.ToString();
             string type = @params?["type"]?.ToString() ?? "info";
-
-            if (string.IsNullOrEmpty(message))
-            {
+            if (string.IsNullOrWhiteSpace(message))
                 return RpcRegistry.ErrorResponse("Missing 'message' parameter");
-            }
+            if (message.Length > MaxMessageLength || type.Length > 32)
+                return RpcRegistry.ErrorResponse("Message or type is too long");
 
-            SmartRimMod.EnqueueMainThreadAction(() =>
+            MainThreadQueue.Enqueue(() =>
             {
-                switch (type.ToLower())
+                switch (type.ToLowerInvariant())
                 {
                     case "warning":
                         Messages.Message(message, MessageTypeDefOf.CautionInput);
@@ -41,56 +41,40 @@ namespace SmartRimMod
                         break;
                 }
             });
-
-            return RpcRegistry.SuccessResponse(new JObject { ["shown"] = true });
+            return RpcRegistry.SuccessResponse(new JObject { ["queued"] = true });
         }
 
         private static JObject SelectPawn(JObject @params)
         {
-            string pawnName = @params?["pawn"]?.ToString();
-            if (string.IsNullOrEmpty(pawnName))
-            {
+            string? pawnName = @params?["pawn"]?.ToString();
+            if (string.IsNullOrWhiteSpace(pawnName))
                 return RpcRegistry.ErrorResponse("Missing 'pawn' parameter");
-            }
-
+            if (pawnName.Length > 256)
+                return RpcRegistry.ErrorResponse("Pawn identifier is too long");
             try
             {
                 var result = MainThreadQueue.Run(() =>
                 {
-                    Map map = Find.CurrentMap;
+                    Map? map = Find.CurrentMap;
                     if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
-
-                    var pawn = map.mapPawns.FreeColonistsSpawned
-                        .FirstOrDefault(p => p.Name?.ToStringShort == pawnName || p.LabelShort == pawnName);
-
-                    if (pawn == null)
-                    {
+                    Pawn? pawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault(p =>
+                        p.ThingID == pawnName ||
+                        p.Name?.ToStringShort == pawnName ||
+                        p.LabelShort == pawnName);
+                    if (pawn == null || pawn.Destroyed)
                         return RpcRegistry.ErrorResponse($"Pawn not found: {pawnName}");
-                    }
-
-                    return JToken.FromObject(new { pawn });
-                }, 30000);
-
-                var resultObj = (JObject)result;
-                if (resultObj["ok"] != null && !(bool)resultObj["ok"])
-                {
-                    return resultObj;
-                }
-
-                var pawn = resultObj["pawn"]?.ToObject<Pawn>();
-                if (pawn == null)
-                {
-                    return RpcRegistry.ErrorResponse("Pawn not found after main thread query");
-                }
-
-                SmartRimMod.EnqueueMainThreadAction(() =>
-                {
+                    if (Find.CameraDriver == null || Find.Selector == null)
+                        return RpcRegistry.ErrorResponse("Camera or selector is unavailable");
                     Find.CameraDriver.JumpToCurrentMapLoc(pawn.Position);
                     Find.Selector.ClearSelection();
                     Find.Selector.Select(pawn, true);
-                });
-
-                return RpcRegistry.SuccessResponse(new JObject { ["selected"] = true });
+                    return RpcRegistry.SuccessResponse(new JObject
+                    {
+                        ["selected"] = true,
+                        ["pawnId"] = pawn.ThingID
+                    });
+                }, 10000);
+                return (JObject)result;
             }
             catch (Exception ex)
             {
@@ -102,46 +86,28 @@ namespace SmartRimMod
         {
             int x = @params?["x"]?.Value<int>() ?? -1;
             int z = @params?["z"]?.Value<int>() ?? -1;
-
             if (x < 0 || z < 0)
-            {
                 return RpcRegistry.ErrorResponse("Missing or invalid 'x'/'z' coordinates");
-            }
-
             try
             {
                 var result = MainThreadQueue.Run(() =>
                 {
-                    Map map = Find.CurrentMap;
+                    Map? map = Find.CurrentMap;
                     if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
-
                     IntVec3 cell = new IntVec3(x, 0, z);
                     if (!cell.InBounds(map))
-                    {
                         return RpcRegistry.ErrorResponse("Coordinates out of bounds");
-                    }
-
-                    return JToken.FromObject(new { cell });
-                }, 30000);
-
-                var resultObj = (JObject)result;
-                if (resultObj["ok"] != null && !(bool)resultObj["ok"])
-                {
-                    return resultObj;
-                }
-
-                var cell = resultObj["cell"]?.ToObject<IntVec3>();
-                if (!cell.HasValue)
-                {
-                    return RpcRegistry.ErrorResponse("Cell not found after main thread query");
-                }
-
-                SmartRimMod.EnqueueMainThreadAction(() =>
-                {
-                    Find.CameraDriver.JumpToCurrentMapLoc(cell.Value);
-                });
-
-                return RpcRegistry.SuccessResponse(new JObject { ["highlighted"] = true });
+                    if (Find.CameraDriver == null)
+                        return RpcRegistry.ErrorResponse("Camera driver is unavailable");
+                    Find.CameraDriver.JumpToCurrentMapLoc(cell);
+                    return RpcRegistry.SuccessResponse(new JObject
+                    {
+                        ["highlighted"] = true,
+                        ["x"] = x,
+                        ["z"] = z
+                    });
+                }, 10000);
+                return (JObject)result;
             }
             catch (Exception ex)
             {

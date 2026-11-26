@@ -69,7 +69,27 @@ class McpClient:
             time.sleep(self.delay - elapsed)
         self._last_call = time.time()
 
-    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    def call_tool(self, name: str, arguments: dict[str, Any] | None = None,
+                  correlation_id: str | None = None) -> dict[str, Any]:
+        """Route writes through the central dispatcher; keep reads direct."""
+        current = registry.get_default()
+        if current is not None and current.knows(name):
+            if current.policy_for(name) == registry.POLICY_READ:
+                return self._call_tool_raw(name, arguments)
+        elif registry.is_read_only(name):
+            return self._call_tool_raw(name, arguments)
+        actor, human, context_correlation = registry.current_action()
+        reg = registry.ensure_default(self)
+        return reg.dispatch(
+            name,
+            arguments,
+            actor=actor,
+            client=self,
+            human=human,
+            correlation_id=correlation_id or context_correlation,
+        )
+
+    def _call_tool_raw(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         with self._rpc_lock:
             self.id_counter += 1
             payload = {

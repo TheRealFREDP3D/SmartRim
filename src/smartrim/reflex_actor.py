@@ -7,7 +7,7 @@ issues whitelisted state changes via ``counselor``. Ships in
 ``runtime/<run>/actions.jsonl``, intent logged via ``counselor.say``.
 
 Safety order per action:
-REFLEX_KILL -> REFLEX_PAUSE (one in-game day) -> REFLEX_LOCK (PID file) ->
+REFLEX_KILL -> REFLEX_PAUSE (one in-game day) -> REFLEX_LOCK (OS file lock) ->
 human-action window (60s) -> capability policy (forbid/dry-run) -> preconditions
 -> dry-run -> say intent -> execute -> audit record. The monitor's ``advice_log``
 and ``auto_pauses`` counters are never touched; outcomes are closed by reusing
@@ -17,13 +17,16 @@ and ``auto_pauses`` counters are never touched; outcomes are closed by reusing
 import json
 import os
 import re
+import uuid
 from contextlib import suppress
 from datetime import datetime, timedelta
 
 from smartrim import config, counselor, situation
 from smartrim import recipes as capability_recipes
 from smartrim import registry as capability_registry
+from smartrim.action_controls import human_recent
 from smartrim.config import UNSET_RUN_ID
+from smartrim.file_lock import FileLock
 from smartrim.logging_config import get_logger
 from smartrim.reflex_preconditions import PRECONDITIONS
 
@@ -31,11 +34,6 @@ try:
     from smartrim import outcomes
 except ImportError:  # pragma: no cover - outcomes always present in this repo
     outcomes = None
-
-try:
-    from smartrim.monitor import _pid_alive
-except ImportError:  # pragma: no cover - monitor always present in this repo
-    _pid_alive = None
 
 logger = get_logger(__name__)
 
@@ -67,8 +65,6 @@ ENV_KILL = "REFLEX_KILL"
 ENV_DRY_RUN = "REFLEX_DRY_RUN"
 ENV_PAUSE = "REFLEX_PAUSE"
 
-HUMAN_WINDOW_SECONDS = 60
-
 # How long an action that already ran for the same situation stays quiet. Keeps
 # idempotent maintain-actions from repeating their in-game say every poll.
 ATTEMPT_COOLDOWN_SECONDS = int(os.getenv("REFLEX_COOLDOWN_SECONDS", "600"))
@@ -86,6 +82,62 @@ FOOD_CROPS = ("rice", "potato", "corn", "pumpkin")
 
 def _env_flag(name, default="1"):
     return os.getenv(name, default) == "1"
+
+
+def pause_active(path=None, current_day=None) -> bool:
+    """Whether the one-in-game-day reflex pause currently blocks actions.
+
+    Missing means not paused. Malformed state fails closed. A day roll clears
+    only the exact record that was read, so a concurrent resume/pause cannot be
+    accidentally removed.
+    """
+    path = path or config.REFLEX_PAUSE_FILE
+    if os.getenv(ENV_PAUSE, "1") == "0":
+        return False
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return True
+    if not isinstance(data, dict):
+        return True
+    day = data.get("day")
+    if day is None:
+        return True
+    if current_day is not None and str(day) != str(current_day):
+        try:
+            with open(path, encoding="utf-8") as f:
+                current_data = json.load(f)
+            if isinstance(current_data, dict) and current_data == data:
+                with suppress(OSError):
+                    os.remove(path)
+                return False
+            return True
+        except (OSError, json.JSONDecodeError):
+            return True
+    return True
+
+
+def autonomous_action_block_reason(observe_only=False, current_day=None) -> str | None:
+    """Shared fail-closed gate for non-reflex autonomous write paths.
+
+    Direct control intentionally uses stricter boolean parsing than the legacy
+    reflex helper: only an explicit ``0`` enables live execution. Unknown or
+    misspelled values keep the action blocked.
+    """
+    if observe_only:
+        return "observe_only"
+    if os.getenv(ENV_KILL, "1") != "0":
+        return "kill_switch"
+    if os.getenv(ENV_PAUSE, "1") != "0" and pause_active(current_day=current_day):
+        return "paused"
+    if human_recent():
+        return "human_action"
+    if os.getenv(ENV_DRY_RUN, "1") != "0":
+        return "dry_run"
+    return None
 
 
 def _now():
@@ -308,6 +360,16 @@ def _alert_id(alert):
     return f"{alert.get('category','')}|{alert.get('label') or alert.get('message') or ''}"
 
 
+def _incident_key(alert):
+    """Stable identity for one continuous appearance of an alert."""
+    if not isinstance(alert, dict):
+        return _normalized_alert_id(_alert_id(alert))
+    explicit = alert.get("id") or alert.get("alertId") or alert.get("letterId")
+    if explicit is not None:
+        return f"id:{explicit}"
+    return _normalized_alert_id(_alert_id(alert))
+
+
 _NUMBERS = re.compile(r"\d+(?:\.\d+)?")
 
 
@@ -331,6 +393,11 @@ def _with_alert(game_state, alert):
     return {**game_state, "alerts": alerts}
 
 
+def _default_recipe_runner(recipe_id):
+    """Production recipe transport; simulations/tests inject their own runner."""
+    return capability_recipes.run_recipe_id(recipe_id, actor="reflex")
+
+
 class ReflexActor:
     """Evaluate and execute whitelisted reflex actions."""
 
@@ -344,27 +411,20 @@ class ReflexActor:
         self.human_action_file = human_action_file or _human_action_file()
         self.lock_file = lock_file or _lock_file()
         self.pause_file = pause_file or _pause_file()
+        self._file_lock = FileLock(self.lock_file)
         self.counselor = counselor_mod or counselor
-        # Resolves a recipe id to a run result dict; injectable for tests.
-        if recipe_runner is not None:
-            self.recipe_runner = recipe_runner
-        elif os.environ.get("PYTEST_CURRENT_TEST"):
-            # The default runner talks to the live MCP server, so a test that
-            # fires a recipe-driven reflex builds things in the *real* colony
-            # (it placed 15 shelf frames in one). Under pytest it no-ops.
-            self.recipe_runner = lambda rid: {
-                "ok": False, "executed": False,
-                "detail": "recipe runner disabled under tests",
-            }
-        else:
-            self.recipe_runner = lambda rid: capability_recipes.run_recipe_id(
-                rid, actor="reflex")
+        # Resolves a recipe id to a run result dict. Simulation callers (replay,
+        # tests, tools) must inject an in-memory runner; production deliberately
+        # has no pytest-specific behavior.
+        self.recipe_runner = recipe_runner or _default_recipe_runner
         self.actions = load_reflex_actions(self.actions_path)
         # Why the last execute failed/no-op; recorded in the audit trail.
         self.last_error: str | None = None
+        self.last_recipe_runs: list[dict] = []
         # (alert_id, action, reason) refusals already in the ledger, so a
         # refusal is audited on the transition rather than on every poll.
         self._refusal_seen: set[tuple] = set()
+        self._active_incidents: set[str] = set()
 
     def rebind_run(self, run_id):
         """Point the actor at a run the monitor allocated *after* import.
@@ -380,72 +440,16 @@ class ReflexActor:
     # --- guards ---------------------------------------------------------
 
     def _paused(self, current_day):
-        if not _env_flag(ENV_PAUSE, "1"):
-            return False
-        if not os.path.exists(self.pause_file):
-            return False
-        try:
-            with open(self.pause_file, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            # Fail closed: treat malformed file as paused
-            return True
-        # Ensure data is an object, not a scalar or array
-        if not isinstance(data, dict):
-            return True
-        day = data.get("day")
-        if day is None:
-            return True  # indefinite pause, cleared by `reflex resume`
-        if current_day is not None and str(day) != str(current_day):
-            # Day rolled: one in-game day elapsed, clear the pause only if
-            # the file still contains the same data we just read.
-            try:
-                with open(self.pause_file, encoding="utf-8") as f:
-                    current_data = json.load(f)
-                # Verify the file still contains the exact record we read
-                if isinstance(current_data, dict) and current_data == data:
-                    with suppress(OSError):
-                        os.remove(self.pause_file)
-                    return False
-                # File was modified after our read - fail closed
-                return True
-            except (OSError, json.JSONDecodeError):
-                # If we can't read or verify, fail closed
-                return True
-        return True
+        return pause_active(self.pause_file, current_day)
 
     def _acquire_lock(self):
-        if os.path.exists(self.lock_file):
-            try:
-                old_pid = int(open(self.lock_file).read().strip())
-                if _pid_alive is not None and _pid_alive(old_pid):
-                    return False
-            except (ValueError, OSError):
-                pass
-        try:
-            os.makedirs(os.path.dirname(self.lock_file), exist_ok=True)
-            with open(self.lock_file, "w") as f:
-                f.write(str(os.getpid()))
-            return True
-        except OSError:
-            return False
+        return self._file_lock.acquire()
 
     def _release_lock(self):
-        try:
-            if os.path.exists(self.lock_file):
-                pid = int(open(self.lock_file).read().strip())
-                if pid == os.getpid():
-                    os.remove(self.lock_file)
-        except (ValueError, OSError):
-            pass
+        self._file_lock.release()
 
     def _human_recent(self):
-        try:
-            data = json.load(open(self.human_action_file, encoding="utf-8"))
-            ts = datetime.fromisoformat(str(data.get("timestamp", "")))
-        except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError):
-            return False
-        return (datetime.now() - ts).total_seconds() < HUMAN_WINDOW_SECONDS
+        return human_recent(self.human_action_file)
 
     def _dry_run(self, action):
         """True when this action must not touch the game.
@@ -490,59 +494,58 @@ class ReflexActor:
             return False
         return all(fn(game_state) for fn in action.precondition_fns())
 
-    def _already_acted(self, alert_id, action_type):
-        """True only if this run already *executed* the action for this alert.
+    def _already_acted(self, alert_id, action_type, incident_key=None):
+        """True if this continuous incident already executed the action.
 
-        Failed attempts (MCP error, missing precondition, dry-run) must not
-        suppress a retry: the earlier version marked them as acted and a
-        transient gap became permanent for the rest of the run.
+        A resolution row closes the incident, so a later alert with the same
+        label/id is eligible again. Failed and dry-run attempts never dedupe.
         """
+        needle = incident_key or _normalized_alert_id(alert_id)
+        acted = False
         for rec in _read_jsonl(self.actions_file):
-            if (
-                rec.get("run_id") == self.run_id
-                and rec.get("alert_id") == alert_id
-                and rec.get("action") == action_type
-                and rec.get("executed") is True
-            ):
-                return True
-        return False
+            if rec.get("run_id") not in (None, self.run_id):
+                continue
+            row_key = rec.get("incident_key") or _normalized_alert_id(rec.get("alert_id"))
+            if row_key != needle:
+                continue
+            if rec.get("incident_resolved"):
+                acted = False
+            elif rec.get("action") == action_type and rec.get("executed") is True:
+                acted = True
+        return acted
 
-    def _in_cooldown(self, alert_id, action_type, cooldown_key=None):
-        """True if the action already ran for this situation within the cooldown.
+    def _in_cooldown(self, alert_id, action_type, cooldown_key=None,
+                     incident_key=None):
+        """True if this incident executed the action inside the cooldown.
 
-        An idempotent action (``ensure_food_supply`` and friends) reports
-        "nothing left to do" every poll while the alert persists - the stock is
-        still low until the harvest. Without a cooldown that repeats the in-game
-        say and the audit record every 30 seconds. Only attempts that actually
-        ran (preconditions passed) count; a precondition failure is re-checked
-        every poll because the underlying situation may have changed.
+        Refusals, dry-runs, and failed attempts never start a cooldown. A
+        resolution row clears the previous incident's cooldown as well.
         """
         if ATTEMPT_COOLDOWN_SECONDS <= 0:
             return False
-        needle = _normalized_alert_id(cooldown_key or alert_id)
+        needle = incident_key or _normalized_alert_id(cooldown_key or alert_id)
         cutoff = datetime.now() - timedelta(seconds=ATTEMPT_COOLDOWN_SECONDS)
+        cooling = False
         for rec in _read_jsonl(self.actions_file):
-            if rec.get("action") != action_type:
-                continue
-            # Only this run's attempts suppress this run: a row from the
-            # previous run inside the cooldown window (the ledger is one file
-            # per run, but run-002's rows demonstrably name run-003) used to
-            # mute a brand-new colony's first action.
             if rec.get("run_id") not in (None, self.run_id):
                 continue
-            if rec.get("precondition_result") is False:
-                continue
-            if _normalized_alert_id(
+            row_key = rec.get("incident_key") or _normalized_alert_id(
                 rec.get("cooldown_key") or rec.get("alert_id")
-            ) != needle:
+            )
+            if row_key != needle:
+                continue
+            if rec.get("incident_resolved"):
+                cooling = False
+                continue
+            if rec.get("action") != action_type or rec.get("executed") is not True:
                 continue
             try:
                 when = datetime.fromisoformat(str(rec.get("timestamp")))
             except (TypeError, ValueError):
                 continue
             if when >= cutoff:
-                return True
-        return False
+                cooling = True
+        return cooling
 
     # --- say / execute --------------------------------------------------
 
@@ -597,6 +600,7 @@ class ReflexActor:
     def _execute(self, action, game_state):
         at = action.action_type
         self.last_error = None
+        self.last_recipe_runs = []
         try:
             if at == "draft_and_focus_fire":
                 ok = self._exec_draft(game_state)
@@ -640,6 +644,7 @@ class ReflexActor:
     def _run_recipe_detail(self, recipe_id):
         """Run a recipe and return (ok, detail) with the dry-run policy enforced."""
         run = self.recipe_runner(recipe_id)
+        self.last_recipe_runs.append(run)
         ok = bool(run.get("ok"))
         detail = run.get("detail") or f"recipe {recipe_id} made no change"
         if ok and not run.get("executed"):
@@ -948,8 +953,10 @@ class ReflexActor:
             "timestamp": _now(),
             "run_id": self.run_id,
             "alert_id": result.get("alert_id"),
+            "incident_key": result.get("incident_key"),
             "action": result.get("action"),
             "action_id": result.get("action_id"),
+            "correlation_id": result.get("correlation_id"),
             "precondition_result": result.get("precondition_result"),
             "dry_run": result.get("dry_run"),
             "executed": result.get("executed"),
@@ -966,6 +973,20 @@ class ReflexActor:
             record["skipped_reason"] = result["skipped_reason"]
         if result.get("reason"):
             record["reason"] = result["reason"]
+        recipe_runs = [
+            run for run in getattr(self, "last_recipe_runs", [])
+            if isinstance(run, dict)
+        ]
+        if recipe_runs:
+            record["tool_calls"] = [
+                call for run in recipe_runs for call in (run.get("calls") or [])
+            ]
+            record["intents"] = [
+                intent for run in recipe_runs for intent in (run.get("intents") or [])
+            ]
+            record["partial_success"] = any(
+                run.get("executed") and run.get("last_error") for run in recipe_runs
+            )
         _append_jsonl(self.actions_file, record)
 
     def _refusal(self, base, reason):
@@ -1010,6 +1031,19 @@ class ReflexActor:
         # whitelist can match "no beds / no walls / no stockpile / no power"
         # even though the game never fires an alert for those gaps.
         alerts = list(alerts or []) + self._synth_infra_alerts(game_state)
+        current_incidents = {_incident_key(alert) for alert in alerts}
+        resolved = self._active_incidents - current_incidents
+        for incident_key in resolved:
+            _append_jsonl(self.actions_file, {
+                "timestamp": _now(),
+                "run_id": self.run_id,
+                "incident_key": incident_key,
+                "incident_resolved": True,
+                "executed": False,
+            })
+        if resolved:
+            self._refusal_seen.clear()
+        self._active_incidents = current_incidents
         results = []
         for action in self.actions:
             matched = [a for a in (alerts or []) if action.matches(a)]
@@ -1017,10 +1051,13 @@ class ReflexActor:
                 continue
             alert = matched[0]
             alert_id = _alert_id(alert)
+            incident_key = _incident_key(alert)
             base = {
                 "alert_id": alert_id,
+                "incident_key": incident_key,
                 "action": action.action_type,
                 "action_id": action.id,
+                "correlation_id": uuid.uuid4().hex[:12],
                 "skipped_reason": None,
                 "alert": alert,
                 # Which situation this attempt belongs to, when the whitelist
@@ -1057,12 +1094,13 @@ class ReflexActor:
                     results.append({**base, "skipped_reason": "policy_forbidden",
                                     "reason": reason})
                     continue
-                if self._already_acted(alert_id, action.action_type):
+                if self._already_acted(alert_id, action.action_type, incident_key):
                     self._refusal(base, "duplicate")
                     results.append({**base, "precondition_result": None, "skipped_reason": "duplicate"})
                     continue
                 if self._in_cooldown(alert_id, action.action_type,
-                                     cooldown_key=action.cooldown_key):
+                                     cooldown_key=action.cooldown_key,
+                                     incident_key=incident_key):
                     self._refusal(base, "cooldown")
                     results.append({**base, "precondition_result": None, "skipped_reason": "cooldown"})
                     continue
@@ -1081,7 +1119,10 @@ class ReflexActor:
                     # read-only chat message — say it so the player sees what the
                     # sidecar is about to do (and would do with REFLEX_DRY_RUN=0).
                     try:
-                        self.counselor.say(intent)
+                        with capability_registry.action_context(
+                            "reflex", correlation_id=base["correlation_id"]
+                        ):
+                            self.counselor.say(intent)
                     except Exception as e:  # say must not block the audit
                         logger.debug("reflex dry-run say failed: %s", e)
                     self._write_audit({**base, "precondition_result": True, "dry_run": True,
@@ -1090,20 +1131,23 @@ class ReflexActor:
                     results.append({**base, "precondition_result": True, "dry_run": True,
                                     "executed": False, "say": intent})
                     continue
-                try:
-                    self.counselor.say(intent)
-                except Exception as e:  # say must not block execution
-                    logger.debug("reflex say failed: %s", e)
-                # Recheck pause under the action lock before executing
-                if self._paused(current_day):
-                    logger.info("REFLEX paused before execute; skipping execution")
-                    self._write_audit({**base, "precondition_result": True, "dry_run": False,
-                                       "executed": False, "outcome_check_at": None,
-                                       "outcome_status": None, "skipped_reason": "paused_before_execute"})
-                    results.append({**base, "precondition_result": True, "dry_run": False,
-                                    "executed": False, "say": intent, "skipped_reason": "paused_before_execute"})
-                    continue
-                executed = self._execute(action, game_state)
+                with capability_registry.action_context(
+                    "reflex", correlation_id=base["correlation_id"]
+                ):
+                    try:
+                        self.counselor.say(intent)
+                    except Exception as e:  # say must not block execution
+                        logger.debug("reflex say failed: %s", e)
+                    # Recheck pause under the action lock before executing
+                    if self._paused(current_day):
+                        logger.info("REFLEX paused before execute; skipping execution")
+                        self._write_audit({**base, "precondition_result": True, "dry_run": False,
+                                           "executed": False, "outcome_check_at": None,
+                                           "outcome_status": None, "skipped_reason": "paused_before_execute"})
+                        results.append({**base, "precondition_result": True, "dry_run": False,
+                                        "executed": False, "say": intent, "skipped_reason": "paused_before_execute"})
+                        continue
+                    executed = self._execute(action, game_state)
                 self._refusal_seen = {
                     key for key in self._refusal_seen
                     if key[:2] != (alert_id, action.action_type)}
@@ -1160,7 +1204,13 @@ def _colonists(game_state):
 
 
 def _is_mcp_error(result):
-    return isinstance(result, dict) and "error" in result
+    return isinstance(result, dict) and bool(
+        result.get("error")
+        or result.get("ok") is False
+        or result.get("success") is False
+        or result.get("dry_run")
+        or result.get("blocked")
+    )
 
 
 def _as_ok_detail(result):

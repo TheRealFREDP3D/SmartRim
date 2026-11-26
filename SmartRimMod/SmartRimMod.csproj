@@ -80,6 +80,7 @@
 
   <ItemGroup>
     <TextureFiles Include="Textures\**\*.png" />
+    <DefFiles Include="Defs\**\*.xml" />
   </ItemGroup>
 
 </Project>

@@ -17,12 +17,37 @@ a few known extras) because RimMolt's catalog carries no machine-readable
 read-only annotation; the policy file covers everything the convention misses.
 """
 
+import contextlib
+import contextvars
+import uuid
 from dataclasses import dataclass
 
-from smartrim import config
+from smartrim import action_audit, action_controls, config
 from smartrim.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+_ACTOR = contextvars.ContextVar("smartrim_action_actor", default="mcp")
+_HUMAN = contextvars.ContextVar("smartrim_action_human", default=False)
+_CORRELATION_ID = contextvars.ContextVar("smartrim_action_correlation_id", default=None)
+
+
+@contextlib.contextmanager
+def action_context(actor="mcp", *, human=False, correlation_id=None):
+    """Tag low-level calls made by one high-level action or CLI command."""
+    actor_token = _ACTOR.set(actor)
+    human_token = _HUMAN.set(bool(human))
+    correlation_token = _CORRELATION_ID.set(correlation_id)
+    try:
+        yield
+    finally:
+        _CORRELATION_ID.reset(correlation_token)
+        _HUMAN.reset(human_token)
+        _ACTOR.reset(actor_token)
+
+
+def current_action() -> tuple[str, bool, str | None]:
+    return _ACTOR.get(), _HUMAN.get(), _CORRELATION_ID.get()
 
 # Read-only naming convention. Kept intentionally small: any tool whose name
 # does not match defaults to the write policy instead (dry-run unless allowed).
@@ -72,6 +97,90 @@ class ToolSpec:
             "category": self.category,
             "has_schema": bool(self.schema),
         }
+
+
+def validate_tool_arguments(spec: ToolSpec | None, arguments) -> list[str]:
+    """Validate the JSON-Schema subset used by RimMolt tool arguments."""
+    if not isinstance(arguments, dict):
+        return ["arguments must be an object"]
+    if spec is None or not isinstance(spec.schema, dict):
+        return []
+    schema = spec.schema
+    properties = schema.get("properties")
+    properties = properties if isinstance(properties, dict) else {}
+    required = schema.get("required")
+    required = required if isinstance(required, list) else []
+    errors = [f"missing required argument: {key}" for key in required if key not in arguments]
+    if schema.get("additionalProperties") is False:
+        errors.extend(
+            f"unknown argument: {key}" for key in arguments if key not in properties
+        )
+
+    def type_ok(value, expected):
+        if expected == "object":
+            return isinstance(value, dict)
+        if expected == "array":
+            return isinstance(value, list)
+        if expected == "string":
+            return isinstance(value, str)
+        if expected == "integer":
+            return isinstance(value, int) and not isinstance(value, bool)
+        if expected == "number":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if expected == "boolean":
+            return isinstance(value, bool)
+        if expected == "null":
+            return value is None
+        return True
+
+    for key, value in arguments.items():
+        rule = properties.get(key)
+        if not isinstance(rule, dict):
+            continue
+        expected = rule.get("type")
+        expected_types = expected if isinstance(expected, list) else [expected]
+        if expected is not None and not any(type_ok(value, item) for item in expected_types):
+            errors.append(f"{key} must be {'|'.join(str(t) for t in expected_types)}")
+            continue
+        if "enum" in rule and value not in rule["enum"]:
+            errors.append(f"{key} must be one of {rule['enum']}")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if "minimum" in rule and value < rule["minimum"]:
+                errors.append(f"{key} must be >= {rule['minimum']}")
+            if "maximum" in rule and value > rule["maximum"]:
+                errors.append(f"{key} must be <= {rule['maximum']}")
+        if isinstance(value, str):
+            if "minLength" in rule and len(value) < rule["minLength"]:
+                errors.append(f"{key} is shorter than {rule['minLength']}")
+            if "maxLength" in rule and len(value) > rule["maxLength"]:
+                errors.append(f"{key} is longer than {rule['maxLength']}")
+        if isinstance(value, list):
+            if "minItems" in rule and len(value) < rule["minItems"]:
+                errors.append(f"{key} has fewer than {rule['minItems']} items")
+            if "maxItems" in rule and len(value) > rule["maxItems"]:
+                errors.append(f"{key} has more than {rule['maxItems']} items")
+    return errors
+
+
+def _normalize_tool_result(raw, *, tool, arguments, actor, policy, correlation_id):
+    data = dict(raw) if isinstance(raw, dict) else {"value": raw}
+    failed = bool(data.get("error")) or data.get("ok") is False or data.get("success") is False
+    dry_run = bool(data.get("dry_run"))
+    executed = raw is not None and not failed and not dry_run
+    if failed and not data.get("error"):
+        data["error"] = data.get("message") or data.get("reason") or "tool reported failure"
+    data.update({
+        "ok": executed,
+        "executed": executed,
+        "dry_run": dry_run,
+        "tool": tool,
+        "arguments": arguments or {},
+        "actor": actor,
+        "policy": policy,
+        "correlation_id": correlation_id,
+        "audited": True,
+    })
+    return data
 
 
 class CapabilityRegistry:
@@ -184,23 +293,87 @@ class CapabilityRegistry:
             for s in self.tools()
         ]
 
-    def dispatch(self, name, arguments=None, actor="monitor", client=None):
-        """The single choke point for tool calls made on the sidecar's account.
+    def dispatch(self, name, arguments=None, actor="monitor", client=None,
+                 correlation_id=None, human=False):
+        """Validate, policy-gate, audit, and execute one game tool call."""
+        args = {} if arguments is None else arguments
+        correlation_id = correlation_id or uuid.uuid4().hex[:12]
+        policy = self.policy_for(name) if self.knows(name) else None
 
-        Reads run immediately; writes obey the policy overlay:
-        allow -> run, dry-run -> intent only (nothing is sent), forbid -> refuse.
-        """
+        def refuse(error, *, dry_run=False):
+            result = {
+                "ok": False,
+                "executed": False,
+                "dry_run": dry_run,
+                "tool": name,
+                "arguments": args,
+                "actor": actor,
+                "policy": policy,
+                "correlation_id": correlation_id,
+                "human_override": bool(human),
+                "audited": True,
+            }
+            if error is not None:
+                result["error"] = error
+            action_audit.record_action(
+                tool=name,
+                arguments=args,
+                result=result,
+                actor=actor,
+                correlation_id=correlation_id,
+                policy=policy,
+                dry_run=dry_run,
+                executed=False,
+                human_override=human,
+            )
+            return result
+
         if not self.knows(name):
-            return {"error": "unknown tool", "tool": name, "actor": actor}
-        policy = self.policy_for(name)
-        if policy == POLICY_FORBID:
-            return {"error": "forbidden", "tool": name, "policy": policy, "actor": actor}
-        if policy == POLICY_DRY:
-            return {"dry_run": True, "tool": name, "arguments": arguments or {},
-                    "policy": policy, "actor": actor}
+            return refuse("unknown tool")
+        errors = validate_tool_arguments(self.get(name), args)
+        if errors:
+            return refuse("invalid arguments: " + "; ".join(errors))
+        if policy == POLICY_READ:
+            try:
+                raw_call = getattr(client, "_call_tool_raw", None) or client.call_tool
+                return raw_call(name, args)
+            except Exception as exc:
+                return refuse(f"transport error: {exc}")
+        if policy == POLICY_FORBID and not human:
+            return refuse("forbidden")
+        if policy == POLICY_DRY and not human:
+            return refuse(None, dry_run=True)
         if client is None:
-            return {"error": "no client", "tool": name, "actor": actor}
-        return client.call_tool(name, arguments or {})
+            return refuse("no client")
+        if not human and action_controls.human_recent():
+            return refuse("human_action")
+        try:
+            # Real MCP clients expose a raw method so this explicit dispatch does
+            # not re-enter the automatic write dispatcher. Fakes remain compatible.
+            raw_call = getattr(client, "_call_tool_raw", None) or client.call_tool
+            raw = raw_call(name, args)
+        except Exception as exc:
+            return refuse(f"transport error: {exc}")
+        result = _normalize_tool_result(
+            raw,
+            tool=name,
+            arguments=args,
+            actor=actor,
+            policy=policy,
+            correlation_id=correlation_id,
+        )
+        action_audit.record_action(
+            tool=name,
+            arguments=args,
+            result=result,
+            actor=actor,
+            correlation_id=correlation_id,
+            policy=policy,
+            dry_run=result["dry_run"],
+            executed=result["executed"],
+            human_override=human,
+        )
+        return result
 
 
 def _policy_names(value) -> list[str]:
@@ -248,6 +421,18 @@ def _set_default(reg: CapabilityRegistry | None) -> None:
 
 def get_default() -> CapabilityRegistry | None:
     return _DEFAULT
+
+
+def ensure_default(client) -> CapabilityRegistry:
+    """Return the process registry, loading the cache or catalog on demand."""
+    current = get_default()
+    if current is not None:
+        return current
+    cached = CapabilityRegistry.load_cache(policy=load_policy())
+    if cached is not None:
+        _set_default(cached)
+        return cached
+    return bootstrap(client)
 
 
 def bootstrap(client, policy_path=None, cache_path=None) -> CapabilityRegistry:

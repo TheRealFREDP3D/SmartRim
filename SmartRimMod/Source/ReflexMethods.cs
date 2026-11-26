@@ -51,9 +51,10 @@ namespace SmartRimMod
         {
             return RpcRegistry.SuccessResponse(new JObject
             {
-                ["reflexEnabled"] = true,
-                ["killSwitch"] = false,
+                ["reflexEnabled"] = false,
+                ["killSwitch"] = true,
                 ["dryRun"] = true,
+                ["fullAutoPlanExecutionEnabled"] = false,
             });
         }
     }

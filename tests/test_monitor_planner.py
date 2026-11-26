@@ -33,9 +33,10 @@ class _Registry(CapabilityRegistry):
         super().__init__(policy={"allow": ["add_bill"], "forbid": ["save_game"]})
         self.dispatched = []
 
-    def dispatch(self, name, arguments=None, actor="monitor", client=None):
+    def dispatch(self, name, arguments=None, actor="monitor", client=None,
+                 correlation_id=None, human=False):
         self.dispatched.append((name, actor))
-        return {"ok": True}
+        return {"ok": True, "executed": True}
 
 
 def _proposal_registry():
@@ -68,9 +69,10 @@ class _RecordingRegistry(CapabilityRegistry):
         )
         self.dispatched = []
 
-    def dispatch(self, name, arguments=None, actor="monitor", client=None):
+    def dispatch(self, name, arguments=None, actor="monitor", client=None,
+                 correlation_id=None, human=False):
         self.dispatched.append((name, actor))
-        return {"ok": True}
+        return {"ok": True, "executed": True}
 
 
 def _planner_on(monkeypatch, **flags):

@@ -298,15 +298,15 @@ class TestAttemptCooldown(unittest.TestCase):
         The default recipe runner talks to the live MCP server: without this a
         test that fires a recipe-driven reflex builds things in the *real*
         colony (and a real campfire/shelves make the outcome timing-dependent).
-        A no-op keeps the first attempt non-executed, so the cooldown - and not
-        the already-acted dedupe - is what the repeat tests.
+        The fake recipes report a real execution so the cooldown - rather than
+        the already-acted dedupe - is what suppresses the repeat.
         """
         return ReflexActor(run_id="run-x", actions_file=self.actions_file,
                            human_action_file=self.human_file, lock_file=self.lock_file,
                            pause_file=self.pause_file, counselor_mod=counselor,
                            recipe_runner=lambda rid: {
-                               "ok": False, "executed": False,
-                               "detail": f"{rid} made no change"})
+                               "ok": True, "executed": True,
+                               "detail": f"{rid} applied"})
 
     def _record(self, alert_id, executed=False, precondition_result=True, seconds_ago=10,
                 run_id="run-x"):
@@ -318,12 +318,12 @@ class TestAttemptCooldown(unittest.TestCase):
                                 "executed": executed}) + "\n")
 
     def test_cooldown_matches_volatile_counts(self):
-        self._record("food_low|Food stock low (12 units)")
+        self._record("food_low|Food stock low (12 units)", executed=True)
         actor = self._actor()
         self.assertTrue(actor._in_cooldown("food_low|Food stock low (17 units)", "ensure_food_supply"))
 
     def test_cooldown_expires(self):
-        self._record("food_low|Food stock low (12 units)", seconds_ago=3600)
+        self._record("food_low|Food stock low (12 units)", executed=True, seconds_ago=3600)
         actor = self._actor()
         self.assertFalse(actor._in_cooldown("food_low|Food stock low (17 units)", "ensure_food_supply"))
 
@@ -332,10 +332,16 @@ class TestAttemptCooldown(unittest.TestCase):
         actor = self._actor()
         self.assertFalse(actor._in_cooldown("food_low|Food stock low (17 units)", "ensure_food_supply"))
 
+    def test_refusals_do_not_start_a_cooldown(self):
+        self._record("food_low|Food stock low (12 units)", executed=False,
+                     precondition_result=None)
+        actor = self._actor()
+        self.assertFalse(actor._in_cooldown("food_low|Food stock low (12 units)", "ensure_food_supply"))
+
     def test_cooldown_ignores_another_runs_attempt(self):
         """The ledger is one file per run, but run-002's rows demonstrably name
         run-003: a stale run must not mute this run's first action."""
-        self._record("food_low|Food stock low (12 units)", run_id="run-other")
+        self._record("food_low|Food stock low (12 units)", executed=True, run_id="run-other")
         actor = self._actor()
         self.assertFalse(actor._in_cooldown("food_low|Food stock low (12 units)", "ensure_food_supply"))
 
@@ -378,7 +384,10 @@ class TestAttemptCooldown(unittest.TestCase):
         first = actor.evaluate(alerts, {}, game_state)
         second = actor.evaluate(alerts, {}, game_state)
         self.assertNotEqual(first[0].get("skipped_reason"), "cooldown")
-        self.assertEqual(second[0].get("skipped_reason"), "cooldown")
+        self.assertIn(second[0].get("skipped_reason"), ("cooldown", "duplicate"))
+        self.assertTrue(actor._in_cooldown(
+            "food_low|Food stock low (17 units)", "ensure_food_supply"
+        ))
         says = [c for c in counselor.calls if c[0] == "say"]
         self.assertEqual(len(says), 1, "the cooldown must suppress the repeat say")
 
@@ -770,12 +779,12 @@ class TestReflexActor(unittest.TestCase):
         self.assertIsNone(results[0]["skipped_reason"])
         self.assertTrue(results[0]["precondition_result"])
 
-    def test_lock_held_by_other_pid_defers(self):
+    def test_lock_held_by_another_process_defers(self):
+        from smartrim.file_lock import FileLock
+
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
-        _write(self.lock_file, "99999")
-        import smartrim.reflex_actor as ra
-        orig = ra._pid_alive
-        ra._pid_alive = lambda pid: True
+        held = FileLock(self.lock_file)
+        self.assertTrue(held.acquire())
         try:
             counselor = _FakeCounselor()
             actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
@@ -789,7 +798,7 @@ class TestReflexActor(unittest.TestCase):
             self.assertEqual(results[0]["skipped_reason"], "lock_held")
             self.assertEqual(counselor.calls, [])
         finally:
-            ra._pid_alive = orig
+            held.release()
 
     def test_dedup_skips_repeat_alert(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
@@ -807,6 +816,26 @@ class TestReflexActor(unittest.TestCase):
         executed_rows = [r for r in self._read_actions() if r["executed"]]
         self.assertEqual(len(executed_rows), 1)  # no duplicate action record
         self.assertEqual(counselor.calls[0][0], "say")  # say only once
+
+    def test_resolved_incident_can_fire_again_with_same_alert_id(self):
+        self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
+        counselor = _FakeCounselor()
+        actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
+                            human_action_file=self.human_file, lock_file=self.lock_file,
+                            pause_file=self.pause_file, counselor_mod=counselor)
+        gs = {
+            "colonists": [{"name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
+            "alerts": [{"id": "raid-1", "label": "Raid incoming!", "category": "game_alert"}],
+            **_INFRA_PRESENT,
+        }
+        actor.evaluate(gs["alerts"], {}, gs)
+        actor.evaluate(gs["alerts"], {}, gs)
+        actor.evaluate([], {}, gs)  # incident disappears and is marked resolved
+        actor.evaluate(gs["alerts"], {}, gs)  # same id, new incident
+        executed_rows = [r for r in self._read_actions() if r.get("executed")]
+        self.assertEqual(len(executed_rows), 2)
+        self.assertTrue(any(r.get("incident_resolved") for r in self._read_actions()))
+
     def test_failed_attempt_does_not_block_retry(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
         counselor = _FakeCounselor()

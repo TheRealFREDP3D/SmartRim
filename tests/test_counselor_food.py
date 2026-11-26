@@ -224,9 +224,11 @@ class TestEnsureCookingBill:
             {"s1": [{"label": "Cook simple meal"}]}, add_result={"added": True}))
         assert run["ok"] is True
         bills = [call for call in run["calls"] if call["tool"] == "add_bill"]
-        assert bills == [{"tool": "add_bill",
-                          "arguments": {"id": "c1", "recipe": "CookMealSimple",
-                                        "repeatMode": "forever"}}]
+        assert len(bills) == 1
+        assert bills[0]["arguments"] == {
+            "id": "c1", "recipe": "CookMealSimple", "repeatMode": "forever",
+        }
+        assert bills[0]["result"] == {"added": True}
 
     def test_dry_run_records_intent_and_calls_no_write(self):
         run = self._run(self._handler(

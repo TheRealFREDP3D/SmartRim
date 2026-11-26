@@ -1,18 +1,18 @@
 using System;
-using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
-using RimWorld;
-using Verse;
 
 namespace SmartRimMod
 {
     public static class FullAutoMethods
     {
-        private static int _actionsToday = 0;
-        private static int _actionsSinceHumanInput = 0;
+        private static readonly object _lock = new object();
+        private static int _actionsToday;
+        private static int _actionsSinceHumanInput;
         private static DateTime _lastHumanAction = DateTime.MinValue;
-        private static readonly int MAX_ACTIONS_PER_DAY = 50;
-        private static readonly int MAX_ACTIONS_WITHOUT_HUMAN = 10;
+        private static DateTime _lastResetDate = DateTime.MinValue;
+        private const int MaxActionsPerDay = 50;
+        private const int MaxActionsWithoutHuman = 10;
+        private const int MaxPlanActions = 30;
 
         public static void Register()
         {
@@ -23,86 +23,83 @@ namespace SmartRimMod
 
         private static JObject ExecutePlan(JObject @params)
         {
-            var actions = @params?["actions"] as JArray;
-            if (actions == null || actions.Count == 0)
+            // Arbitrary LLM-selected tool execution is deliberately disabled
+            // until a reviewed allowlist and per-tool argument validator exist.
+            return RpcRegistry.ErrorResponse(
+                "Full-auto plan execution is disabled: no reviewed action dispatcher is configured");
+        }
+
+        internal static bool TryReserve(int count)
+        {
+            if (count <= 0 || count > MaxPlanActions) return false;
+            lock (_lock)
             {
-                return RpcRegistry.ErrorResponse("Missing or empty 'actions' parameter");
+                EnsureDailyReset();
+                if (_actionsToday + count > MaxActionsPerDay) return false;
+                if (_actionsSinceHumanInput + count > MaxActionsWithoutHuman) return false;
+                if (HumanDeferralActive()) return false;
+                _actionsToday += count;
+                _actionsSinceHumanInput += count;
+                return true;
             }
-
-            if (actions.Count > 30)
-            {
-                return RpcRegistry.ErrorResponse($"Too many actions: {actions.Count}. Max 30 per plan.");
-            }
-
-            // Check soft limits
-            if (_actionsToday >= MAX_ACTIONS_PER_DAY)
-            {
-                return RpcRegistry.ErrorResponse($"Daily action limit reached ({MAX_ACTIONS_PER_DAY}). Wait for next day.");
-            }
-
-            if (_actionsSinceHumanInput >= MAX_ACTIONS_WITHOUT_HUMAN)
-            {
-                return RpcRegistry.ErrorResponse($"Action limit without human input reached ({MAX_ACTIONS_WITHOUT_HUMAN}). Human input required.");
-            }
-
-            // Check human action deferral (60s)
-            if ((DateTime.Now - _lastHumanAction).TotalSeconds < 60 && _lastHumanAction != DateTime.MinValue)
-            {
-                return RpcRegistry.ErrorResponse("Human action deferral active. Wait 60s after player input.");
-            }
-
-            string correlationId = @params?["correlationId"]?.ToString() ?? Guid.NewGuid().ToString().Substring(0, 8);
-            var results = new JArray();
-
-            SmartRimMod.EnqueueMainThreadAction(() =>
-            {
-                foreach (var action in actions)
-                {
-                    string tool = action["tool"]?.ToString();
-                    var args = action["arguments"] as JObject;
-                    Log.Message($"[SmartRim FullAuto] Executing: {tool} (corr: {correlationId})");
-                    _actionsToday++;
-                    _actionsSinceHumanInput++;
-                }
-            });
-
-            return RpcRegistry.SuccessResponse(new JObject
-            {
-                ["correlationId"] = correlationId,
-                ["actionsQueued"] = actions.Count,
-                ["status"] = "queued",
-            });
         }
 
         private static JObject GetSoftLimits(JObject @params)
         {
-            return RpcRegistry.SuccessResponse(new JObject
+            lock (_lock)
             {
-                ["actionsToday"] = _actionsToday,
-                ["maxActionsPerDay"] = MAX_ACTIONS_PER_DAY,
-                ["actionsSinceHumanInput"] = _actionsSinceHumanInput,
-                ["maxActionsWithoutHuman"] = MAX_ACTIONS_WITHOUT_HUMAN,
-                ["lastHumanAction"] = _lastHumanAction.ToString("o"),
-                ["humanDeferralActive"] = (DateTime.Now - _lastHumanAction).TotalSeconds < 60 && _lastHumanAction != DateTime.MinValue,
-            });
+                EnsureDailyReset();
+                return RpcRegistry.SuccessResponse(new JObject
+                {
+                    ["actionsToday"] = _actionsToday,
+                    ["maxActionsPerDay"] = MaxActionsPerDay,
+                    ["actionsSinceHumanInput"] = _actionsSinceHumanInput,
+                    ["maxActionsWithoutHuman"] = MaxActionsWithoutHuman,
+                    ["lastHumanAction"] = _lastHumanAction.ToString("o"),
+                    ["humanDeferralActive"] = HumanDeferralActive(),
+                    ["planExecutionEnabled"] = false
+                });
+            }
         }
 
         private static JObject ResetHumanInput(JObject @params)
         {
-            _lastHumanAction = DateTime.Now;
-            _actionsSinceHumanInput = 0;
-            return RpcRegistry.SuccessResponse(new JObject { ["reset"] = true });
+            return RpcRegistry.ErrorResponse(
+                "Human input is recorded from RimWorld UI events and cannot be reset over HTTP");
         }
 
         public static void RecordHumanAction()
         {
-            _lastHumanAction = DateTime.Now;
-            _actionsSinceHumanInput = 0;
+            lock (_lock)
+            {
+                _lastHumanAction = DateTime.Now;
+                _actionsSinceHumanInput = 0;
+            }
         }
 
         public static void ResetDailyCounters()
         {
-            _actionsToday = 0;
+            lock (_lock)
+            {
+                EnsureDailyReset();
+                _actionsToday = 0;
+            }
+        }
+
+        private static void EnsureDailyReset()
+        {
+            DateTime today = DateTime.Now.Date;
+            if (_lastResetDate != today)
+            {
+                _lastResetDate = today;
+                _actionsToday = 0;
+            }
+        }
+
+        private static bool HumanDeferralActive()
+        {
+            return _lastHumanAction != DateTime.MinValue &&
+                   (DateTime.Now - _lastHumanAction).TotalSeconds < 60;
         }
     }
 }
