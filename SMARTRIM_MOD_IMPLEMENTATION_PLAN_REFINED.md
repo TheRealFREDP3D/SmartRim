@@ -16,7 +16,7 @@ RimWorld 1.6 (current main branch) still targets **.NET Framework 4.7.2** under 
 ### Architecture & Data Flow Strengths
 
 - Clean separation: C# mod owns game surface + UI + persistence; Python sidecar owns LLM, reflex, memory, and task generation. This is the right boundary.
-- Port 8788 vs 8787 is a good coexistence choice with other bridges.
+- Port 8788 is the SmartRim mod endpoint.
 - Mode as source-of-truth in the mod (saved via Scribe) + sidecar polling/sync is robust.
 - Task list generation that merges LLM + reflex + lessons, with human checkboxes, is excellent for the Counselor mode.
 - Human-action deferral (60 s) + kill switches + dry-run defaults + capability policy is one of the stronger safety designs I’ve seen for agentic RimWorld work.

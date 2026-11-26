@@ -7,11 +7,11 @@ from datetime import datetime
 
 from smartrim import advice_log, config, monitor, quests
 from smartrim.debrief_bundle import build_bundle
-from smartrim.mcp_client import McpError
+from smartrim.game_client import SmartRimError
 
 
 class FakeClient:
-    """Minimal MCP stand-in. Records calls so tests can assert on request counts."""
+    """Minimal SmartRim stand-in. Records calls so tests can assert on request counts."""
 
     def __init__(self, quests_list=None, detail=None):
         self.calls = []
@@ -91,7 +91,7 @@ class TestQuestRegistry(unittest.TestCase):
     def test_a_broken_game_call_does_not_raise(self):
         class Broken:
             def call_tool(self, name, arguments=None):
-                raise McpError("mcp down")
+                raise SmartRimError("mod offline")
 
         self.assertEqual(quests.list_quests(Broken()), [])
         self.assertEqual(quests.update(Broken(), path=self.reg), [])

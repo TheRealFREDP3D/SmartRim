@@ -1,9 +1,11 @@
-# counselor.py — High-Level MCP Tool Wrappers
+# counselor.py — High-Level SmartRim Mod Capability Wrappers
 
-Reusable tool library for game interaction via MCP. Thin wrappers around `McpClient.call_tool()` with argument building and response parsing.
+Reusable capability library for game interaction through the SmartRim mod API.
+Thin wrappers around `ModClient.call()` with argument building and response
+parsing.
 
 ## Architecture
-- Module-level `_client = McpClient(MCP_URL, MCP_DELAY)`
+- Module-level `_client = ModClient(MOD_URL, MOD_DELAY)`
 - Internal `_call(name, arguments)` handles errors, returns `{"error": str(e)}` on failure
 - All public functions are thin: validate args → `_call()` → return dict
 - Coordinates are `(x, z)` throughout — the map's third axis is `z`, not `y`
@@ -11,9 +13,9 @@ Reusable tool library for game interaction via MCP. Thin wrappers around `McpCli
 ## Function Categories
 
 ### Game State (Read-Only)
-| Function | MCP Tool | Returns |
+| Function | Capability | Returns |
 |----------|----------|---------|
-| `ping(timeout=1.5)` | `tools/list` (via `McpClient.ping`) | `(bool, error)` |
+| `ping(timeout=1.5)` | `mod.health` (via `ModClient.ping`) | `(bool, error)` |
 | `status()` | `get_status` | Full game state |
 | `conditions()` | `get_conditions` | Date, weather, temperature |
 | `colonists()` | `list_colonists` | Colonist list with health/mood/jobs |
@@ -38,7 +40,7 @@ frame|construction`, and an out-of-enum filter is silently ignored by the server
 which turns "count the beds" into "count the whole map".
 
 ### Game Flow
-| Function | MCP Tool | Args |
+| Function | Capability | Args |
 |----------|----------|------|
 | `pause()` | `set_speed` | `{"action": "pause"}` |
 | `resume()` | `set_speed` | `{"action": "unpause"}` |
@@ -49,7 +51,7 @@ which turns "count the beds" into "count the whole map".
 | `screenshot()` | `screenshot` | `{}` |
 
 ### New Game Setup
-| Function | MCP Tool |
+| Function | Capability |
 |----------|----------|
 | `main_menu(action="new_colony")` | `main_menu` |
 | `game_setup_status()` | `game_setup_status` |
@@ -61,7 +63,7 @@ which turns "count the beds" into "count the whole map".
 | `edit_starting_pawn(action, index=None, to=None)` | `edit_starting_pawn` |
 
 ### Colonist Management
-| Function | MCP Tool | Args |
+| Function | Capability | Args |
 |----------|----------|------|
 | `set_priority(colonist, work_type, priority)` | `set_work_priority` | `{"name", "workType", "priority"}` |
 | `draft(colonists)` | `draft` | `{"action": "draft", "ids": ...}` |
@@ -74,7 +76,7 @@ which turns "count the beds" into "count the whole map".
 | `area(x1, z1, x2, z2, summary=False, render=None)` | `get_area` | `{"minX", "minZ", "maxX", "maxZ"}` |
 
 ### Construction & Zoning
-| Function | MCP Tool |
+| Function | Capability |
 |----------|----------|
 | `build(def_name, x, z, stuff=None, rotation=None, verify=True, call=None)` | `build` (+ `order_pawn` / `inspect_thing` / `do_thing_action` when verifying) |
 | `designate(designator, x1, z1, x2=None, z2=None, x=None, z=None)` | `designate` |
@@ -93,11 +95,11 @@ construction-feasibility guard inside a declarative recipe.
 `ensure_beds`, `ensure_walls`, `ensure_stockpile`, `ensure_cooking_bill`,
 `build_wall` and their private helpers are gone — they are recipes now
 (`memory/capabilities/recipes/*.yaml`, run through `recipes.run_recipe_id`).
-Composition belongs in data; this module keeps the MCP primitives and the
-construction-feasibility check.
+Composition belongs in data; this module keeps the SmartRim mod API primitives
+and the construction-feasibility check.
 
 ### Utility
-| Function | MCP Tool |
+| Function | Capability |
 |----------|----------|
 | `unforbid_all()` | `list_unmanaged_items` + `do_thing_action` ("Allow") |
 | `survey(x1, z1, x2, z2)` | `get_area` (`summary=true`) |

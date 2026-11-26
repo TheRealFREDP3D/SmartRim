@@ -3,7 +3,7 @@
 Consumes alerts (from ``monitor.run_reflex_checks``), a situation
 (``situation.build_situation``) and game state (``counselor.game_state``), and
 issues whitelisted state changes via ``counselor``. Ships in
-``dry_run: true`` by default: no MCP write calls, audit records written to
+``dry_run: true`` by default: no game write calls, audit records written to
 ``runtime/<run>/actions.jsonl``, intent logged via ``counselor.say``.
 
 Safety order per action:
@@ -759,7 +759,7 @@ class ReflexActor:
             weapon = spare.pop(0)
             result = self.counselor.equip_weapon(
                 pawn.get("id"), weapon.get("id") or weapon.get("def"))
-            if _is_mcp_error(result):
+            if _is_transport_error(result):
                 self.last_error = f"manage_gear failed: {result.get('error')}"
                 continue
             armed += 1
@@ -829,7 +829,7 @@ class ReflexActor:
         for target in downed:
             target_id = target.get("id") or target.get("name")
             result = self.counselor.order(rescuer_id, target_id, "Rescue")
-            ok = ok and not _is_mcp_error(result)
+            ok = ok and not _is_transport_error(result)
         return ok
 
     def _exec_prioritize_treatment(self, game_state):
@@ -855,7 +855,7 @@ class ReflexActor:
             return False
         medic = max(able, key=medicine_skill)
         result = self.counselor.set_priority(medic.get("name") or medic.get("id"), "Doctor", 1)
-        return not _is_mcp_error(result)
+        return not _is_transport_error(result)
 
     def _exec_ensure_food_supply(self, game_state):
         """Make sure food is actually being produced: a food crop plus a cooking bill.
@@ -926,7 +926,7 @@ class ReflexActor:
         targets = self._draftable_colonists(game_state)
         if not targets:
             return False
-        # The MCP draft tool addresses pawns by ThingID; names are not unique
+        # The draft tool addresses pawns by ThingID; names are not unique
         # and fail with "Pawn not found".
         ids = [c.get("id") for c in targets if c.get("id")]
         if ids:
@@ -934,7 +934,7 @@ class ReflexActor:
         else:
             names = [c.get("name", "?") for c in targets]
             result = self.counselor.draft(names)
-        return not _is_mcp_error(result)
+        return not _is_transport_error(result)
 
     def _exec_firefighting(self, game_state):
         # Fire cell coordinates are not carried by the alert; never issue a
@@ -1197,7 +1197,7 @@ def _colonists(game_state):
     return game_state.get("colonists") or [] if isinstance(game_state, dict) else []
 
 
-def _is_mcp_error(result):
+def _is_transport_error(result):
     return isinstance(result, dict) and bool(
         result.get("error")
         or result.get("ok") is False

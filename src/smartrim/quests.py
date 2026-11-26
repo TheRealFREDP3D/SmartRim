@@ -24,9 +24,9 @@ except ImportError:
 DEFAULT_REGISTRY = None
 
 try:
-    from smartrim.mcp_client import McpError
+    from smartrim.game_client import SmartRimError
 except ImportError:
-    McpError = Exception
+    SmartRimError = Exception
 
 
 def _registry_path(path=None, create=False):
@@ -78,7 +78,7 @@ def list_quests(client):
     """Ask the game for its quest list. Returns [] on any problem; never raises."""
     try:
         resp = client.call_tool("get_quest")
-    except McpError:
+    except SmartRimError:
         return []
     if not isinstance(resp, dict):
         return []
@@ -95,7 +95,7 @@ def list_quests(client):
 def _detail(client, quest_id):
     try:
         resp = client.call_tool("get_quest", {"id": quest_id})
-    except McpError:
+    except SmartRimError:
         return None
     if not isinstance(resp, dict) or resp.get("error"):
         return None

@@ -30,7 +30,7 @@ def _colonists(_name, _args=None):
 
 
 class _FakeClient:
-    """Routes recipe tool calls to a handler instead of the MCP server."""
+    """Routes recipe tool calls to a handler instead of the SmartRim mod."""
 
     def __init__(self, handler):
         self.handler = handler
@@ -189,7 +189,7 @@ class TestEnsureCookingBill:
         assert built[0]["arguments"]["stuff"] == "WoodLog"
 
     def test_lists_things_error(self):
-        run = self._run(lambda name, args=None: {"error": "mcp down"})
+        run = self._run(lambda name, args=None: {"error": "mod offline"})
         assert run["ok"] is False
         assert "failed" in run["detail"]
 

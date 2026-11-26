@@ -17,8 +17,8 @@ from smartrim.config import (
     COUNSELOR_EVERY_POLLS,
     COUNSELOR_MODE,
     HEALTH_THRESHOLD,
-    MCP_DELAY,
-    MCP_URL,
+    MOD_DELAY,
+    MOD_URL,
     MOOD_EXTREME_THRESHOLD,
     MOOD_MAJOR_THRESHOLD,
     MOOD_MINOR_THRESHOLD,
@@ -37,8 +37,8 @@ from smartrim.config import (
     write_active_run,
 )
 from smartrim.file_lock import FileLock
+from smartrim.game_client import SmartRimClient, SmartRimError
 from smartrim.logging_config import get_logger, setup_logging
-from smartrim.mcp_client import McpClient, McpError
 
 logger = get_logger(__name__)
 
@@ -166,7 +166,7 @@ def _ready_to_eat_food(res_map) -> int:
     return food
 
 
-def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
+def run_reflex_checks(client: SmartRimClient) -> list[dict[str, Any]]:
     alerts: list[dict[str, Any]] = []
     timestamp = datetime.now().isoformat()
 
@@ -256,7 +256,7 @@ def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
                     food = _ready_to_eat_food(res_map)
                     if food < 20:
                         alerts.append({"type": "warning", "category": "food_low", "message": f"Food stock low ({food} meals)", "timestamp": timestamp})
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
 
         colonist_count = status.get("colonistCount", 0)
@@ -276,10 +276,10 @@ def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
                         job = str(colonist.get("job", "")).lower()
                         if "sleep" in job or "rest" in job:
                             alerts.append({"type": "urgent", "category": "sleeping_during_threat", "message": f"{colonist.get('name')} is sleeping during a threat", "timestamp": timestamp})
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
 
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
         alerts.append({"type": "error", "category": "system", "message": f"Reflex check failed: {e!s}", "timestamp": timestamp})
 
     return alerts
@@ -373,7 +373,7 @@ def snapshot_dir_for(run_id, root=None):
     return config.snapshots_dir(run_id) or ""
 
 
-def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None, prefix: str = "day", quest_registry_path: str | None = None,
+def write_snapshot(client: SmartRimClient, day_label: str, run_id: str | None = None, prefix: str = "day", quest_registry_path: str | None = None,
                    filename_stem=None):
     run_id = RUN_ID if run_id is None else run_id
     status = client.call_tool("get_status")
@@ -404,7 +404,7 @@ def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None,
     if _quests is not None:
         try:
             snapshot["quests"] = _quests.update(client, day_label=str(effective_day), path=quest_registry_path)
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
             logger.debug("quest update failed: %s", e)
             snapshot["quests"] = []
     normalize_snapshot(snapshot)
@@ -435,7 +435,7 @@ def reflex_snapshot_name(now=None):
     return f"reflex-{now.strftime('%Y%m%d-%H%M%S')}"
 
 
-def write_reflex_snapshot(client: McpClient, run_id: str | None = None, limit: int = REFLEX_SNAPSHOT_LIMIT, quest_registry_path: str | None = None) -> str | None:
+def write_reflex_snapshot(client: SmartRimClient, run_id: str | None = None, limit: int = REFLEX_SNAPSHOT_LIMIT, quest_registry_path: str | None = None) -> str | None:
     """Snapshot at the moment an urgent alert fires. Returns the path, or None when capped."""
     run_id = RUN_ID if run_id is None else run_id
     dest = snapshot_dir_for(run_id)
@@ -517,7 +517,7 @@ def run_length_reached(days_passed: int, run_days: int | None = None) -> bool:
     return days_passed is not None and days_passed >= run_days
 
 
-def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only: bool = False,
+def write_run_end(client: SmartRimClient, run_id: str, days_passed: int, observe_only: bool = False,
                   urgent_alerts: int = 0, auto_pauses=0, stop_reason="run_length",
                   reflex_snapshots=0, arm=None):
     # Protocol stop. Adviser-on runs pause so the window closes; observe-only runs
@@ -591,7 +591,7 @@ def _advice_context(client, status_now, conditions, alerts):
             "resources": client.call_tool("get_resources"),
             "alerts": client.call_tool("get_alerts"),
         }).get("summary") or {}
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
         logger.debug("advice context snapshot failed: %s", e)
         snap_summary = {}
     if _situation is not None:
@@ -786,7 +786,7 @@ def _counselor_enabled(observe_only):
     return COUNSELOR_MODE in ("counselor", "direct_control") and adviser_acts(observe_only)
 
 
-def _run_counselor_llm(client: McpClient, status_now, conditions, alerts, day_label):
+def _run_counselor_llm(client: SmartRimClient, status_now, conditions, alerts, day_label):
     """Run the counselor LLM in the background. Returns the response."""
     if _counselor_llm is None:
         return None
@@ -801,7 +801,7 @@ def _run_counselor_llm(client: McpClient, status_now, conditions, alerts, day_la
         return None
 
 
-def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
+def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
     """Apply the finished counselor LLM turn: say recommendations or execute actions."""
     try:
         response = future.result()
@@ -856,7 +856,7 @@ def _apply_counselor_llm(client: McpClient, future, day_label, status_now):
         logger.error(f"counselor apply failed: {e}")
 
 
-def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
+def _say_visible(client: SmartRimClient, text: str) -> dict[str, Any]:
     """Send an in-game message without changing player-controlled game speed.
 
     Observe-only mode emits no advice at all. Adviser mode may call ``say``, but
@@ -891,7 +891,7 @@ def _drain_advice_rows() -> list[dict]:
     return rows
 
 
-def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
+def _say_daily_message(client: SmartRimClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
     """Display a daily status + advice message via the in-game say command."""
     if OBSERVE_ONLY:
         return False
@@ -903,7 +903,7 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
             slot = "morning" if (isinstance(hour, int) and hour < 12) else "evening"
         use_llm = bool(globals().get("SAY_DAILY_USE_LLM", SAY_DAILY_USE_LLM))
         # Fetch supporting data from the provided client (may be a test double)
-        # instead of the module-level MCP client, so this works without a live server.
+        # instead of the module-level SmartRim client, so this works without a live server.
         status = client.call_tool("get_status")
         alerts = client.call_tool("get_alerts")
         research = client.call_tool("get_research")
@@ -943,7 +943,7 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
         else:
             logger.warning(f"Daily say ({slot}): not shown: {result}")
             return False
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
         logger.error(f"Daily say error: {e}")
         return False
 
@@ -985,7 +985,7 @@ def _planner_alert_signature(alerts):
     ))
 
 
-def _planner_inputs(client: McpClient, status_now, conditions, alerts, day_label):
+def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_label):
     """Everything ``reflect`` needs, gathered in the loop (the cheap part).
 
     Only what a consumer reads: ``reflect`` takes summary/alerts/lessons/board/
@@ -1046,7 +1046,7 @@ def _submit_planner(state: "PollResult") -> None:
     )
 
 
-def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now,
+def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_now,
                    status_now=None, conditions=None, alerts=None) -> None:
     """Apply a finished reflect turn: merge, auto-resolve, expire, dispatch, say."""
     if _tasks is None or state.planner_future is None or not state.planner_future.done():
@@ -1127,7 +1127,7 @@ def _apply_planner(client: McpClient, state: "PollResult", day_label, days_now,
     state.last_plan_say_day = day_label
 
 
-def _run_survey(client: McpClient) -> dict | None:
+def _run_survey(client: SmartRimClient) -> dict | None:
     """Collect and persist one colony survey. Never raises.
 
     The survey belongs to observation, so it runs in every mode - including
@@ -1144,7 +1144,7 @@ def _run_survey(client: McpClient) -> dict | None:
         path = _survey.save_survey(survey)
         logger.info("Survey written: %s (%s)", path, _survey.survey_summary(survey))
         return survey
-    except (McpError, OSError, ValueError, TypeError, KeyError,
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError,
             AttributeError, json.JSONDecodeError) as e:
         logger.error("survey failed: %s", e)
         return None
@@ -1237,7 +1237,7 @@ class PollResult:
     proposed_evidence: set | None = None
 
 
-def poll_once(client: McpClient, state: PollResult) -> PollResult:
+def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
     """Perform one monitoring iteration. Mutates and returns ``state``."""
     global RUN_ID
     if RUN_ID == UNSET_RUN_ID:
@@ -1258,7 +1258,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 alert_dir = config.alerts_dir(RUN_ID, create=True)
                 if alert_dir:
                     with open(os.path.join(alert_dir, "current.json"), "w") as f:
-                        json.dump([{"type": "urgent", "category": "system", "message": f"MCP unreachable for {state.consecutive_errors} polls", "timestamp": datetime.now().isoformat()}], f, indent=2)
+                        json.dump([{"type": "urgent", "category": "system", "message": f"SmartRim mod unreachable for {state.consecutive_errors} polls", "timestamp": datetime.now().isoformat()}], f, indent=2)
             return state
 
         state.consecutive_errors = 0
@@ -1289,7 +1289,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                     submit_background(_say_daily_message, client, conditions, slot=slot)
                     state.last_say_day = current_day
                     state.last_say_hour = current_hour
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
             logger.error(f"Daily say check error: {e}")
 
         if current_day is not None and (state.last_day is None or current_day != state.last_day) and state.snapshotted_day != current_day:
@@ -1337,7 +1337,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
         if SAY_THOUGHTS and not (TASK_BOARD and _tasks is not None):
             try:
                 _say_thoughts(client, status_now, conditions, alerts, current_day)
-            except (McpError, OSError, ValueError, TypeError, KeyError,
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                     AttributeError, json.JSONDecodeError, RuntimeError) as e:
                 logger.debug(f"say_thoughts error: {e}")
 
@@ -1352,7 +1352,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 game_state = _counselor.game_state() if _counselor is not None else {}
                 _REFLEX_ACTOR.evaluate(alerts, situation, game_state,
                                        current_day=current_day)
-            except (McpError, OSError, ValueError, TypeError, KeyError,
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                     AttributeError, json.JSONDecodeError) as e:
                 logger.error(f"reflex actor error: {e}")
 
@@ -1375,7 +1375,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                     state.planner_inputs = _planner_inputs(
                         client, status_now, conditions, alerts, current_day)
                     _submit_planner(state)
-            except (McpError, OSError, ValueError, TypeError, KeyError,
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                     AttributeError, json.JSONDecodeError, RuntimeError) as e:
                 logger.debug(f"planner submit error: {e}")
 
@@ -1389,7 +1389,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 ):
                     _counselor_last_poll = state.poll_count
                     _counselor_future = submit_background(_run_counselor_llm, client, status_now, conditions, alerts, current_day)
-            except (McpError, OSError, ValueError, TypeError, KeyError,
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                     AttributeError, json.JSONDecodeError, RuntimeError) as e:
                 logger.debug(f"counselor submit error: {e}")
 
@@ -1422,30 +1422,36 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
                             pass
                     _say_visible(client, msg)
-                except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                     logger.error(f"say urgent error: {e}")
                 if adviser_acts(OBSERVE_ONLY):
                     logged = True
                     try:
                         logged = _log_urgent(client, status_now, conditions, alerts, urgent, current_day) is not None
-                    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                         logger.error(f"advice log error: {e}")
                     # With reflex enabled the sidecar handles the threat; pausing
                     # repeatedly would freeze the fight it is trying to win.
                     if not REFLEX_ENABLED:
                         try:
                             with capability_registry.action_context("monitor"):
-                                client.call_tool("set_speed", {"action": "pause"})
-                            if logged:
+                                pause_result = client.call_tool("set_speed", {"action": "pause"})
+                            pause_ok = (
+                                isinstance(pause_result, dict)
+                                and not pause_result.get("error")
+                                and not pause_result.get("dry_run")
+                                and pause_result.get("ok", True) is not False
+                            )
+                            if logged and pause_ok:
                                 state.auto_pauses += 1
-                        except McpError as e:
+                        except SmartRimError as e:
                             logger.debug("set_speed pause failed: %s", e)
                 try:
                     rpath = write_reflex_snapshot(client)
                     if rpath:
                         state.reflex_snapshots += 1
                         logger.info(f"Reflex snapshot: {rpath}")
-                except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+                except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
                     logger.error(f"reflex snapshot error: {e}")
                 if any(a.get("category") == "colony_death" for a in alerts) and not state.run_ended:
                     marker = write_run_end(
@@ -1461,7 +1467,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
             else:
                 logger.debug("No alerts.")
 
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError, ImportError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError, ImportError) as e:
         state.consecutive_errors += 1
         logger.error(f"Error: {e}")
         if state.consecutive_errors >= 5:
@@ -1486,7 +1492,7 @@ def _run_meta_field(run_id: str, field: str):
     return meta.get(field) if isinstance(meta, dict) else None
 
 
-def _write_run_meta(client: McpClient, run_id: str) -> str | None:
+def _write_run_meta(client: SmartRimClient, run_id: str) -> str | None:
     """Record the run's map at startup: biome, name and size.
 
     Without this, ``summary.biome`` is ``None`` in every snapshot and biome-scoped
@@ -1495,7 +1501,7 @@ def _write_run_meta(client: McpClient, run_id: str) -> str | None:
     atomically next to the run's other metadata.
     """
     info: dict[str, Any] = {}
-    with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError,
+    with contextlib.suppress(SmartRimError, OSError, ValueError, TypeError, KeyError,
                              AttributeError):
         info = client.call_tool("get_map", {}) or {}
     size = info.get("sizeX"), info.get("sizeZ")
@@ -1566,9 +1572,9 @@ def main() -> None:
                                                log=lambda msg: logger.info(msg))
             except Exception as e:  # the sweep must never block the monitor
                 logger.error(f"abandoned-run closeout failed: {e}")
-        client = McpClient(MCP_URL, delay=MCP_DELAY)
-        # Introspect the game's tool catalog once at startup. Read-only and
-        # harmless: it feeds retry classification and the write-policy gate.
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
+        # Load the client's explicit supported-tool catalog once at startup.
+        # Read-only and harmless: it feeds validation and the write-policy gate.
         try:
             capability_registry.bootstrap(client)
         except Exception as e:  # never block the monitor on catalog discovery
@@ -1581,7 +1587,7 @@ def main() -> None:
             meta = _write_run_meta(client, RUN_ID)
             if meta:
                 logger.info(f"Run meta written: {meta}")
-        except (McpError, OSError, ValueError, TypeError, KeyError,
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                 AttributeError, json.JSONDecodeError) as e:
             logger.debug(f"run meta not written: {e}")
 

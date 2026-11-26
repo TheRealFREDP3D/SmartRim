@@ -90,7 +90,7 @@ steps:
       z: "${dz}"
       stuff: WoodLog
   # The cooler is NOT built here: PlaceWorker_Cooler requires it to sit inside a
-  # wall, and RimMolt refuses the designator while that wall is still a blueprint
+  # wall, and SmartRim refuses the designator while that wall is still a blueprint
   # (a room built and zoned this turn has no walls yet). reflex_actor places it
   # with counselor.place_freezer_cooler() once the ring is actually up.
   - call: designate

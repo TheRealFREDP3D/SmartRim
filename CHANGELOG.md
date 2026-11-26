@@ -7,25 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **SmartRim is now the only game transport.** The Python runtime uses
+  `SmartRimClient` over the authenticated in-game mod API on `localhost:8788`;
+  the retired external transport, proxy server, configuration, launcher flags,
+  tests, and source archive have been removed. Unsupported tools and writes fail
+  closed instead of falling back to another transport.
+- **The mod exposes native colony RPCs** for alerts, map metadata, resources,
+  zones, filtered things, architect designs, and power grids. Pawn reads now
+  include stable ids, coordinates, drafting state, and top skills; research reads
+  include available projects and progress. `time.set_speed` accepts only
+  validated pause/unpause actions.
+- **Monitor launchers preflight the real mod API** with authenticated
+  `mod.health` and `counselor.mode.get` calls. Use `-ModUrl` / `--mod-url` or
+  `MOD_URL` to override the default endpoint.
+
 ### Fixed
 
+- **Native state queries treated optional parameters as required.** Omitted
+  `state.things` summary/radius options and `state.alerts` limits could return
+  `ok:false` with a null error. They now use documented defaults, and research
+  reads return `No map loaded` instead of a null-reference error at the main menu.
 - **Placement recipes had no anchor on an empty map.** `center()` chained
   colonist cells -> zone centres -> beds, and all three are absent on a day-0
-  colony (RimMolt's `list_colonists` carries no coordinates), so it returned
-  `None` and `ensure-beds`, `ensure-walls` and `ensure-stockpile` all failed
-  with "cannot locate the colony centre", exhausted the retry cap and expired.
+  colony; the colonist readout also carried no coordinates. It returned `None`
+  and `ensure-beds`, `ensure-walls` and `ensure-stockpile` all failed with
+  "cannot locate the colony centre", exhausted the retry cap and expired.
   Found live during the 2026-11-08 autonomy run, where it was the single wall
-  stopping the colony. `center()` now also reads pawn cells from
-  `list_things(category=pawn, faction=player)` and, as a last resort, the map
-  centre from `get_map`'s `size` - a placeholder site rather than no site.
+  stopping the colony. `center()` now also reads pawn cells from the game client
+  and, as a last resort, the map centre from the map-size readout - a placeholder
+  site rather than no site.
 
 - **`has_no_power` read the wrong payload key.** It looked for `power.grids` /
-  `powerGrids`, but `list_power_grids` answers with `nets`, so a powered colony
+  `powerGrids`, but the power-network readout answers with `nets`, so a powered colony
   reported no power: run-016 fired `ensure_power` 27 times and run-017 10 times
   on live grids. `situation.power_has_nets` owns the shape question now, and both
   the reflex precondition and the planner's `no_power` gap read it.
 - **`has_no_beds` / `has_no_walls` were permanently false.** `game_state()` asked
-  `list_things` for category `bed`/`wall`, which are not in the tool's enum, and
+  the building readout for category `bed`/`wall`, which are not in the capability's enum, and
   the server silently ignores an out-of-enum filter — so the count came back as
   the whole map. One `category="building"` read is now split locally by label,
   and the recipe sources refuse an out-of-enum category instead of querying the
@@ -74,9 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`policy_for` let the read convention beat `forbid`**, the opposite of what
   `capability_policy.yaml` promises; `load_policy` survives a malformed file and
   reads a scalar `allow:` as one tool instead of three letters.
-- **`McpClient` mutated its JSON-RPC counter from two threads.** The monitor
-  shares one client with its background worker; id assignment and throttling are
-  now one critical section.
+- **The shared game client mutated its JSON-RPC counter from two threads.** The
+  monitor shares one client with its background worker; id assignment and
+  throttling are now one critical section.
 - **Promotion silently dropped a recipe's `needs:` gate.**
 - **Snapshot sorting was a string sort** (day-10 before day-9) in the dashboard
   loaders; it sorts by day number now.
@@ -125,7 +145,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard resource icons (`src/smartrim/assets/icons/`)
 - Stale-advice sweeper `advice_log.expire_stale()` — open records older than 3 days auto-expire before each debrief (wired into `outcomes.close_outcomes`, plus CLI `python -m smartrim.advice_log expire [days]`)
 - `tests/test_advice_maintenance.py` — sweeper semantics, boundary ages, idempotency, atomic-write pin (test suite grows 186 → 194)
-- `.mcp.json.example` template so fresh clones get the rimmolt config
 - `docs/local_llm/RUN-PROTOCOL.md` tracked in the repo (moved out of gitignored `.DEV/`)
 - MIT License
 - Gitleaks configuration with allowlist for wiki raw HTML
@@ -134,14 +153,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CLI entry point (main() function) to smartrim.cli for module invocation
 - Streamlit dashboard optional dependency
 - Structured logging configuration
-- Type hints to key modules (monitor.py, mcp_client.py, config.py)
-- Custom exception classes for MCP client and monitor operations
+- Type hints to key runtime modules (monitor, game client, config)
+- Custom exception classes for the game client and monitor operations
 - CHANGELOG.md for tracking project changes
 - CONTRIBUTING.md for contribution guidelines
 
 ### Changed
 
-- **MCP config is dev-only**: `.mcp.json` removed from the repo and gitignored (machine-specific servers stay local); committed template covers rimmolt only
 - **`advice_log.py` is the single owner of `memory/advice/advice.jsonl`**: `outcomes.py` delegates its reads/writes — all advice rewrites now use one atomic tmp+`os.replace` implementation
 - Cheat sheet rewritten and verified against the code (every command, flag, and env default checked; fixed broken code fences, `debrief_bundle` positional run id, stale `sidecar/replay.py` path)
 - Project docs accuracy pass: README (module roster, `RUN-PROTOCOL.md` path, per-run snapshot layout), PROJECT-OVERVIEW (sidecar section rewrite, drifted line counts), stale `python sidecar/...` usage examples in module docstrings fixed to `python -m smartrim...`
@@ -150,7 +168,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pre-commit ruff hook fixed: `sidecar tests` → `src tests`
 - Lint baseline green: collapsed placeholder-only f-strings in `debrief_llm.py` (braces preserved for `.format()`), unused `resolved_model` binding dropped, import sorting, ruff `allowed-confusables` for `×`/`≈` math notation
 - Updated README with cross-platform setup instructions (Windows PowerShell and Linux/macOS bash)
-- Updated README to explain RimMolt and link to Steam Workshop
 - Removed "Windows/PowerShell-based" limitation from README
 - Fixed Python version requirement to 3.11+ (matching pyproject.toml)
 - Replaced star imports with explicit imports in monitor.py and dashboard.py
@@ -174,7 +191,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Initial SmartRim implementation
-- MCP client for rimmolt server integration
+- Client integration for the in-game colony API
 - Colony monitoring with reflex alerts
 - LLM integration for debrief analysis and daily advice
 - Wiki caching system for RimWorld mechanics

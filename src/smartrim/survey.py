@@ -23,7 +23,7 @@ Design rules, inherited from the rest of the sidecar:
   unexpected payload shape, because a failed survey must not stall the poll loop.
 - **Reads only.** Every tool used is READ-classified in the registry; a survey
   never writes to the game. The artifact write is to ``runtime/`` (disposable).
-- **The shape is validated tolerantly.** RimMolt's exact payload keys are
+- **The shape is validated tolerantly.** SmartRim's exact payload keys are
   confirmed lazily against a live colony; until then, extractors accept the
   documented plural forms and skip anything they do not recognise.
 """
@@ -99,7 +99,7 @@ def _sum(items, key):
 def _extract_ascii(payload):
     """The rendered grid out of a ``get_area(render="ascii")`` payload.
 
-    RimMolt returns ``grid`` as a list of row strings (north-first) with a
+    SmartRim returns ``grid`` as a list of row strings (north-first) with a
     ``legend`` dict and an ``orientation`` note. Both spellings are accepted:
     a single joined string, or the list.
     """
@@ -146,7 +146,7 @@ def cell_grid(payload):
 
 
 def _extract_legend(payload):
-    """The legend as text. RimMolt sends a dict of ``char: meaning``."""
+    """The legend as text. SmartRim sends a dict of ``char: meaning``."""
     if not isinstance(payload, dict):
         return None
     legend = payload.get("legend")
@@ -429,10 +429,10 @@ def build_survey(client=None, run_id=None, day=None, layers=True,
     ``client`` may be omitted, in which case a default one is built — surveys
     are also runnable as ``python -m smartrim.survey`` for a quick look.
     """
-    from smartrim import mcp_client
+    from smartrim.game_client import SmartRimClient
 
     if client is None:
-        client = mcp_client.McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+        client = SmartRimClient(config.MOD_URL, delay=config.MOD_DELAY)
     run_id = run_id or config.resolve_run_id()
 
     status = _read(client, "get_status", {})

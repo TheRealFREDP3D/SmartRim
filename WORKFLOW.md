@@ -52,9 +52,10 @@ run end ──> debrief_bundle.build_bundle() ──> debrief_llm.analyze_debrie
 
 ### Step 1. Observe and classify
 
-`monitor.poll_once()` reads the game over MCP (`get_status`, `get_conditions`,
-`list_colonists`, `get_resources`, `get_alerts`, …) and
-`situation.build_situation()` reduces it to:
+`monitor.poll_once()` reads the game through `ModClient` and the SmartRim mod's
+JSON-RPC API on `localhost:8788` (`state.summary`, `state.pawns`, `state.quests`,
+`state.research`, and related methods), and `situation.build_situation()` reduces
+it to:
 
 ```json
 {

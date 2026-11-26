@@ -13,7 +13,7 @@
 6. Preconditions (from YAML)
 7. Dry-run (global `REFLEX_DRY_RUN` **or** per-action YAML)
 8. Say intent (in-game message)
-9. Execute MCP write
+9. Execute a guarded SmartRim mod write
 10. Audit record → `runtime/<run>/actions.jsonl`
 
 ## Configuration
@@ -123,4 +123,4 @@ close_action_outcomes(snapshot_summary, run_id)
 
 ## Notes
 - EXECUTE_ACTIONS lists every action type `_execute()` can dispatch.
-- Uses `counselor` module for MCP writes.
+- Uses the game-client capability layer for SmartRim mod writes.

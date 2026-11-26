@@ -2,7 +2,7 @@
 
 Each predicate is a pure function ``(game_state) -> bool``. game_state is the
 dict returned by ``counselor.game_state()`` (or a snapshot-derived equivalent),
-so predicates are testable without the MCP server. All lookups are tolerant of
+so predicates are testable without the SmartRim mod. All lookups are tolerant of
 missing keys.
 """
 

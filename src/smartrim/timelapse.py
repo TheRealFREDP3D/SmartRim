@@ -335,7 +335,7 @@ def _restore_time_state(client, prior_status, errors):
         and current_speed is not None
         and expected_speed != current_speed
     )
-    # RimMolt exposes only pause/unpause. Re-applying unpause restores its
+    # SmartRim exposes only pause/unpause. Re-applying unpause restores its
     # configured (last human-selected) speed if a running capture changed it.
     if (
         current is not None
@@ -404,8 +404,8 @@ def capture(run_id=None, label=None):
     if dest_dir is None:
         return {"error": "no active run: start the monitor or pass --run-id"}
 
-    from smartrim.mcp_client import McpClient
-    client = McpClient(os.getenv("MCP_URL", "http://localhost:8787/"), delay=0.15)
+    from smartrim.game_client import SmartRimClient
+    client = SmartRimClient(os.getenv("MOD_URL", "http://127.0.0.1:8788/"), delay=0.15)
 
     # Determine region covering all colonists (base area) with margin.
     try:

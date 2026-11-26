@@ -5,7 +5,7 @@
 param(
     [switch]$ObserveOnly,
     [switch]$Force,
-    [string]$McpUrl
+    [string]$ModUrl
 )
 
 $ErrorActionPreference = "Stop"
@@ -106,19 +106,17 @@ if ($LASTEXITCODE -ne 0) {
     throw "SmartRim monitor dependencies are missing. Run .\install.ps1 first."
 }
 
-$mcpUrlFromEnvironment = -not [string]::IsNullOrWhiteSpace($env:MCP_URL)
-if ([string]::IsNullOrWhiteSpace($McpUrl)) {
-    $McpUrl = if ($mcpUrlFromEnvironment) { $env:MCP_URL } else { "http://127.0.0.1:8787/" }
+$modUrlFromEnvironment = -not [string]::IsNullOrWhiteSpace($env:MOD_URL)
+if ([string]::IsNullOrWhiteSpace($ModUrl)) {
+    $ModUrl = if ($modUrlFromEnvironment) { $env:MOD_URL } else { "http://localhost:8788/" }
 }
-if ($PSBoundParameters.ContainsKey("McpUrl") -or $mcpUrlFromEnvironment) {
-    $uri = [Uri]$McpUrl
-    if (-not $uri.IsAbsoluteUri -or $uri.Scheme -notin @("http", "https") -or $uri.UserInfo) {
-        throw "MCP_URL must be an absolute HTTP(S) URL without embedded credentials."
-    }
-    $McpUrl = $uri.AbsoluteUri
-    $env:MCP_URL = $McpUrl
+$uri = [Uri]$ModUrl
+if (-not $uri.IsAbsoluteUri -or $uri.Scheme -notin @("http", "https") -or $uri.UserInfo) {
+    throw "MOD_URL must be an absolute HTTP(S) URL without embedded credentials."
 }
-$preflightTarget = if ($PSBoundParameters.ContainsKey("McpUrl") -or $mcpUrlFromEnvironment) { $McpUrl } else { "" }
+$ModUrl = $uri.AbsoluteUri
+$env:MOD_URL = $ModUrl
+$preflightTarget = $ModUrl
 
 foreach ($modeFlag in @("--observe-only", "--advise")) {
     if ($monitorArguments -contains $modeFlag) {
@@ -181,31 +179,29 @@ try {
         Remove-PidFileIfMatches $oldPidText
     }
 
-    Write-Host "Checking MCP connectivity... " -NoNewline
+    Write-Host "Checking SmartRim mod connectivity... " -NoNewline
     $preflightCode = @'
 import sys
-from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
-from smartrim import config
-url = sys.argv[1] or config.MCP_URL
-parts = urlsplit(url)
-if parts.scheme not in ("http", "https") or not parts.hostname or parts.username:
-    raise SystemExit("MCP_URL must be an absolute HTTP(S) URL without embedded credentials")
-payload = b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
-request = Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+from smartrim.mod_client import ModClient
+
+url = sys.argv[1]
 try:
-    with build_opener(ProxyHandler({})).open(request, timeout=2) as response:
-        response.read(1024)
+    client = ModClient(url=url, delay=0, max_retries=1)
+    for method in ("mod.health", "counselor.mode.get"):
+        response = client.call(method, timeout=2)
+        if not isinstance(response, dict) or not response.get("ok"):
+            detail = response.get("error") if isinstance(response, dict) else "invalid response"
+            raise RuntimeError(f"{method} failed: {detail}")
 except Exception as exc:
-    print(f"MCP endpoint {url} is unreachable: {exc}", file=sys.stderr)
+    print(f"SmartRim mod endpoint {url} is unreachable or unauthenticated: {exc}", file=sys.stderr)
     raise SystemExit(1)
 '@
     & $pythonExe -c $preflightCode $preflightTarget 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[OFFLINE]" -ForegroundColor Red
         Write-Host ""
-        Write-Host "RimWorld MCP Server Not Reachable" -ForegroundColor Red
-        Write-Host "Ensure RimWorld is running, the RimMolt mod is active on port 8787, and a colony is loaded." -ForegroundColor Gray
+        Write-Host "SmartRim Mod Not Reachable" -ForegroundColor Red
+        Write-Host "Ensure RimWorld is running, the SmartRim mod is active on port 8788, its auth token is available, and a colony is loaded." -ForegroundColor Gray
         if (-not $Force) {
             $continue = Read-Host "Start monitor anyway (it will retry every 30s)? (y/N)"
             if ($continue -notmatch '^[Yy]$') {

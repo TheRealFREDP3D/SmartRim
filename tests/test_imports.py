@@ -1,7 +1,7 @@
 """Import smoke test: every module in src/smartrim must import cleanly.
 
 Catches collapsed/corrupted modules (e.g. counselor.main_menu) and missing
-dependencies early, without needing RimWorld or the MCP server.
+dependencies early, without needing RimWorld or the SmartRim mod.
 """
 
 import importlib

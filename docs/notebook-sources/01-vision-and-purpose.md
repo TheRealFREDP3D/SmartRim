@@ -2,8 +2,8 @@
 
 ## The one-paragraph version
 
-SmartRim is an autonomous sidecar for RimWorld. It watches a colony through an
-MCP tool surface the game mod exposes, classifies what it sees, learns from what
+SmartRim is an autonomous sidecar for RimWorld. It watches a colony through the
+SmartRim mod's JSON-RPC API on `localhost:8788`, classifies what it sees, learns from what
 happened, and — once an operator has opted in — acts on the colony's behalf. The
 project exists to answer one question honestly: **can a locally-run language
 model, wrapped in strict engineering, run a complex emergent simulation better
@@ -47,8 +47,8 @@ The third claim is why the architecture looks the way it does. Autonomy is the
 
 ## Design principles (the ones the code actually follows)
 
-- **The game tool surface is data, not code.** RimMolt answers `tools/list` with
-  a version-dependent tool catalog. SmartRim introspects that catalog and overlays a policy file
+- **The game capability surface is data, not code.** The SmartRim mod exposes a
+  version-dependent capability catalog. SmartRim reads that catalog and overlays a policy file
   instead of maintaining a hand-written allow-list that rots the moment the mod
   updates. Reads are classified by naming convention, writes default to dry-run,
   and a short `forbid` list covers session-level operations.

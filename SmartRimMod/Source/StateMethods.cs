@@ -19,6 +19,7 @@ namespace SmartRimMod
             RpcRegistry.Register("state.quests", GetQuests);
             RpcRegistry.Register("state.research", GetResearch);
             RpcRegistry.Register("state.factions", GetFactions);
+            NativeStateMethods.Register();
         }
 
         private static JObject GetSummary(JObject @params)
@@ -50,7 +51,7 @@ namespace SmartRimMod
                     return summary;
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
@@ -117,30 +118,47 @@ namespace SmartRimMod
 
                     foreach (var pawn in colonists)
                     {
+                        var topSkills = new JArray();
+                        var skills = new JObject();
                         var pawnObj = new JObject
                         {
+                            ["id"] = pawn.ThingID,
+                            ["ThingID"] = pawn.ThingID,
                             ["name"] = pawn.Name?.ToStringShort ?? pawn.LabelShort,
                             ["age"] = pawn.ageTracker?.AgeBiologicalYears ?? 0,
                             ["health"] = Math.Round(pawn.health?.summaryHealth.SummaryHealthPercent ?? 1f, 2),
                             ["mood"] = Math.Round(pawn.needs?.mood?.CurLevel ?? 0.5f, 2),
                             ["rest"] = Math.Round(pawn.needs?.rest?.CurLevel ?? 1f, 2),
                             ["hunger"] = Math.Round(pawn.needs?.food?.CurLevel ?? 1f, 2),
+                            ["drafted"] = pawn.Drafted,
+                            ["x"] = pawn.Position.x,
+                            ["z"] = pawn.Position.z,
                             ["downed"] = pawn.Downed,
                             ["dead"] = pawn.Dead,
                             ["carrying"] = pawn.carryTracker?.CarriedThing?.def?.defName ?? "nothing",
                             ["job"] = pawn.jobs?.curJob?.def?.defName ?? "idle",
-                            ["skills"] = new JObject()
+                            ["skills"] = skills,
+                            ["topSkills"] = topSkills
                         };
 
                         if (pawn.skills != null)
                         {
                             foreach (var skill in pawn.skills.skills)
                             {
-                                pawnObj["skills"][skill.def.defName] = new JObject
+                                skills[skill.def.defName] = new JObject
                                 {
                                     ["level"] = skill.Level,
                                     ["passion"] = skill.passion.ToString()
                                 };
+                            }
+                            foreach (var skill in pawn.skills.skills
+                                         .Where(skill => skill.def != null)
+                                         .OrderByDescending(skill => skill.Level)
+                                         .ThenByDescending(skill => skill.passion)
+                                         .ThenBy(skill => skill.def.defName, StringComparer.Ordinal)
+                                         .Take(3))
+                            {
+                                topSkills.Add($"{skill.def.label} {skill.Level}");
                             }
                         }
 
@@ -150,7 +168,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(new JObject { ["pawns"] = pawnsArray });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
@@ -185,7 +203,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(new JObject { ["bills"] = bills });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
@@ -211,8 +229,7 @@ namespace SmartRimMod
                             foreach (var thing in stockpile.GetSlotGroup().HeldThings)
                             {
                                 string defName = thing.def.defName;
-                                if (!items.ContainsKey(defName)) items[defName] = 0;
-                                items[defName] = (int)items[defName] + thing.stackCount;
+                                items[defName] = (items[defName]?.Value<int>() ?? 0) + thing.stackCount;
                             }
                             stockpiles.Add(new JObject
                             {
@@ -225,7 +242,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(new JObject { ["stockpiles"] = stockpiles });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
@@ -253,7 +270,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(new JObject { ["quests"] = quests });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
@@ -267,26 +284,49 @@ namespace SmartRimMod
             {
                 var result = MainThreadQueue.Run(() =>
                 {
-                    var current = Find.ResearchManager.GetProject()?.defName ?? "none";
-                    float progress = 0;
-                    if (Find.ResearchManager.GetProject() != null)
-                    {
-                        var proj = Find.ResearchManager.GetProject();
-                        progress = (float)(Find.ResearchManager.GetProgress(proj) / proj.CostApparent * 100.0);
-                    }
+                    Map? map = Find.CurrentMap;
+                    if (map == null) return RpcRegistry.ErrorResponse("No map loaded");
+
+                    ResearchProjectDef? current = Find.ResearchManager.GetProject();
+                    var projects = DefDatabase<ResearchProjectDef>.AllDefsListForReading
+                        .Where(project => !project.IsFinished && !project.IsHidden)
+                        .OrderBy(project => project.defName, StringComparer.Ordinal);
+                    var available = projects.Where(project => project.CanStartNow);
                     return RpcRegistry.SuccessResponse(new JObject
                     {
-                        ["current"] = current,
-                        ["progressPercent"] = Math.Round(progress, 1),
+                        ["current"] = current == null ? null : BuildResearchProject(current),
+                        ["currentDefName"] = current?.defName,
+                        ["progressPercent"] = current == null
+                            ? 0
+                            : Math.Round(current.ProgressPercent * 100.0, 1),
+                        ["available"] = new JArray(available.Select(BuildResearchProject)),
+                        ["projects"] = new JArray(projects.Select(BuildResearchProject)),
                     });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {
                 return RpcRegistry.ErrorResponse($"Main thread error: {ex.Message}");
             }
+        }
+
+        private static JObject BuildResearchProject(ResearchProjectDef project)
+        {
+            return new JObject
+            {
+                ["defName"] = project.defName,
+                ["label"] = project.LabelCap.ToString(),
+                ["cost"] = Math.Round(project.CostApparent, 1),
+                ["baseCost"] = Math.Round(project.Cost, 1),
+                ["progress"] = Math.Round(Find.ResearchManager.GetProgress(project), 2),
+                ["progressPercent"] = Math.Round(project.ProgressPercent * 100.0, 1),
+                ["canStartNow"] = project.CanStartNow,
+                ["prerequisitesCompleted"] = project.PrerequisitesCompleted,
+                ["finished"] = project.IsFinished,
+                ["techLevel"] = project.techLevel.ToString(),
+            };
         }
 
         private static JObject GetFactions(JObject @params)
@@ -313,7 +353,7 @@ namespace SmartRimMod
                     return RpcRegistry.SuccessResponse(new JObject { ["factions"] = factions });
                 }, 10000);
 
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread returned no result");
             }
             catch (Exception ex)
             {

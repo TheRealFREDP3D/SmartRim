@@ -1,6 +1,7 @@
 # reflex_preconditions.py — Precondition Predicates
 
-Pure functions `(game_state) -> bool` for reflex action guards. Testable without MCP.
+Pure functions `(game_state) -> bool` for reflex action guards. Testable without a
+live SmartRim mod.
 `game_state` is the dict returned by `counselor.game_state()` (or a snapshot-derived
 equivalent), so every lookup is tolerant of missing keys.
 

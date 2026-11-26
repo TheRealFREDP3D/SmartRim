@@ -49,7 +49,7 @@ _INFRA_PRESENT = {
 
 
 class _FakeCounselor:
-    """Records calls instead of hitting the MCP."""
+    """Records calls instead of hitting the game transport."""
 
     def __init__(self):
         self.calls = []
@@ -211,16 +211,23 @@ class TestReflexWhitelist(unittest.TestCase):
         }
         self.assertEqual({aid: action.tools for aid, action in actions.items()}, expected)
 
-    def test_declared_tools_are_allowed_by_shipped_policy(self):
+    def test_declared_tools_fail_closed_when_unsupported(self):
+        from smartrim.game_client import TOOLS
         from smartrim.registry import is_read_only, load_policy
 
         allow = set(load_policy()["allow"])
+        supported = {tool["name"] for tool in TOOLS}
         for action in load_reflex_actions():
             for name in action.tools:
-                # Reads are always allowed by the naming convention; writes must
-                # be listed in the policy overlay.
-                self.assertTrue(name in allow or is_read_only(name),
-                                f"{action.id} declares {name}")
+                # Supported tools must be readable or explicitly allowed. Tools
+                # outside the adapter catalog must not be policy-allowed, because
+                # the adapter rejects them before any game call.
+                if name in supported:
+                    self.assertTrue(name in allow or is_read_only(name),
+                                    f"{action.id} declares supported tool {name}")
+                else:
+                    self.assertNotIn(name, allow,
+                                     f"{action.id} declares unsupported tool {name}")
 
 
 class TestAlertPreconditionWiring(unittest.TestCase):
@@ -295,7 +302,7 @@ class TestAttemptCooldown(unittest.TestCase):
     def _cooking_actor(self, counselor):
         """An actor whose recipe runs are faked as no-ops.
 
-        The default recipe runner talks to the live MCP server: without this a
+        The default recipe runner talks to the live SmartRim mod: without this a
         test that fires a recipe-driven reflex builds things in the *real*
         colony (and a real campfire/shelves make the outcome timing-dependent).
         The fake recipes report a real execution so the cooldown - rather than
@@ -560,7 +567,7 @@ class TestReflexActor(unittest.TestCase):
             return []
         return [json.loads(line) for line in open(self.actions_file, encoding="utf-8") if line.strip()]
 
-    def test_dry_run_writes_audit_and_no_mcp_calls(self):
+    def test_dry_run_writes_audit_and_no_game_calls(self):
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="1", REFLEX_PAUSE="0")
         counselor = _FakeCounselor()
         actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
@@ -578,7 +585,7 @@ class TestReflexActor(unittest.TestCase):
         self.assertTrue(r["precondition_result"])
         self.assertTrue(r["dry_run"])
         self.assertFalse(r["executed"])
-        # Dry-run performs no MCP *writes*; it may still say the intent so the
+        # Dry-run performs no game *writes*; it may still say the intent so the
         # player sees what the sidecar would do (read-only chat).
         writes = [c for c in counselor.calls if c[0] != "say"]
         self.assertEqual(writes, [])
@@ -619,7 +626,7 @@ class TestReflexActor(unittest.TestCase):
     def test_live_mode_executes_draft_through_real_dispatcher(self):
         from unittest import mock
 
-        from smartrim import config, counselor, mcp_client, registry
+        from smartrim import config, counselor, game_client, registry
 
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
         tools = [
@@ -649,7 +656,7 @@ class TestReflexActor(unittest.TestCase):
             **_INFRA_PRESENT,
         }
         with mock.patch.object(registry, "_DEFAULT", reg), \
-                mock.patch.object(mcp_client.McpClient, "_call_tool_raw", raw_call):
+                mock.patch.object(game_client.SmartRimClient, "_call_tool_raw", raw_call):
             results = actor.evaluate(gs["alerts"], {}, gs)
 
         self.assertEqual(len(results), 1)

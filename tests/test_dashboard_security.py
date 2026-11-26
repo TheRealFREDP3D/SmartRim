@@ -239,7 +239,7 @@ class TestHtmlEscaping:
             def call_tool(self, name):
                 return {}
 
-        monkeypatch.setattr("smartrim.mcp_client.McpClient", EmptyClient)
+        monkeypatch.setattr("smartrim.game_client.SmartRimClient", EmptyClient)
 
         dashboard.live_monitor_tab()
 

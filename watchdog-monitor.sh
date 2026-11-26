@@ -42,6 +42,7 @@ stopFile="$controlDir/monitor.watchdog.stop"
 logFile="$controlDir/monitor.watchdog.log"
 pidFile="$controlDir/monitor.pid"
 activeFile="$controlDir/active.json"
+export MOD_URL="${MOD_URL:-http://localhost:8788/}"
 
 write_log() {
     local line

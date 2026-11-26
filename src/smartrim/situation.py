@@ -1,6 +1,6 @@
 """Situation classifier and lesson retrieval for Phase 2.
 
-Pure functions. No LLM. No MCP. Testable with fixtures.
+Pure functions. No LLM. No external transport. Testable with fixtures.
 """
 
 import json

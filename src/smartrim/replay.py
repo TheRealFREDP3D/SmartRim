@@ -2,7 +2,7 @@
 
 Loads snapshots/<run_id>/day-*.json and reflex-*.json sorted by day. For each
 consecutive pair (N, N+1) it builds the situation from snapshot N and evaluates
-the reflex actor against a mock counselor (no real MCP writes). It then asserts
+the reflex actor against a mock counselor (no real game writes). It then asserts
 that the counselor calls which *would* fire are consistent with the state delta
 observed in snapshot N+1 (e.g. drafted colonists appear drafted).
 
@@ -41,7 +41,7 @@ class MockRecipeRunner:
 
 
 class MockCounselor:
-    """Records counselor calls instead of making MCP writes."""
+    """Records counselor calls instead of making game writes."""
 
     def __init__(self):
         self.calls = []

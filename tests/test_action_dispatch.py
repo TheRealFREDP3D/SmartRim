@@ -6,7 +6,7 @@ import os
 import pytest
 
 from smartrim import config, recipes, registry
-from smartrim.mcp_client import McpClient
+from smartrim.game_client import SmartRimClient
 
 
 class FakeClient:
@@ -125,27 +125,37 @@ def test_human_override_is_explicit_and_audited():
 
 
 def test_real_client_write_routes_through_registry_without_recursion(monkeypatch):
-    reg = _registry()
+    reg = _registry(allow=("say",))
+    # The registry needs the tool in its catalog to check policy against it
+    reg._add({
+        "name": "say",
+        "description": "say",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+    })
     monkeypatch.setattr(registry, "_DEFAULT", reg)
-    client = McpClient("http://unused", delay=0)
+    client = SmartRimClient("http://localhost:8788/", delay=0, token="test-token")
     raw_calls = []
 
     def raw(name, arguments=None):
         raw_calls.append((name, arguments))
-        return {"ok": True}
+        return {"ok": True, "result": {"queued": True}}
 
     monkeypatch.setattr(client, "_call_tool_raw", raw)
     with registry.action_context("reflex", correlation_id="corr-reflex"):
-        result = client.call_tool("build", {"def": "Bed", "x": 1})
+        result = client.call_tool("say", {"text": "test"})
     assert result["executed"] is True
-    assert raw_calls == [("build", {"def": "Bed", "x": 1})]
+    assert raw_calls == [("say", {"text": "test"})]
     assert _audit_rows()[-1]["actor"] == "reflex"
     assert _audit_rows()[-1]["correlation_id"] == "corr-reflex"
 
 
 def test_real_client_read_stays_direct(monkeypatch):
     monkeypatch.setattr(registry, "_DEFAULT", None)
-    client = McpClient("http://unused", delay=0)
+    client = SmartRimClient("http://localhost:8788/", delay=0, token="test-token")
     raw_calls = []
 
     def raw(name, arguments=None):

@@ -1,20 +1,14 @@
-"""Capability registry: the game's tool surface, introspected and policy-gated.
+"""Capability registry: the SmartRim mod's supported surface, policy-gated.
 
-RimMolt exposes every tool via MCP ``tools/list`` with a JSON schema. This
-module owns that catalog: it fetches it once per process, merges an explicit
-policy overlay (``memory/capability_policy.yaml``) and answers the two
-questions the rest of the sidecar asks:
+The SmartRim client publishes an explicit catalog of authenticated mod RPCs.
+This module merges that catalog with ``memory/capability_policy.yaml`` and
+answers the two questions the sidecar asks:
 
-- is this tool read-only?   (retry policy in ``mcp_client``)
-- may a write run live, run dry, or not at all?   (dispatch gate)
+- is this operation read-only?
+- may a write run live, run dry, or not at all?
 
-Hand-maintained tool lists rot: the old ``READ_ONLY_TOOLS`` set named a tool
-the server does not have (``get_map_info``) and missed ~30 real read-only
-tools. The server's catalog is authoritative and self-updating.
-
-Classification is by naming convention (``get_``/``list_``/``read_``/... plus
-a few known extras) because RimMolt's catalog carries no machine-readable
-read-only annotation; the policy file covers everything the convention misses.
+Classification is by naming convention plus a small set of read-only extras.
+Unsupported operations are absent from the catalog and fail closed.
 """
 
 import contextlib
@@ -27,13 +21,13 @@ from smartrim.logging_config import get_logger
 
 logger = get_logger(__name__)
 
-_ACTOR = contextvars.ContextVar("smartrim_action_actor", default="mcp")
+_ACTOR = contextvars.ContextVar("smartrim_action_actor", default="smartrim")
 _HUMAN = contextvars.ContextVar("smartrim_action_human", default=False)
 _CORRELATION_ID = contextvars.ContextVar("smartrim_action_correlation_id", default=None)
 
 
 @contextlib.contextmanager
-def action_context(actor="mcp", *, human=False, correlation_id=None):
+def action_context(actor="smartrim", *, human=False, correlation_id=None):
     """Tag low-level calls made by one high-level action or CLI command."""
     actor_token = _ACTOR.set(actor)
     human_token = _HUMAN.set(bool(human))
@@ -100,7 +94,7 @@ class ToolSpec:
 
 
 def validate_tool_arguments(spec: ToolSpec | None, arguments) -> list[str]:
-    """Validate the JSON-Schema subset used by RimMolt tool arguments."""
+    """Validate the JSON-Schema subset used by SmartRim tool arguments."""
     if not isinstance(arguments, dict):
         return ["arguments must be an object"]
     if spec is None or not isinstance(spec.schema, dict):
@@ -184,7 +178,7 @@ def _normalize_tool_result(raw, *, tool, arguments, actor, policy, correlation_i
 
 
 class CapabilityRegistry:
-    """The introspected tool catalog plus the policy overlay."""
+    """The explicit supported-tool catalog plus the policy overlay."""
 
     def __init__(self, tools=None, policy=None, cache_path=None):
         self.cache_path = cache_path or config.CATALOG_CACHE_FILE
@@ -348,8 +342,8 @@ class CapabilityRegistry:
         if not human and action_controls.human_recent():
             return refuse("human_action")
         try:
-            # Real MCP clients expose a raw method so this explicit dispatch does
-            # not re-enter the automatic write dispatcher. Fakes remain compatible.
+            # The SmartRim client exposes a raw method so this explicit dispatch
+            # does not re-enter the automatic write dispatcher. Fakes remain compatible.
             raw_call = getattr(client, "_call_tool_raw", None) or client.call_tool
             raw = raw_call(name, args)
         except Exception as exc:

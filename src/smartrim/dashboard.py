@@ -9,8 +9,8 @@ import streamlit as st
 
 from smartrim import data as _data
 from smartrim.config import (
-    MCP_DELAY,
-    MCP_URL,
+    MOD_DELAY,
+    MOD_URL,
     resolve_run_id,
 )
 from smartrim.dashboard_security import MutationAccess, authorize_mutation, escape_html
@@ -20,9 +20,9 @@ if "theme" not in st.session_state:
     st.session_state.theme = "light"
 
 try:
-    from smartrim.mcp_client import McpError
+    from smartrim.game_client import SmartRimError
 except ImportError:
-    McpError = Exception
+    SmartRimError = Exception
 
 # Page configuration
 st.set_page_config(
@@ -292,13 +292,13 @@ def load_reflex_actions(limit=8):
 
 def get_live_game_state():
     try:
-        from smartrim.mcp_client import McpClient
-        client = McpClient(MCP_URL, delay=MCP_DELAY)
+        from smartrim.game_client import SmartRimClient
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
         status = client.call_tool("get_status")
         if status and not status.get("error"):
             return status
-    except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
-        st.error(f"Failed to connect to MCP server: {e}")
+    except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
+        st.error(f"Failed to connect to SmartRim mod: {e}")
     return None
 
 
@@ -767,8 +767,8 @@ def live_monitor_tab():
             st.info("No current alerts")
 
         try:
-            from smartrim.mcp_client import McpClient
-            client = McpClient(MCP_URL, delay=MCP_DELAY)
+            from smartrim.game_client import SmartRimClient
+            client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
             colonists = client.call_tool("list_colonists")
             if colonists and colonists.get('colonists'):
                 st.subheader("Colonists")
@@ -777,12 +777,12 @@ def live_monitor_tab():
                 available_cols = [col for col in display_cols if col in colonist_df.columns]
                 if available_cols:
                     st.dataframe(colonist_df[available_cols], width='stretch')
-        except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
+        except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
             st.warning(f"Could not load colonist data: {e}")
 
         try:
-            from smartrim.mcp_client import McpClient
-            client = McpClient(MCP_URL, delay=MCP_DELAY)
+            from smartrim.game_client import SmartRimClient
+            client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
             resources = client.call_tool("get_resources")
             if resources and resources.get('resources'):
                 st.subheader("Key Resources")
@@ -791,12 +791,12 @@ def live_monitor_tab():
                 filtered = res_df[res_df['label'].str.contains('|'.join(important), case=False, na=False)]
                 if not filtered.empty:
                     st.dataframe(filtered, width='stretch')
-        except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
+        except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
             st.warning(f"Could not load resource data: {e}")
     else:
         game_connected.error("❌ Game Not Connected")
         run_id_display.info(f"Run ID: {resolve_run_id() or 'no active run'}")
-        st.warning("Unable to connect to RimWorld MCP server. Make sure RimWorld is running with the RimMolt mod.")
+        st.warning("Unable to connect to RimWorld SmartRim mod. Make sure RimWorld is running with the SmartRim mod.")
 
 
 def advice_browser_tab():
@@ -1093,7 +1093,7 @@ def capabilities_tab():
         st.metric("Forbidden", counts.get("forbid", 0),
                   help="Session-level operations: save/load/return to title")
     if not registry.get("available"):
-        st.warning("No tool catalog available. Start the monitor (or RimMolt) once "
+        st.warning("No tool catalog available. Start the monitor (or SmartRim) once "
                    "to populate the cache at runtime/control/catalog.json.")
 
     st.divider()

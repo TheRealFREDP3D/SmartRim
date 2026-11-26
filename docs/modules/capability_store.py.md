@@ -77,9 +77,9 @@ python -m smartrim.cli capability validate
 python -m smartrim.cli capability promote <id> [--allow]
 python -m smartrim.cli capability reject <id> --reason "why"
 ```
-`--offline` skips the live `tools/list` and validates against the cached
-catalog (`runtime/control/catalog.json`). Exit codes: `0` success, `1` failure
-or an invalid proposal found by `validate`.
+`--offline` skips live SmartRim mod discovery and validates against the cached
+capability catalog (`runtime/control/catalog.json`). Exit codes: `0` success, `1`
+failure or an invalid proposal found by `validate`.
 
 ## Tests
 `tests/test_capability_store.py` (33 tests): parsing, validation, promote

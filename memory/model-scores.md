@@ -113,7 +113,7 @@ Until the bundle carries these, scores measure the bundle, not the models. The c
 
 Bundle v3 (2026-10-19) closes these:
 
-- **Quests** — `sidecar/quests.py` reads `get_quest`, keeps a description registry, and every
+- **Quests** — `src/smartrim/quests.py` reads SmartRim mod `state.quests`, keeps a description registry, and every
   snapshot embeds the quest list; section 2 of the bundle prints the objective text.
 - **Event causes** — `advice_log.py cause <id>` / `cause-match <run> <needle> <text>`; section 6 and
   section 7 render `cause: ...`, and the prompt tells models it is ground truth.

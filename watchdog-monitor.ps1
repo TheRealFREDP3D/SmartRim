@@ -18,6 +18,9 @@ $logFile = Join-Path $controlDir "monitor.watchdog.log"
 $pidFile = Join-Path $controlDir "monitor.pid"
 $activeFile = Join-Path $controlDir "active.json"
 $script:LastRestartSettings = $null
+if ([string]::IsNullOrWhiteSpace($env:MOD_URL)) {
+    $env:MOD_URL = "http://localhost:8788/"
+}
 
 function Write-WatchdogLog([string]$Message) {
     $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $Message"

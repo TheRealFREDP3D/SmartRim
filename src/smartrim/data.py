@@ -17,16 +17,16 @@ from typing import Any
 from smartrim import action_ledger, config
 from smartrim.config import (
     BASE_DIR,
-    MCP_DELAY,
-    MCP_URL,
+    MOD_DELAY,
+    MOD_URL,
     resolve_run_id,
 )
 
 try:
-    from smartrim.mcp_client import McpClient, McpError
+    from smartrim.game_client import SmartRimClient, SmartRimError
 except ImportError:  # pragma: no cover - optional dependency
-    McpClient = None  # type: ignore[assignment]
-    McpError = Exception  # type: ignore[assignment]
+    SmartRimClient = None  # type: ignore[assignment]
+    SmartRimError = Exception  # type: ignore[assignment]
 
 
 # ---------- Pure helpers ----------
@@ -277,9 +277,9 @@ def load_reflex_actions(limit: int = 8) -> list[dict[str, Any]]:
 
 
 def load_capability_registry() -> dict[str, Any]:
-    """The introspected catalog with its policy overlay.
+    """The explicit supported-tool catalog with its policy overlay.
 
-    Prefers the live server (what the monitor would see right now), falls back
+    Prefers the live client (what the monitor would see right now), falls back
     to the derived cache, and degrades to an empty registry — the caller shows
     "not available" rather than an error, because a dashboard with no game
     running is the normal case.
@@ -287,11 +287,11 @@ def load_capability_registry() -> dict[str, Any]:
     from smartrim import registry as _registry
 
     reg = None
-    if McpClient is not None:
+    if SmartRimClient is not None:
         try:
-            client = McpClient(MCP_URL, delay=MCP_DELAY)
+            client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
             reg = _registry.bootstrap(client)
-        except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError):
+        except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError):
             reg = None
     if reg is None or len(reg) == 0:
         try:
@@ -312,7 +312,7 @@ def load_capability_registry() -> dict[str, Any]:
         "available": True,
         "tools": tools,
         "counts": counts,
-        "source": "live" if McpClient is not None else "cache",
+        "source": "live" if SmartRimClient is not None else "cache",
     }
 
 
@@ -475,46 +475,46 @@ def yaml_safe_load(text: str):
         return None
 
 
-# ---------- Live MCP ----------
+# ---------- Live game ----------
 
 
 def get_live_game_state() -> dict[str, Any] | None:
-    if McpClient is None:
+    if SmartRimClient is None:
         return None
     try:
-        client = McpClient(MCP_URL, delay=MCP_DELAY)
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
         status = client.call_tool("get_status")
         if status and not (isinstance(status, dict) and status.get("error")):
             return status
-    except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError):
+    except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError):
         return None
     return None
 
 
 def fetch_colonists() -> Any:
-    if McpClient is None:
+    if SmartRimClient is None:
         return None
     try:
-        client = McpClient(MCP_URL, delay=MCP_DELAY)
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
         return client.call_tool("list_colonists")
-    except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError):
+    except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError):
         return None
 
 
 def fetch_resources() -> Any:
-    if McpClient is None:
+    if SmartRimClient is None:
         return None
     try:
-        client = McpClient(MCP_URL, delay=MCP_DELAY)
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
         return client.call_tool("get_resources")
-    except (McpError, ValueError, KeyError, TypeError, OSError, AttributeError):
+    except (SmartRimError, ValueError, KeyError, TypeError, OSError, AttributeError):
         return None
 
 
 __all__ = [
     "BASE_DIR",
-    "MCP_DELAY",
-    "MCP_URL",
+    "MOD_DELAY",
+    "MOD_URL",
     "dismiss_alert",
     "fetch_colonists",
     "fetch_resources",

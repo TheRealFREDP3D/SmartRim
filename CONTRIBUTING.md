@@ -6,7 +6,7 @@ Thank you for your interest in contributing to SmartRim! This document provides 
 
 ### Prerequisites
 - Python 3.11 or higher
-- A local RimWorld installation with the rimmolt mod running
+- A local RimWorld installation with the SmartRim mod running on `localhost:8788`
 - Ollama (optional, for LLM features)
 
 ### Installation
@@ -45,8 +45,9 @@ SmartRim/
 ├── src/smartrim/      # Main Python package (src layout)
 │   ├── config.py      # Configuration and environment variables
 │   ├── monitor.py     # Colony monitoring and alerts
-│   ├── mcp_client.py  # MCP client for rimmolt integration
-│   ├── registry.py    # Introspected tool catalog + policy gate
+│   ├── mod_client.py  # SmartRim mod JSON-RPC client (localhost:8788)
+│   ├── game_client.py # SmartRim tool-style adapter + fail-closed catalog
+│   ├── registry.py    # Supported-tool catalog + policy gate
 │   ├── llm.py         # LLM integration (Ollama/OpenAI/Anthropic/NVIDIA)
 │   ├── dashboard.py   # Streamlit dashboard
 │   ├── situation.py   # Situation classification + lesson retrieval
@@ -100,7 +101,7 @@ Use conventional commit format:
 1. **Deterministic Monitoring**: Keep reflex monitoring deterministic and fast; use LLM for advisory analysis only
 2. **Graceful Degradation**: The system should work without LLM/Ollama; degrade gracefully when unavailable
 3. **Persistent Memory**: Maintain lessons-learned and debriefs for long-term learning
-4. **Runtime over Source**: Prioritize runtime game state (rimmolt) over static source code for colony decisions
+4. **Runtime over Source**: Prioritize runtime colony state from the SmartRim mod over static source code for colony decisions
 
 ## Questions or Issues?
 

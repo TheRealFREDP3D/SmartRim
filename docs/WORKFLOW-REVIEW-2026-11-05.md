@@ -104,12 +104,12 @@ Key numbers:
 
 ### F5 — High: the agent cannot play yet — reflex is disabled and unproven
 
-- `.env` today: `REFLEX_KILL=1`, `REFLEX_DRY_RUN=1`. Even while enabled (yesterday's commits), **every recorded action shows `executed: false`**. For `ensure_food_supply` with preconditions passing, `_execute()` returned false and the audit record doesn't say why (zones unread? cooking bill refused? MCP error swallowed?).
+- `.env` today: `REFLEX_KILL=1`, `REFLEX_DRY_RUN=1`. Even while enabled (yesterday's commits), **every recorded action shows `executed: false`**. For `ensure_food_supply` with preconditions passing, `_execute()` returned false and the audit record doesn't say why (zones unread? cooking bill refused? game-client error swallowed?).
 - Reflex coverage is ~7 whitelisted actions, all reactive (draft, rescue, beds, food, research). No build/plan/economy/defense layer; no objective-driven play.
 - The monitor **pauses the game on every urgent alert** unless reflex is enabled — the opposite of an autonomous player's behavior, and with reflex off it means SmartRim is a notifier, not an actor.
-- `write_run_end` + `set_speed pause` on run end is fine; but there is no "resume and keep playing" arm.
+- `write_run_end` plus pausing through the game client's time control on run end is fine; but there is no "resume and keep playing" arm.
 
-**Fix:** (1) instrument `_execute` to record the failing step/MCP error into the audit record; (2) pick **one** action (`ensure_food_supply`), fix it end-to-end, prove `executed: true` on a disposable save, then expand the whitelist one action at a time; (3) define a minimal daily plan objective (food≥3d, research set, beds assigned, defenses up) and have the reflex work the plan, not just react to alerts; (4) only then discuss "playing" vs "assisting".
+**Fix:** (1) instrument `_execute` to record the failing step/game-client error into the audit record; (2) pick **one** action (`ensure_food_supply`), fix it end-to-end, prove `executed: true` on a disposable save, then expand the whitelist one action at a time; (3) define a minimal daily plan objective (food≥3d, research set, beds assigned, defenses up) and have the reflex work the plan, not just react to alerts; (4) only then discuss "playing" vs "assisting".
 
 ### F6 — Medium: memory hygiene — pile-up, duplicates, inflated broad lessons
 
@@ -125,7 +125,7 @@ Key numbers:
 
 The protocol requires tagging causes before debrief; the LLM debrief quality depends on it; nobody did it once in nine runs. The tooling exists (`advice_log cause-match`) but is manual and un-prompted.
 
-**Fix:** the monitor asks one in-game question per incident via `say` ("SmartRim: cause of the fire?") and the pre/post-incident snapshot diff is auto-attached; if RimMolt can't capture the answer, auto-tag with the game's own letter text (RimMolt exposes letters) instead of humans.
+**Fix:** the monitor asks one in-game question per incident via the SmartRim mod UI and the pre/post-incident snapshot diff is auto-attached; if the answer cannot be captured, auto-tag from the game's own available message text instead of relying on a human.
 
 ### F8 — Medium: documentation drift and protocol decay
 
@@ -198,7 +198,7 @@ Everything is built to *advise a human* (say, pause, debrief-assist). The stated
 
 - Test suite: `python -m pytest` → **260 passed, 1 skipped**.
 - Runtime evidence: all 9 runs' `advice.jsonl`, `actions.jsonl`, `end.json`/absence, debriefs, candidates; `memory/lessons.jsonl` aggregates; monitor log; `.env` flags; CI workflow; git history (incl. `194412e` "audit into the right run").
-- Not verified: the game itself / RimMolt behavior in-session; whether `manual_close` end.json was produced by an external agent or hand-edited (no code path writes it either way — flagging as data of unknown provenance).
+- Not verified: the game itself / SmartRim mod behavior in-session; whether `manual_close` end.json was produced by an external agent or hand-edited (no code path writes it either way — flagging as data of unknown provenance).
 - `.env` currently has reflex fully disabled; any claim about live reflex behavior should be re-tested on a disposable save before trusting it.
 
 ---

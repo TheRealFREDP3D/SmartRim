@@ -1,51 +1,59 @@
 # SmartRim
 
-SmartRim is a safety-gated RimWorld sidecar. It observes colony state over the
-RimMolt MCP server, keeps a persistent lesson store, and advises (or pauses) on
-threats. Reflex, planner, and counselor writes are disabled or dry-run unless an
-operator explicitly arms them.
+SmartRim is a safety-gated RimWorld sidecar. It observes colony state through the
+SmartRim in-game mod's JSON-RPC API on `localhost:8788`, keeps a persistent lesson
+store, and advises (or pauses) on threats. Reflex, planner, and counselor writes
+are disabled or dry-run unless an operator explicitly arms them. Unsupported
+operations fail closed; the current adapter publishes only `say` and `set_speed`
+as guarded writes.
 
 ---
 
-![Architecture Diagram](docs/images/Autonomous_Game_Sidecar_Architecture_Diagram.png)
+```mermaid
+flowchart LR
+    RW[RimWorld + SmartRim mod<br/>JSON-RPC on localhost:8788]
+    MC[ModClient]
+    MON[Monitor + situation classifier]
+    REG[Capability registry + policy gate]
+    ACT[Reflex / planner / counselor]
+    MEM[(Lessons + runtime artifacts)]
+    RW <-->|authenticated HTTP POST| MC
+    MC --> MON --> REG --> ACT
+    MON --> MEM
+```
 
 ---
 
-
-**RimMolt** is an MCP (Model Context Protocol) server mod for RimWorld that exposes
-game state via a local HTTP API. Get it from: [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3796006886)
-
-- **MCP config for RimWorld**: copy `.mcp.json.example` to local `.mcp.json`
-  (rimmolt @ localhost:8787). `.mcp.json` is gitignored.
+The **SmartRim mod** runs inside RimWorld and exposes colony state plus guarded UI
+and control methods over a loopback JSON-RPC 2.0 endpoint at
+`http://localhost:8788/`. Python connects with `ModClient`; no external game bridge
+is required. See [docs/MOD-API.md](docs/MOD-API.md) for authentication, request
+examples, and available methods.
 
 ## Inspirations
 
-SmartRim draws inspiration from the following projects (reference implementations
-are kept in `/.DEV` for development reference only and are not part of the repository):
-
-- **RimMolt** — MCP server mod for RimWorld that exposes game state via HTTP API
-- **RimBridge** — Production HTTP bridge patterns for RimWorld mods (HttpListener, MainThreadQueue)
-- **RIMAPI** — Alternative RimWorld HTTP API bridge
-- **rimagent** — Autonomous agent patterns for RimWorld colony management
+SmartRim draws on RimWorld mod and automation patterns such as main-thread queues,
+HTTP listeners, and colony-management agents. Reference implementations in `/.DEV`
+are for development only and are not part of the repository.
 
 ---
 
 ## Getting started
-
-1. Install Python 3.11+.
-2. Run the installer (creates a venv automatically if none exists):
-   - **Windows**: `.\install.ps1`
-   - **Linux/macOS**: `./install.sh`
-3. Copy `.env.example` to `.env` and adjust values.
-4. Start RimWorld with the RimMolt mod (MCP server on localhost:8787).
-5. Run tests: `python -m pytest`
-6. Validate lessons: `python -m smartrim.situation validate`
 
 Editable installation is the recommended development and full-feature setup.
 A wheel contains the Python package and dashboard icons, but deliberately does
 not install mutable lesson/wiki/capability data into `site-packages`. To use a
 wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
 `schemas/` (for example, a checkout or a copied data directory).
+
+1. Install Python 3.11+.
+2. Run the installer (creates a venv automatically if none exists):
+   - **Windows**: `.\install.ps1`
+   - **Linux/macOS**: `./install.sh`
+3. Copy `.env.example` to `.env` and adjust values.
+4. Start RimWorld with the SmartRim mod enabled; its JSON-RPC API listens on `localhost:8788`.
+5. Run tests: `python -m pytest`
+6. Validate lessons: `python -m smartrim.situation validate`
 7. Start the reflex monitor:
    - **Windows**: `.\start-monitor.ps1` (adviser on) or `.\start-monitor.ps1 -ObserveOnly`
    - **Linux/macOS**: `./start-monitor.sh` (adviser on) or `./start-monitor.sh --observe-only`
@@ -61,8 +69,8 @@ wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
      header). Remote writes additionally require `SMARTRIM_DASHBOARD_ALLOW_REMOTE=1`.
    - 10 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, 🧱 **Blueprints**,
      Timelapse, Advice Browser, Lesson Explorer, Run History, Debrief Viewer.
-   - The **Capability Surface** tab is the registry as a review surface: the introspected
-     tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
+   - The **Capability Surface** tab is the registry as a review surface: the explicit
+     supported-tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
      each action's per-tool gate, the pending capability proposals (promote/reject with a
      confirm step), and the planner's task board.
    - The **Survey** tab shows what the agent believes the base looks like: the ASCII layers
@@ -128,7 +136,7 @@ wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
 - `src/smartrim/` - Python package: monitor, situation, lesson_store, outcomes, evaluate,
   debrief (+ `debrief_bundle`, `debrief_llm`, `ab_debrief`), pipeline, llm, wiki, reflex_actor,
   reflex_preconditions, registry, recipes, capability_store, tasks, survey, blueprints, counselor,
-  cli, data, dashboard, config, mcp_client, mod_client, say_daily, quests, replay, advice_log,
+  cli, data, dashboard, config, mod_client, game_client, say_daily, quests, replay, advice_log,
   action_ledger, event_cause, eval_models, chat, notify, promote, protocol, runmarker, timelapse,
   logging_config, and the `tui/` + `tools/` subpackages. Module pages: `docs/modules/`.
 - `schemas/` - JSON schemas for lessons, advice, snapshots, and run-end markers
@@ -174,7 +182,7 @@ dashboard, CLI) resolves the active run from that file instead of guessing.
 `memory/` keeps only durable knowledge: `lessons.jsonl`, `lessons.sqlite`
 (derived), `wiki/`, `phases.md`, rubrics, and the `capabilities/` store —
 `reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
-`capability_policy.yaml` (allow/forbid overlay for the introspected game tools),
+`capability_policy.yaml` (allow/forbid overlay for the supported game tools),
 `recipes/*.yaml` (composed actions as data, dry-run unless promoted), and
 `pending/`/`rejected/` (capability proposals a human has not judged yet) — plus
 `blueprints/` (colony layouts promoted from surveys, with outcomes).

@@ -1,14 +1,16 @@
 # replay.py — Replay Harness for Reflex Actions
 
-Records MCP calls during monitor run, replays them offline to test reflex logic.
+Records SmartRim mod calls during a monitor run and replays them offline to test
+reflex logic.
 
 ## Purpose
-- Record: Monitor writes snapshots with full MCP responses
-- Replay: Feed snapshots to `ReflexActor` without live MCP server
+- Record: Monitor writes snapshots with full SmartRim mod responses
+- Replay: Feed snapshots to `ReflexActor` without a live SmartRim mod
 - Compare: Reflex decisions vs actual game outcomes
 
 ## Main Class: `MockCounselor`
-Mimics `counselor` module but reads from snapshot files instead of MCP.
+Mimics the `counselor` module but reads from snapshot files instead of calling the
+SmartRim mod.
 
 ```python
 class MockCounselor:
@@ -19,7 +21,7 @@ class MockCounselor:
     def game_state(self) -> dict:
         # Return current snapshot as game_state format
     
-    def call_tool(self, name, args) -> dict:
+    def call(self, method, params) -> dict:
         # Return recorded response from snapshot
 ```
 

@@ -1,7 +1,6 @@
-"""Mod-aware monitor: polls the RimWorld mod instead of MCP.
+"""Mod-aware monitor: polls the SmartRim mod directly.
 
-Replaces the MCP dependency with direct mod API calls. The mod runs
-inside the game and exposes colony state, mode, and UI endpoints.
+The mod runs inside the game and exposes colony state, mode, and UI endpoints.
 """
 
 import time

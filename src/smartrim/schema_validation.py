@@ -19,7 +19,7 @@ Public entry points:
   and snapshot fixture.
 
 Unknown object properties remain allowed by default because lesson provenance
-and raw MCP snapshot payloads are intentionally extensible.  Schemas can still
+and raw game snapshot payloads are intentionally extensible.  Schemas can still
 close a specific object with ``additionalProperties: false``.
 """
 

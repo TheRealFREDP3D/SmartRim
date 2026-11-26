@@ -16,7 +16,7 @@ def record_action(
     tool,
     arguments=None,
     result=None,
-    actor="mcp",
+    actor="smartrim",
     correlation_id=None,
     policy=None,
     dry_run=False,

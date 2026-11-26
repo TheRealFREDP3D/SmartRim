@@ -38,10 +38,11 @@ ollama list
 # llama3.2:1b-instruct-q4_K_M (daily fallback)
 ```
 
-## 3. Start RimWorld + RimMolt
-1. Launch RimWorld with the [RimMolt mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3796006886) enabled
-2. Start a new colony game (or load existing)
-3. RimMolt MCP server runs on http://localhost:8787/ by default (configure in .env as MCP_URL)
+## 3. Start RimWorld + SmartRim Mod
+1. Launch RimWorld with the SmartRim mod enabled
+2. Start a new colony game (or load an existing one)
+3. The SmartRim mod JSON-RPC API runs on `http://localhost:8788/`; set `MOD_URL` in `.env` only if you need a different loopback address
+4. Keep the generated bearer token in `~/.smartrim/mod-token.txt` available to both the mod and Python (or set `SMARTRIM_MOD_TOKEN` / `SMARTRIM_MOD_TOKEN_FILE`)
 
 ## 4. Run the SmartRim Monitor (During Game Session)
 ```bash
@@ -146,11 +147,12 @@ python -m smartrim.replay --help
 ## 8. Key Environment Variables (.env)
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| MCP_URL | http://localhost:8787/ | RimMolt server endpoint |
+| MOD_URL | http://localhost:8788/ | SmartRim mod JSON-RPC endpoint |
+| MOD_DELAY | 0.15 | Throttle between SmartRim mod calls |
 | SMARTRIM_DATA_DIR | checkout root | Writable `memory/` + `schemas/` root; required for wheel installs |
 | POLL_INTERVAL | 30 | Monitor poll interval (seconds) |
 | REFLEX_KILL | 1 | 0 to permit the action gate to proceed, 1 to refuse autonomous writes |
-| REFLEX_DRY_RUN | 1 | 0 to allow actual MCP writes |
+| REFLEX_DRY_RUN | 1 | 0 to allow actual SmartRim mod writes |
 | REFLEX_PAUSE | 1 | 0 to ignore the `reflex pause` switch |
 | SAY_DAILY_HOURS | 6,18 | Hours for in-game status messages |
 | SAY_DAILY_USE_LLM | 0 | 1 to use LLM for daily advice |
@@ -165,7 +167,7 @@ See `.env.example` for the full list.
 
 ## 9. Full Workflow Summary
 1. **Setup**: Install deps, configure .env, start Ollama
-2. **Game Start**: Launch RimWorld + RimMolt mod, start new colony
+2. **Game Start**: Launch RimWorld + SmartRim mod, start a new colony
 3. **Monitor**: Run start-monitor.ps1 (adviser on), let it observe and advise
 4. **Play**: Play normally — the adviser pauses urgent alerts when reflex is not handling them; observe-only mode never pauses or advises
 5. **End Session**: Let run complete (11 days) or end manually

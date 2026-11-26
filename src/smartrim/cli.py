@@ -20,26 +20,26 @@ HUMAN_WINDOW_SECONDS = 60
 
 
 def run_ping(args=None):
-    """Check MCP server status and return a structured dict."""
+    """Check SmartRim mod status and return a structured dict."""
     ok, err = c.ping(timeout=1.5)
     return {
         "status": "connected" if ok else "offline",
-        "url": getattr(c, "MCP_URL", "http://localhost:8787/"),
+        "url": getattr(c, "MOD_URL", "http://127.0.0.1:8788/"),
         "error": err,
     }
 
 
 def check_connection(timeout=1.5):
-    """Quick pre-flight check to verify RimMolt MCP connectivity."""
+    """Quick pre-flight check to verify SmartRim mod connectivity."""
     ok, err = c.ping(timeout=timeout)
     if not ok:
         print("=" * 64, file=sys.stderr)
-        print("[!] ERROR: Cannot connect to RimWorld MCP server at http://localhost:8787/", file=sys.stderr)
+        print("[!] ERROR: Cannot connect to the SmartRim mod at http://127.0.0.1:8788/", file=sys.stderr)
         print("=" * 64, file=sys.stderr)
-        print("RimWorld / RimMolt does not appear to be running or responding.", file=sys.stderr)
+        print("RimWorld / SmartRim does not appear to be running or responding.", file=sys.stderr)
         print("\nPlease ensure:", file=sys.stderr)
-        print("  1. RimWorld is running.", file=sys.stderr)
-        print("  2. The RimMolt mod is active and listening on port 8787.", file=sys.stderr)
+        print("  1. RimWorld is running and foregrounded.", file=sys.stderr)
+        print("  2. The SmartRim mod is active and listening on port 8788.", file=sys.stderr)
         print("  3. A colony / save game is loaded in-game.", file=sys.stderr)
         if err:
             print(f"\nConnection details: {err}", file=sys.stderr)
@@ -52,7 +52,7 @@ def check_connection(timeout=1.5):
 def _record_human_action(action):
     """Record the timestamp of a human-issued order_pawn/build/designate call.
 
-    Written before the MCP call so the 60-second deferral window applies even
+    Written before the game call so the 60-second deferral window applies even
     when the game call fails or the command runs outside the monitor process.
     """
     if action not in HUMAN_ACTIONS:
@@ -227,7 +227,8 @@ def run_capability(args):
 
 def _capability_registry(args, capability_registry):
     """Build a registry for validation: offline cache first, live server second."""
-    from smartrim import config, mcp_client
+    from smartrim import config
+    from smartrim.game_client import SmartRimClient
 
     # The policy overlay is part of the registry, not of the cache: without it
     # every write tool reads as "dry-run" and nothing is ever "forbid", which
@@ -237,7 +238,7 @@ def _capability_registry(args, capability_registry):
     if registry is not None or "--offline" in args:
         return registry
     try:
-        client = mcp_client.McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+        client = SmartRimClient(config.MOD_URL, delay=config.MOD_DELAY)
         return capability_registry.bootstrap(client)
     except (OSError, ValueError, TypeError, KeyError) as e:
         print(f"(no live server, validating against the cached catalog: {e})")
@@ -472,21 +473,6 @@ def run_counselor(args):
     return 0
 
 
-def run_mcp_server(args):
-    """mcp-server - Start the simple read-only MCP server (stdio)."""
-    try:
-        from smartrim.simple_mcp_server import main as mcp_main
-    except ImportError:
-        print("The simple MCP server requires the optional extra: pip install '.[mcp-server]'",
-              file=sys.stderr)
-        return 1
-
-    # The server entry point owns argument parsing and the event loop. Forward
-    # argv unchanged so transport errors and --help reach the caller correctly.
-    mcp_main(args)
-    return 0
-
-
 def run_mod_status(args):
     """mod-status - Check mod server connectivity and colony state."""
     client = mc.ModClient()
@@ -567,7 +553,6 @@ COMMANDS = {
     "raid_status": lambda args: c.raid_status(),
     "equip": lambda args: c.equip(args[0], args[1] if len(args) > 1 else None, args[2] if len(args) > 2 else None),
     "counselor": run_counselor,
-    "mcp-server": run_mcp_server,
     "mod-status": run_mod_status,
     "mod-monitor": run_mod_monitor,
 }
@@ -596,7 +581,7 @@ def main(argv=None):
             # Detect integer return codes (e.g., from run_reflex)
             if isinstance(result, int):
                 sys.exit(result)
-            # Detect error dictionaries returned by MCP calls
+            # Detect error dictionaries returned by game calls
             if isinstance(result, dict) and result.get("error"):
                 print(f"Error: {result}", file=sys.stderr)
                 sys.exit(1)

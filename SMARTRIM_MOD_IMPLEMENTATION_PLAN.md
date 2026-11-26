@@ -19,7 +19,7 @@
 │  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐              │   │
 │  │  │  Http API   │  │   UI Panel  │  │  Counselor  │              │   │
 │  │  │  (port      │  │  (MainTab,  │  │   Pawn      │              │   │
-│  │  │  8787/8788) │  │   Dialog)   │  │   (Thing)   │              │   │
+│  │  │  8788) │  │   Dialog)   │  │   (Thing)   │              │   │
 │  │  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘              │   │
 │  │         │                │                │                      │   │
 │  │  ┌──────▼────────────────▼────────────────▼──────┐              │   │
@@ -48,7 +48,7 @@
 |-----------|----------|----------------|
 | **SmartRimMod** (C#) | C# | HTTP API server, in-game UI (MainTab + Counselor Pawn), event hooks, time control, state serialization |
 | **Python Sidecar** | Python | Polling loop, reflex checks, LLM integration (counselor_llm), lesson store, advice log |
-| **MCP Bridge** | HTTP/JSON | Transport between mod and sidecar (reuses existing `mcp_client.py` + new `simple_mcp_server.py`) |
+| **SmartRim JSON-RPC bridge** | HTTP/JSON | Transport between mod and sidecar (reuses existing `game_client.py` + new `game_client.py`) |
 | **Dashboard** | Python/Streamlit | Optional external UI for operator (existing `dashboard.py`) |
 
 ---
@@ -100,7 +100,7 @@ SmartRimMod/
 
 ### 2.2 HTTP API Surface
 
-**Port:** `8788` (distinct from RimMolt's 8787 — allows running alongside)
+**Port:** `8788` (the SmartRim mod endpoint)
 
 | Method | Description | Params |
 |--------|-------------|--------|
@@ -231,7 +231,7 @@ public class SmartRimWorldComponent : WorldComponent {
 
 | Module | Purpose | Status |
 |--------|---------|--------|
-| `mcp_client.py` | JSON-RPC client with retry/throttle | ✅ Ready |
+| `game_client.py` | JSON-RPC client with retry/throttle | ✅ Ready |
 | `counselor_llm.py` | LLM counselor (counselor + direct_control modes) | ✅ Ready |
 | `situation.py` | Situation classifier + lesson retrieval | ✅ Ready |
 | `lesson_store.py` | SQLite + JSONL lesson stores | ✅ Ready |
@@ -269,7 +269,7 @@ class ModClient:
 ```
 
 #### 3.2.2 `mod_monitor.py` — Mod-Aware Monitor
-- Extends `monitor.py` to use `ModClient` instead of `McpClient`
+- Extends `monitor.py` to use `SmartRimClient` over `ModClient`
 - Adds mode synchronization: reads `counselor.mode` from mod on startup, writes on change
 - Adds task list synchronization: pushes LLM-generated task list to mod via `counselor.tasklist`
 - Adds reflex alert push: sends urgent alerts to mod for in-game display
@@ -479,7 +479,7 @@ LLM Response (counselor_llm)
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `REFLEX_KILL` | `1` | `1` = all reflex/LLM actions disabled; `0` = enable |
-| `REFLEX_DRY_RUN` | `1` | `1` = log intent only; `0` = execute MCP calls |
+| `REFLEX_DRY_RUN` | `1` | `1` = log intent only; `0` = execute game calls |
 | `COUNSELOR_MODE` | `off` | `off` \| `counselor` \| `direct_control` |
 | `AUTO_PAUSE_ON_THREAT` | `true` | Auto-pause on urgent reflex alert |
 | `MAX_TOOL_CALLS_PER_STEP` | `30` | Hard limit per LLM think step |
@@ -694,7 +694,7 @@ def test_direct_control_execution():
 ```bash
 # Mod Connection
 MOD_URL=http://localhost:8788
-MCP_URL=http://localhost:8787          # RimMolt (fallback/legacy)
+MOD_URL=http://localhost:8788          # SmartRim (fallback/legacy)
 
 # Counselor Mode
 COUNSELOR_MODE=counselor               # off | counselor | direct_control
@@ -737,7 +737,7 @@ RUN_DAYS=11
 | Risk | Likelihood | Impact | Mitigation |
 |------|------------|--------|------------|
 | RimWorld API changes (1.6 → 1.7) | Medium | High | Abstract Verse calls behind `Engine` namespace; test on unstable branch |
-| Mod conflicts (Harmony patches) | Medium | Medium | Use unique prefix `SmartRim.`; test with popular mods (Vanilla Expanded, RimMolt) |
+| Mod conflicts (Harmony patches) | Medium | Medium | Use unique prefix `SmartRim.`; test with popular mods (Vanilla Expanded, SmartRim) |
 | LLM hallucination → bad actions | High | High | Strict whitelist, dry-run default, human deferral, max 30 calls/step |
 | Performance (UI + HTTP + polling) | Low | Medium | Cache state.summary (5s); async HTTP; UI virtualization for colonist table |
 | Save corruption from mod data | Low | Critical | Use `Scribe_Values`/`Scribe_Collections`; test save/load extensively |
@@ -826,4 +826,4 @@ tests/test_integration.py (marked @pytest.mark.integration)
 
 ---
 
-*This plan draws heavily from the rimagent architecture (Zorrobyte, MIT) and the SmartRim sidecar design. All C# patterns are adapted from `rimagent/mod/Source/`; all Python patterns from `src/smartrim/`. The mod is designed to run alongside RimMolt (port 8788 vs 8787) and integrate with the existing SmartRim Python sidecar.*
+*This plan draws heavily from the rimagent architecture (Zorrobyte, MIT) and the SmartRim sidecar design. All C# patterns are adapted from `rimagent/mod/Source/`; all Python patterns from `src/smartrim/`. The mod is designed to be the only game transport and integrate with the existing SmartRim Python sidecar.*

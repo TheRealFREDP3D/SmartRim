@@ -1,4 +1,4 @@
-"""SmartRim - Reusable tool library for game interaction via MCP."""
+"""SmartRim - Reusable tool library for interaction with the in-game mod."""
 
 import json
 import re
@@ -6,15 +6,15 @@ import re
 import requests
 
 from smartrim import survey as survey_mod
+from smartrim.game_client import SmartRimClient, SmartRimError
 from smartrim.logging_config import get_logger
-from smartrim.mcp_client import McpClient, McpError
 
 try:
-    from smartrim.config import MCP_DELAY, MCP_URL
+    from smartrim.config import MOD_DELAY, MOD_URL
 except ImportError:
-    MCP_URL = "http://localhost:8787/"
-    MCP_DELAY = 0.15
-_client = McpClient(MCP_URL, delay=MCP_DELAY)
+    MOD_URL = "http://127.0.0.1:8788/"
+    MOD_DELAY = 0.15
+_client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
 logger = get_logger(__name__)
 
 # ``list_things`` has no "bed"/"wall" category: its enum is
@@ -28,17 +28,17 @@ _WALL_LABEL = re.compile(r"^wall$|wall|sandbag|barricade|barrier", re.I)
 
 
 def _call(name, arguments=None):
-    """Make an MCP tool call and return parsed result."""
+    """Make an SmartRim tool call and return parsed result."""
     try:
         return _client.call_tool(name, arguments)
-    except McpError as e:
+    except SmartRimError as e:
         return {"error": str(e)}
 
 
 # === Game State ===
 
 def ping(timeout=1.5):
-    """Check if the RimMolt MCP server is running and reachable.
+    """Check if the SmartRim SmartRim mod is running and reachable.
     
     Returns (True, None) or (False, error_message).
     """
@@ -198,7 +198,7 @@ def save(name=None):
 def _probe_construct(x, z, call=None):
     """Ask each colonist whether they could build the blueprint at (x, z).
 
-    RimMolt's ``order_pawn`` lists the right-click float menu without executing
+    SmartRim's ``order_pawn`` lists the right-click float menu without executing
     anything, so a disabled "Cannot construct <thing>: <reason>" option tells us
     the blueprint can never be finished by that pawn. Returns
     ``(verdict, reasons)`` where ``verdict`` is True (at least one colonist can
@@ -239,7 +239,7 @@ def build(def_name, x, z, stuff=None, rotation=None, verify=True, call=None):
     instead of leaving dead steel on the map.
 
     ``call`` lets a recipe runner supply its own transport; the default is this
-    module's MCP client.
+    module's SmartRim client.
     """
     call = call or _call
     args = {"def": def_name, "x": x, "z": z}
@@ -498,7 +498,7 @@ def _colony_center():
     xs = [c.get("x") for c in colonists if isinstance(c.get("x"), int)]
     zs = [c.get("z") for c in colonists if isinstance(c.get("z"), int)]
     if not xs or not zs:
-        # RimMolt's list_colonists does not always carry coordinates; get_pawn
+        # SmartRim's list_colonists does not always carry coordinates; get_pawn
         # does, so ask each colonist before declaring the map empty. Without
         # this, placement actions (the farm) fail "no colonists on map".
         xs, zs = [], []
@@ -688,7 +688,7 @@ def start_food_zone(center=None, plant=FOOD_PLANT,
     its 63 cells the same run, and "27 cells of rice" is why food stayed low.
 
     Falls back to the ring scan (``get_area`` summaries) on a server that does
-    not render ASCII, so an older RimMolt still gets a farm.
+    not render ASCII, so an older SmartRim still gets a farm.
     """
     center = center or _colony_center()
     if not center:
@@ -916,7 +916,7 @@ def unassigned_colonists_ready_for_beds():
 def place_freezer_cooler(label="freezer"):
     """Place the cooler that turns the freezer room into one, once it is walled.
 
-    ``PlaceWorker_Cooler`` demands the cooler sit inside a wall, and RimMolt
+    ``PlaceWorker_Cooler`` demands the cooler sit inside a wall, and SmartRim
     refuses the designator while that wall is still a blueprint - so the freezer
     recipe puts the room up, and this runs afterwards: it reads the room's real
     cells back off the zones layer, waits for the ring, then places the cooler in
@@ -1125,7 +1125,7 @@ def scan_area(x1, z1, x2, z2):
 def _safe(fn, *a, **kw):
     try:
         return fn(*a, **kw)
-    except (McpError, requests.RequestException, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
+    except (SmartRimError, requests.RequestException, ValueError, KeyError, TypeError, OSError, AttributeError) as e:
         return {"error": str(e)}
 
 

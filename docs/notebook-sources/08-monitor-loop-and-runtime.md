@@ -6,7 +6,7 @@
 `POLL_INTERVAL` (default 30 seconds) and mutates a `PollResult` carried across
 iterations. The order is deliberate:
 
-1. **Conditions.** `get_conditions`; five consecutive failures raise a system
+1. **Conditions.** Read the SmartRim mod state/time methods; five consecutive failures raise a system
    alert and the poll returns early.
 2. **Status and run end.** If `daysPassed` reaches `RUN_DAYS` (11 = day 1 plus
    10 full days), write the run-end marker and stop.
@@ -51,7 +51,7 @@ Two properties are load-bearing:
 | Plan say | Day-roll or top-task change | `Plan: 1. ...; 2. ...; 3. ...` |
 | Thinking (`SAY_THOUGHTS=1`) | Every poll | Situation + ranked actions — superseded by the plan say when the board is on |
 
-All of them go through `_say_visible()`, which checks `get_status.paused`,
+All of them go through `_say_visible()`, which checks the mod-reported pause state,
 briefly unpauses to render, and restores the pause state.
 
 ## Observe-only mode
@@ -66,7 +66,7 @@ the point of the arm. The `arm` recorded on the run-end marker is `off` /
 
 ```
 runtime/<run_id>/
-  snapshots/    day-<date>.json      full MCP state per day
+  snapshots/    day-<date>.json      full SmartRim mod state per day
   alerts/       current.json         live alert set
   advice.jsonl                      every advice record, with outcome updates
   actions.jsonl                     every reflex/planner action and refusal
@@ -88,7 +88,7 @@ wait for in-flight LLM work.
 
 ## What the loop deliberately does not do
 
-- It never calls the game directly — only through `McpClient` → registry.
+- It never calls the game directly — only through `ModClient` → registry.
 - It never blocks on a provider.
 - It never writes to `memory/` (lessons are written by the debrief/outcome
   paths, not the loop).

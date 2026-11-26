@@ -4,23 +4,28 @@
 
 ```
                     ┌──────────────────────────────────────────────┐
-                    │                 RimWorld                      │
-                    │   (the game process, paused or running)       │
+                    │       RimWorld + SmartRim in-game mod         │
+                    │       JSON-RPC 2.0 on localhost:8788          │
                     └───────────────────┬──────────────────────────┘
-                                        │  MCP tools, called in-game
+                                        │  authenticated HTTP POST
                     ┌───────────────────▼──────────────────────────┐
-                    │        RimMolt MCP server (localhost:8787)   │
-                    │   JSON-RPC 2.0 over HTTP, tools/list + call   │
+                    │       SmartRim mod JSON-RPC endpoint          │
+                    │         loopback listener on :8788            │
                     └───────────────────┬──────────────────────────┘
                                         │
               ┌─────────────────────────▼─────────────────────────┐
-              │              smartrim.mcp_client.McpClient        │
-              │        retries read-only calls, throttles them    │
+              │              ModClient / mod_client.py           │
+              │          retries read calls + throttles          │
               └─────────────────────────┬─────────────────────────┘
                                         │
               ┌─────────────────────────▼─────────────────────────┐
+              │          SmartRimClient / game_client.py          │
+              │     explicit tool catalog + fail-closed writes    │
+              └─────────────────────────┬─────────────────────────┘
+                                         │
+              ┌─────────────────────────▼─────────────────────────┐
               │        smartrim.registry.CapabilityRegistry       │
-              │   introspected catalog + memory/capability_policy  │
+              │   supported catalog + memory/capability_policy    │
               │   READ / ALLOW / DRY-RUN / FORBID per tool name    │
               └───────┬──────────────┬──────────────┬─────────────┘
                       │              │              │
@@ -44,23 +49,27 @@
 
 ## Layer by layer
 
-### 1. The game boundary (RimMolt + `mcp_client`)
+### 1. The game boundary (SmartRim mod + `mod_client` + `game_client`)
 
-RimMolt is a RimWorld mod that exposes the game as MCP tools. SmartRim never
-touches the game process, the save file, or memory: it can only ask RimMolt to do
-things, and RimMolt applies its own confirm/review/refusal gates to anything
-destructive. Two independent safety layers, one of which SmartRim does not own.
+The SmartRim mod runs inside RimWorld and exposes colony state plus guarded UI and
+control methods. SmartRim never touches the game process, save file, or memory:
+it can only send authenticated JSON-RPC requests to the mod on `localhost:8788`.
+The mod applies its own mode, authorization, and full-auto gates to destructive
+operations. Two independent safety layers, one of which the Python sidecar does
+not own.
 
-`McpClient` is a dumb transport: JSON-RPC 2.0 over HTTP, with retries classified
-by the registry and a throttle between calls so the sidecar cannot flood the
-game. Everything interesting happens above it.
+`ModClient` is a transport: JSON-RPC 2.0 over HTTP, with retries limited to
+declared read methods and a throttle between calls so the sidecar cannot flood
+the game. `SmartRimClient` adapts those RPCs to the runtime's tool-style API,
+publishes the exact supported catalog, and rejects unknown tools or unsupported
+writes without trying another game transport.
 
 ### 2. The capability registry (`registry.py`)
 
-The registry is the single place that knows what tools exist and what may be done
-with them. It is built by introspecting `tools/list` once at monitor startup and
-cached to `runtime/control/catalog.json` so tests, the dashboard and offline
-processes work without a server.
+The registry is the single place that knows what capabilities exist and what may
+be done with them. It is built from `SmartRimClient`'s explicit supported-tool
+catalog at monitor startup and cached to `runtime/control/catalog.json` so tests,
+the dashboard, and offline processes work without a live mod.
 
 Policy resolution is ordered and explicit — `forbid` outranks the read
 convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
@@ -68,15 +77,13 @@ convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
 | Order | Verdict | Meaning |
 |---|---|---|
 | 1 | `forbid` | In `memory/capability_policy.yaml`'s forbid list — refused (session-level ops such as `save_game`, `load_game`) |
-| 2 | `read` | Name matches the read convention (`get_`, `list_`, `read_`, `inspect_`, `search_`, `find_`, plus `help`, `learning_helper`, `entity_codex`, `room_graph`, `screenshot`) — always allowed |
+| 2 | `read` | Name matches the read convention (`get_`, `list_`, `read_`, `inspect_`, `search_`, `find_`) and is present in the supported catalog — always allowed |
 | 3 | `allow` | In the allow list — writes may execute live |
 | 4 | `dry-run` | Everything else — the call becomes an *intent* and nothing is sent |
 
-Catalog size and policy counts are discovered at runtime rather than hard-coded.
-Reads are classified by convention rather than by hand so that new server tools
-are reachable (or safely inert) immediately. The catalog's
-own `category` field is `null` for every tool in the cache
-(`runtime/control/catalog.json`), so no per-category count is verifiable.
+Catalog size and policy counts are discovered from the explicit client catalog
+rather than guessed from naming alone. New mod RPCs become available to the
+runtime only when the adapter publishes them; until then they fail closed.
 
 `registry.dispatch()` is the choke point every caller goes through: unknown tool
 → error, forbidden → error, dry-run → intent dict, allowed → the client.

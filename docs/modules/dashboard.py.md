@@ -6,9 +6,9 @@ capability surface.
 ## Tabs
 | Tab | Function | Data Source |
 |-----|----------|-------------|
-| Command Center | `command_center_body()` | Live MCP + `runtime/<run>/` |
-| Live Monitor | `live_monitor_tab()` | MCP `get_status`, `get_alerts`, `runtime/<run>/alerts/current.json` |
-| Capability Surface | `capabilities_tab()` | `tools/list` + policy overlay, recipe store, `capabilities/pending/`, `tasks.json` |
+| Command Center | `command_center_body()` | Live SmartRim mod state + `runtime/<run>/` |
+| Live Monitor | `live_monitor_tab()` | SmartRim mod `state.summary`, alerts, `runtime/<run>/alerts/current.json` |
+| Capability Surface | `capabilities_tab()` | SmartRim mod capability catalog + policy overlay, recipe store, `capabilities/pending/`, `tasks.json` |
 | Survey | `survey_tab()` | `runtime/<run>/surveys/day-*.json` (+ `.txt` ASCII) |
 | Blueprints | `blueprints_tab()` | `memory/blueprints/` |
 | Timelapse | `timelapse_tab()` | `runtime/<run>/timelapse/` |
@@ -27,7 +27,7 @@ capability surface.
 | `load_run_snapshots(run_id)` | 60s | `runtime/<run>/snapshots/day-*.json` (numeric day sort) |
 | `load_debriefs()` | 60s | `runtime/<run>/debriefs/*.md` |
 | `load_reflex_actions()` | 10s | `runtime/<run>/actions.jsonl` |
-| `load_capability_registry()` | — | live `tools/list` → `runtime/control/catalog.json` |
+| `load_capability_registry()` | — | live SmartRim mod catalog → `runtime/control/catalog.json` |
 | `load_capability_recipes()` | — | `memory/capabilities/recipes/*.yaml` |
 | `load_capability_proposals()` | — | `memory/capabilities/pending/*.yaml` |
 | `load_reflex_whitelist()` | — | `memory/capabilities/reflex.yaml` |
@@ -35,7 +35,7 @@ capability surface.
 | `record_edit(kind, id, fields, actor, note)` | — | appends to `runtime/control/memory-edits.jsonl` |
 | `load_edits(limit=50)` | — | the memory edit trail |
 | `load_latest_survey()` / `load_surveys()` / `load_survey_text()` | — | `runtime/<run>/surveys/day-*.json` / `.txt` |
-| `get_live_game_state()` | — | MCP `get_status` |
+| `get_live_game_state()` | — | SmartRim mod `state.summary` |
 
 The loaders live in `data.py` (UI-framework-free), so the TUI reuses them and
 `tests/test_dashboard_capabilities.py` exercises them without Streamlit.
@@ -117,8 +117,8 @@ Renders what the sidecar can do as data — the same information
 `python -m smartrim.cli capability` exposes, without leaving the dashboard:
 - **Counts** — tools visible, may-write-live (`allow`), dry-run-only, forbidden.
 - **Tool catalog** — filterable table (policy multi-select + name search) from
-  `load_capability_registry()`, which prefers the live `tools/list` and falls
-  back to `runtime/control/catalog.json`; with neither it reports *not
+  `load_capability_registry()`, which prefers the live SmartRim mod catalog and
+  falls back to `runtime/control/catalog.json`; with neither it reports *not
   available* rather than failing.
 - **Declarative capabilities** — every recipe with its policy badge and tools.
 - **Reflex whitelist** — every action with the registry's verdict per declared

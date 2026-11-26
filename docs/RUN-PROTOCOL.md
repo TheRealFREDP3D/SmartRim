@@ -15,11 +15,11 @@ Every comparable run follows this protocol. A run that breaks it is recorded as 
 | Tile | Flat temperate forest, record the tile id in the session log | Same biome for every run |
 | Starting team | Pick by rule: no incapable of Violent or Caring among the three fighters/doctors; record the names | Avoids team quality as a hidden variable |
 
-Day counting: the run starts on the 1st day (`daysPassed` = 0). Ten full days must complete after it, so the run ends when `daysPassed` from `get_status` reaches 11. The monitor enforces this (`src/smartrim/monitor.py`, `run_length_reached`, `RUN_DAYS` in `src/smartrim/config.py`).
+Day counting: the run starts on the 1st day (`daysPassed` = 0). Ten full days must complete after it, so the run ends when the monitor's normalized SmartRim mod state reaches `daysPassed` 11. The monitor enforces this (`src/smartrim/monitor.py`, `run_length_reached`, `RUN_DAYS` in `src/smartrim/config.py`).
 
 ## Start
 
-1. Start RimWorld and load the MCP server (RimMolt mod).
+1. Start RimWorld with the SmartRim mod enabled and confirm its JSON-RPC API is reachable at `http://localhost:8788/`.
 2. Start the run's monitor with a fresh run id. Evaluation runs alternate adviser on, then off.
 
    ```powershell
@@ -44,8 +44,8 @@ Day counting: the run starts on the 1st day (`daysPassed` = 0). Ten full days mu
 
 ## During the run
 
-- Advance time with `wait_for_event` or real-time waits. Never bare-unpause at speed.
-- Record every decision you make in-game with `say` (the human can see them).
+- Advance time with SmartRim mod time controls or real-time waits. Never bare-unpause at speed.
+- Record every decision you make in-game through the SmartRim mod UI (the human can see it).
 - The monitor auto-pauses on urgent alerts. When it pauses, log the response in the advice log (`python -m smartrim.advice_log update <id> <status> <note>`).
 - No reloading, no restarting the colony, no manual save-scumming. If the run is broken, end it and start a new run id.
 

@@ -1,4 +1,4 @@
-# SmartRim — Stop RimSage MCP Server
+# SmartRim — Stop RimSage server
 param([string]$PidFile)
 
 $ErrorActionPreference = "Stop"

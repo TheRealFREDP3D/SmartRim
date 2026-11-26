@@ -6,9 +6,12 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 
 | Variable | Default | Description |
 | ---------- | --------- | ------------- |
-| `MCP_URL` | `http://localhost:8787/` | RimMolt MCP server endpoint |
+| `MOD_URL` | `http://localhost:8788/` | SmartRim mod JSON-RPC endpoint |
 | `POLL_INTERVAL` | `30` | Monitor poll interval (seconds) |
-| `MCP_DELAY` | `0.15` | Throttle between MCP calls |
+| `MOD_DELAY` | `0.15` | Throttle between SmartRim mod calls |
+| `MOD_TOKEN_FILE` | `~/.smartrim/mod-token.txt` | Shared bearer-token file created by the mod |
+| `SMARTRIM_MOD_TOKEN` | empty | Optional direct bearer-token override |
+| `SMARTRIM_MOD_TOKEN_FILE` | `~/.smartrim/mod-token.txt` | Optional token-file path override |
 | `BASE_DIR` | Checkout root | Mutable data root; wheel installs set `SMARTRIM_DATA_DIR` to a writable data directory |
 | `RUNTIME_DIR` | `runtime` | Disposable runtime root (gitignored) |
 | `CONTROL_DIR` | `runtime/control` | PID, logs, locks, `active.json` |
@@ -28,7 +31,7 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `CAPABILITIES_DIR` | `memory/capabilities` | Committed declarative capability store |
 | `RECIPES_DIR` | `memory/capabilities/recipes` | Declarative recipes (`*.yaml`) |
 | `CAPABILITY_POLICY_FILE` | `memory/capability_policy.yaml` | Allow/forbid overlay for game tools |
-| `CATALOG_CACHE_FILE` | `runtime/control/catalog.json` | Derived `tools/list` cache (offline fallback) |
+| `CATALOG_CACHE_FILE` | `runtime/control/catalog.json` | Derived SmartRim mod capability catalog cache (offline fallback) |
 | `CAPABILITY_PENDING_DIR` | `memory/capabilities/pending` | Proposed recipes awaiting a human |
 | `CAPABILITY_REJECTED_DIR` | `memory/capabilities/rejected` | Rejected proposals, kept with reasons |
 | `HEALTH_THRESHOLD` | `50` | Health % for urgent alert |
@@ -55,7 +58,7 @@ Central configuration via environment variables. Loads `.env` via `python-dotenv
 | `TASK_BOARD` | `False` | Planner task board (Phase 4); opt-in like `REFLEX_KILL` |
 | `PLANNER_EVERY_POLLS` | `6` | Reflect-turn cadence in polls |
 | `RUN_DAYS` | `11` | Fixed run length (daysPassed target) |
-| `COUNSELOR_MODE` | `off` | `off`, advisory `counselor`, or gated `direct_control` |
+| `COUNSELOR_MODE` | `off` | `off`, advisory `counselor`, or gated `full_auto` |
 | `COUNSELOR_EVERY_POLLS` | `10` | Counselor cadence in polls |
 
 ## Run path helpers

@@ -8,8 +8,8 @@ proposal can never run — not even dry — until it is promoted.
 
 1. The planner notices a gap with no capability (`no meditation spot`, and
    anything the shipped recipes do not cover).
-2. It asks the LLM for one recipe, in the documented format, using only tool
-   names from the live `tools/list` catalog.
+2. It asks the LLM for one recipe, in the documented format, using only method
+   and capability names from the live SmartRim mod API catalog.
 3. The reply is parsed with `recipes.parse_recipe` and validated with
    `recipes.validate_recipe` against the same catalog — unknown tools, unknown
    arguments, missing required arguments and out-of-enum literals are all

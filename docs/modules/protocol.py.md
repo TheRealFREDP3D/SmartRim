@@ -3,7 +3,7 @@
 What a *comparable* run is, and how to enforce it. The evaluation protocol
 (`docs/RUN-PROTOCOL.md`) fixes scenario, storyteller, difficulty, run length and the
 no-reload rule so runs can be compared; the sidecar cannot see the scenario or the
-tile from MCP, but it can see what the game reports — storyteller, difficulty and
+tile from the current SmartRim mod summary, but it can see what the game reports — storyteller, difficulty and
 `daysPassed`. Those are stamped on every `end.json` as a fingerprint, and the
 evaluator refuses mismatched protocols by default.
 

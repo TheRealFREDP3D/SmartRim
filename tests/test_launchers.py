@@ -24,6 +24,8 @@ if BASH is None and os.name == "nt":
     if git_bash.is_file():
         BASH = str(git_bash)
 
+MOD_TOKEN = "launcher-test-token"
+
 ROOT_SCRIPTS = {
     "install.ps1",
     "install.sh",
@@ -60,6 +62,7 @@ if __name__ == "__main__":
             "reflex_kill": os.getenv("REFLEX_KILL"),
             "reflex_dry_run": os.getenv("REFLEX_DRY_RUN"),
             "run_id": os.getenv("RUN_ID"),
+            "mod_url": os.getenv("MOD_URL"),
         }, handle)
     delay = float(os.getenv("LAUNCH_SLEEP", "0"))
     if delay:
@@ -78,7 +81,29 @@ def _stub_repo(tmp_path: Path, *scripts: str) -> Path:
     for name in scripts:
         shutil.copyfile(ROOT / name, repo / name)
     _write(repo / "src" / "smartrim" / "__init__.py")
-    _write(repo / "src" / "smartrim" / "config.py", 'import os\nMCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8787/")\n')
+    _write(
+        repo / "src" / "smartrim" / "config.py",
+        """\
+import os
+from pathlib import Path
+
+MOD_URL = os.getenv("MOD_URL", "http://localhost:8788/")
+MOD_TOKEN_FILE = os.getenv(
+    "SMARTRIM_MOD_TOKEN_FILE", str(Path.home() / ".smartrim" / "mod-token.txt")
+)
+
+
+def load_mod_token():
+    configured = os.getenv("SMARTRIM_MOD_TOKEN", "").strip()
+    if configured:
+        return configured
+    try:
+        return Path(MOD_TOKEN_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return ""
+""",
+    )
+    shutil.copyfile(ROOT / "src" / "smartrim" / "mod_client.py", repo / "src" / "smartrim" / "mod_client.py")
     _write(repo / "src" / "smartrim" / "monitor.py", CAPTURE_MODULE)
     _write(repo / "src" / "smartrim" / "notify.py", CAPTURE_MODULE)
     _write(repo / "src" / "smartrim" / "dashboard.py", "")
@@ -101,8 +126,10 @@ def _environment(repo: Path, capture: Path) -> dict[str, str]:
         REFLEX_KILL="0",
         REFLEX_DRY_RUN="0",
         OBSERVE_ONLY="0",
+        SMARTRIM_MOD_TOKEN=MOD_TOKEN,
     )
-    env.pop("MCP_URL", None)
+    env.pop("MOD_URL", None)
+    env.pop("SMARTRIM_MOD_TOKEN_FILE", None)
     env.pop("RUN_ID", None)
     return env
 
@@ -168,12 +195,30 @@ def _wait_for_capture(path: Path) -> dict:
 
 
 @contextmanager
-def _mcp_server():
+def _mod_server():
+    calls = []
+
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            payload = b'{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}'
-            self.send_response(200)
+            request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            authorization = self.headers.get("Authorization")
+            calls.append({"request": request, "authorization": authorization})
+            if authorization != f"Bearer {MOD_TOKEN}":
+                self.send_response(401)
+                response = {"jsonrpc": "2.0", "id": request.get("id"), "ok": False, "error": "unauthorized"}
+            else:
+                results = {
+                    "mod.health": {"status": "ok"},
+                    "counselor.mode.get": {"mode": "off"},
+                }
+                self.send_response(200)
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": request.get("id"),
+                    "ok": request.get("method") in results,
+                    "result": results.get(request.get("method")),
+                }
+            payload = json.dumps(response).encode("utf-8")
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -186,7 +231,7 @@ def _mcp_server():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}/"
+        yield f"http://127.0.0.1:{server.server_port}/", calls
     finally:
         server.shutdown()
         server.server_close()
@@ -380,13 +425,17 @@ def test_monitor_launcher_recovers_stale_pid_and_forwards_arguments(tmp_path, sh
     capture = tmp_path / "capture.json"
     env = _environment(repo, capture)
     env["LAUNCH_SLEEP"] = "30"
+    token_file = tmp_path / "mod-token.txt"
+    token_file.write_text(f"{MOD_TOKEN}\n", encoding="utf-8")
+    env.pop("SMARTRIM_MOD_TOKEN")
+    env["SMARTRIM_MOD_TOKEN_FILE"] = str(token_file)
     forwarded = ["--label", "value with spaces", 'quote"and\\slash', ""]
     try:
-        with _mcp_server() as mcp_url:
+        with _mod_server() as (mod_url, calls):
             if shell == "powershell":
-                arguments = ["-ObserveOnly", "-Force", "-McpUrl", mcp_url, *forwarded]
+                arguments = ["-ObserveOnly", "-Force", "-ModUrl", mod_url, *forwarded]
             else:
-                arguments = ["--observe-only", "--force", "--mcp-url", mcp_url, "--", *forwarded]
+                arguments = ["--observe-only", "--force", "--mod-url", mod_url, "--", *forwarded]
             result = _run(
                 shell, repo / start_script, arguments, cwd=tmp_path, env=env, capture_pipes=False
             )
@@ -399,6 +448,12 @@ def test_monitor_launcher_recovers_stale_pid_and_forwards_arguments(tmp_path, sh
             assert payload["observe_only"] == "1"
             assert payload["reflex_kill"] == "0"
             assert payload["reflex_dry_run"] == "0"
+            assert payload["mod_url"] == mod_url
+            assert [call["request"]["method"] for call in calls] == [
+                "mod.health",
+                "counselor.mode.get",
+            ]
+            assert all(call["authorization"] == f"Bearer {MOD_TOKEN}" for call in calls)
             assert not (control / "monitor.startup.lock").exists()
             assert (control / "monitor.pid").read_text(encoding="utf-8").strip() != str(unrelated.pid)
             stopped = _run(shell, repo / stop_script, [], cwd=tmp_path, env=env)
@@ -426,11 +481,35 @@ def test_monitor_startup_lock_is_cleaned_on_abort(tmp_path, shell):
     repo = _stub_repo(tmp_path, script)
     env = _environment(repo, tmp_path / "unused.json")
     if shell == "powershell":
-        arguments = ["-McpUrl", "http://127.0.0.1:1/"]
+        arguments = ["-ModUrl", "http://127.0.0.1:1/"]
     else:
-        arguments = ["--mcp-url", "http://127.0.0.1:1/"]
+        arguments = ["--mod-url", "http://127.0.0.1:1/"]
     result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env, input_text="n\n")
     assert result.returncode == 1, result.stdout + result.stderr
+    assert not (repo / "runtime" / "control" / "monitor.startup.lock").exists()
+
+
+@pytest.mark.parametrize("shell", ["powershell", "sh"])
+def test_monitor_preflight_rejects_invalid_bearer_token(tmp_path, shell):
+    if shell == "powershell" and (PWSH is None or os.name != "nt"):
+        pytest.skip("Windows PowerShell is not available")
+    if shell == "sh" and BASH is None:
+        pytest.skip("Bash is not installed")
+    suffix = ".ps1" if shell == "powershell" else ".sh"
+    script = f"start-monitor{suffix}"
+    repo = _stub_repo(tmp_path, script)
+    capture = tmp_path / "capture.json"
+    env = _environment(repo, capture)
+    env["SMARTRIM_MOD_TOKEN"] = "wrong-token"
+    with _mod_server() as (mod_url, calls):
+        arguments = (
+            ["-ModUrl", mod_url] if shell == "powershell" else ["--mod-url", mod_url]
+        )
+        result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env, input_text="n\n")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert [call["request"]["method"] for call in calls] == ["mod.health"]
+    assert calls[0]["authorization"] == "Bearer wrong-token"
+    assert not capture.exists()
     assert not (repo / "runtime" / "control" / "monitor.startup.lock").exists()
 
 
@@ -443,16 +522,23 @@ def test_monitor_child_immediate_exit_cleans_pid_and_startup_lock(tmp_path, shel
     suffix = ".ps1" if shell == "powershell" else ".sh"
     script = f"start-monitor{suffix}"
     repo = _stub_repo(tmp_path, script)
-    _write(repo / "src" / "smartrim" / "monitor.py", "raise SystemExit(7)\n")
+    _write(
+        repo / "src" / "smartrim" / "monitor.py",
+        'if __name__ == "__main__":\n    raise SystemExit(7)\n',
+    )
     env = _environment(repo, tmp_path / "unused.json")
-    with _mcp_server() as mcp_url:
+    with _mod_server() as (mod_url, calls):
         arguments = (
-            ["-Force", "-McpUrl", mcp_url]
+            ["-Force", "-ModUrl", mod_url]
             if shell == "powershell"
-            else ["--force", "--mcp-url", mcp_url]
+            else ["--force", "--mod-url", mod_url]
         )
         result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env)
     assert result.returncode == 1, result.stdout + result.stderr
+    assert [call["request"]["method"] for call in calls] == [
+        "mod.health",
+        "counselor.mode.get",
+    ]
     control = repo / "runtime" / "control"
     assert not (control / "monitor.pid").exists()
     assert not (control / "monitor.startup.lock").exists()
@@ -472,9 +558,9 @@ def test_monitor_startup_refuses_a_live_lock_owner(tmp_path, shell):
     (startup_lock / "owner.pid").write_text(str(os.getpid()), encoding="utf-8")
     env = _environment(repo, tmp_path / "unused.json")
     arguments = (
-        ["-Force", "-McpUrl", "http://127.0.0.1:1/"]
+        ["-Force", "-ModUrl", "http://127.0.0.1:1/"]
         if shell == "powershell"
-        else ["--force", "--mcp-url", "http://127.0.0.1:1/"]
+        else ["--force", "--mod-url", "http://127.0.0.1:1/"]
     )
     result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env)
     assert result.returncode == 1, result.stdout + result.stderr
@@ -588,6 +674,7 @@ def test_watchdog_restart_preserves_recorded_run_and_arm(tmp_path, shell):
             assert payload["observe_only"] == "0"
             assert payload["reflex_kill"] == "0"
             assert payload["reflex_dry_run"] == "0"
+            assert payload["mod_url"] == "http://localhost:8788/"
             (control / "monitor.watchdog.stop").write_text("stop\n", encoding="utf-8")
             assert process.wait(timeout=20) == 0
         finally:
@@ -643,14 +730,25 @@ def test_posix_watchdog_restores_recorded_reflex_mode_and_fails_closed(tmp_path)
 
 
 def test_launchers_do_not_use_unsafe_network_or_process_sweep_defaults():
-    monitor_ps = (ROOT / "start-monitor.ps1").read_text(encoding="utf-8")
+    monitor_scripts = [
+        (ROOT / f"start-monitor{suffix}").read_text(encoding="utf-8") for suffix in (".ps1", ".sh")
+    ]
+    watchdog_scripts = [
+        (ROOT / f"watchdog-monitor{suffix}").read_text(encoding="utf-8")
+        for suffix in (".ps1", ".sh")
+    ]
+    for text in monitor_scripts:
+        assert "from smartrim.mod_client import ModClient" in text
+        assert '"mod.health"' in text
+        assert '"counselor.mode.get"' in text
+        assert "http://localhost:8788/" in text
+        assert "0.0.0.0" not in text
+    for text in watchdog_scripts:
+        assert "MOD_URL" in text
+        assert "http://localhost:8788/" in text
     stop_ps = (ROOT / "stop-monitor.ps1").read_text(encoding="utf-8")
-    watchdog_ps = (ROOT / "watchdog-monitor.ps1").read_text(encoding="utf-8")
-    assert "ProxyHandler({})" in monitor_ps
-    assert "127.0.0.1:8787" in monitor_ps
-    assert "0.0.0.0" not in monitor_ps
-    assert 'Get-CimInstance Win32_Process -Filter "Name=\'python.exe\'"' not in stop_ps + watchdog_ps
-    assert "monitor.py*" not in stop_ps + watchdog_ps
+    assert 'Get-CimInstance Win32_Process -Filter "Name=\'python.exe\'"' not in stop_ps + watchdog_scripts[0]
+    assert "monitor.py*" not in stop_ps + watchdog_scripts[0]
     dashboard = (ROOT / "start-dashboard.ps1").read_text(encoding="utf-8")
     assert "--server.address 127.0.0.1" in dashboard
     ollama = (ROOT / "start-ollama.ps1").read_text(encoding="utf-8")

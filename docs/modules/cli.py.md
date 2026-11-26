@@ -2,7 +2,8 @@
 
 **Entry point:** `python -m smartrim.cli <command> [args...]`
 
-Wraps `counselor.py` MCP calls for manual game control and reflex management.
+Wraps `counselor.py` SmartRim mod calls for manual game control and reflex
+management.
 
 ---
 
@@ -12,7 +13,7 @@ Wraps `counselor.py` MCP calls for manual game control and reflex management.
 
 | Command | Description |
 |---------|-------------|
-| `ping` | Test MCP server reachability |
+| `ping` | Test SmartRim mod reachability on `localhost:8788` |
 
 ### Game State (read-only)
 
@@ -36,8 +37,8 @@ Wraps `counselor.py` MCP calls for manual game control and reflex management.
 
 | Command | Description |
 | --------- | ------------- |
-| `pause` | Pause game (`set_speed pause`) |
-| `resume` | Resume game (`set_speed unpause`) |
+| `pause` | Pause game through SmartRim mod `time.speed` |
+| `resume` | Resume game through SmartRim mod `time.speed` |
 | `wait <ticks>` | Wait N in-game ticks (default 1) |
 | `save [name]` | Save game |
 | `screenshot` | Take screenshot |
@@ -73,7 +74,7 @@ Wraps `counselor.py` MCP calls for manual game control and reflex management.
 ### Human Actions (recorded + defer reflex)
 
 These write to `runtime/control/last_human_action.json` (`config.HUMAN_ACTION_FILE`)
-**before** the MCP call, deferring reflex actions for 60 seconds.
+**before** the SmartRim mod call, deferring reflex actions for 60 seconds.
 
 | Command | Args |
 |---------|------|
@@ -97,16 +98,6 @@ These write to `runtime/control/last_human_action.json` (`config.HUMAN_ACTION_FI
 | `capability validate` | Validate every pending proposal |
 | `capability promote <id> [--allow]` | Promote a proposal into the recipe store |
 | `capability reject <id> --reason TEXT` | Reject a proposal, keeping it with a reason |
-
-### Optional read-only MCP server
-
-| Command | Description |
-|---------|-------------|
-| `mcp-server` | Start the minimal read-only MCP server over stdio |
-
-Install the optional SDK with `pip install '.[mcp-server]'`. Arguments are forwarded
-unchanged. The legacy HTTP/SSE transport and port-8787 self-proxy are disabled;
-`mcp-server --http` exits with an explicit error.
 
 ---
 

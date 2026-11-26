@@ -73,7 +73,7 @@ def _write(path, text):
 
 class TestRegistryLoader:
     def test_degrades_without_a_server_or_cache(self, monkeypatch):
-        monkeypatch.setattr(data, "McpClient", None)
+        monkeypatch.setattr(data, "SmartRimClient", None)
         monkeypatch.setattr(CapabilityRegistry, "load_cache", classmethod(lambda cls, **kw: None))
         payload = data.load_capability_registry()
         assert payload["available"] is False
@@ -83,18 +83,18 @@ class TestRegistryLoader:
     def test_the_capability_page_sees_the_shipped_policy(self, monkeypatch, tmp_path):
         """The offline fallback used to carry no policy overlay, so the dashboard
         labelled every write tool 'dry-run' and nothing 'forbid'."""
-        monkeypatch.setattr(data, "McpClient", None)   # force the cache path
+        monkeypatch.setattr(data, "SmartRimClient", None)   # force the cache path
         cache = tmp_path / "catalog.json"
         reg = CapabilityRegistry(
-            tools=[{"name": "build", "description": "Build.", "inputSchema": {}},
+            tools=[{"name": "say", "description": "Say.", "inputSchema": {}},
                    {"name": "save_game", "description": "Save.", "inputSchema": {}}],
-            policy={"allow": ["build"], "forbid": ["save_game"]},
+            policy={"allow": ["say"], "forbid": ["save_game"]},
             cache_path=str(cache))
         reg.save_cache()
         monkeypatch.setattr(config, "CATALOG_CACHE_FILE", str(cache))
         payload = data.load_capability_registry()
         policies = {t["name"]: t["policy"] for t in payload["tools"]}
-        assert policies["build"] == "allow"
+        assert policies["say"] == "allow"
         assert policies["save_game"] == "forbid"
         assert payload["counts"]["forbid"] == 1
 
@@ -117,7 +117,7 @@ def test_snapshots_sort_by_day_number_not_alphabetically(monkeypatch, tmp_path):
 class TestRegistryLoaderContinued:
     def test_uses_the_cache_when_the_server_is_absent(self, monkeypatch, tmp_path):
         registry = _catalog_registry()
-        monkeypatch.setattr(data, "McpClient", None)
+        monkeypatch.setattr(data, "SmartRimClient", None)
         monkeypatch.setattr(CapabilityRegistry, "load_cache", classmethod(
             lambda cls, **kw: registry))
         payload = data.load_capability_registry()
@@ -132,7 +132,7 @@ class TestRegistryLoaderContinued:
             def __init__(self, *a, **kw):
                 calls.append("client")
 
-        monkeypatch.setattr(data, "McpClient", FakeClient)
+        monkeypatch.setattr(data, "SmartRimClient", FakeClient)
         monkeypatch.setattr("smartrim.registry.bootstrap",
                             lambda client: _catalog_registry())
 

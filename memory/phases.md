@@ -11,7 +11,7 @@ phases. Boundaries are our own rules; the wiki does not define game phases.
 | `expansion` | day > 20 and no active threat |
 | `crisis` | any of: colonist downed, predator or hostile near a colonist, danger rating High or Extreme, colony death. Overrides all other phases. |
 
-`day` is `daysPassed` from `get_status` (the 1st day is Day 1, so `daysPassed` 0 = Day 1).
+`day` is `daysPassed` from the normalized SmartRim mod state (the 1st day is Day 1, so `daysPassed` 0 = Day 1).
 `crisis` overrides everything. `raid_prep` overrides `stabilization` and `expansion`.
 
 ## Threat taxonomy (monitor alert category -> threat tag)

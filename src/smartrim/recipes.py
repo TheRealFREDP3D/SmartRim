@@ -33,8 +33,8 @@ import uuid
 
 from smartrim import config
 from smartrim import registry as capability_registry
+from smartrim.game_client import SmartRimClient, SmartRimError
 from smartrim.logging_config import get_logger
-from smartrim.mcp_client import McpClient, McpError
 from smartrim.survey import cell_grid
 
 logger = get_logger(__name__)
@@ -397,7 +397,7 @@ def _source_center(ctx):
     """Where the colony is: colonist cells, pawn cells, zones, beds, map centre.
 
     Every fallback exists because the one before it fails on a real colony:
-    RimMolt's ``list_colonists`` carries no coordinates, a fresh colony has no
+    SmartRim's ``list_colonists`` carries no coordinates, a fresh colony has no
     zones and no beds, and ``get_pawn`` is per-pawn so it costs a call each. The
     map centre is the last resort - a placeholder rather than a *good* site, but
     strictly better than ``None``, which made every placement recipe fail on day
@@ -415,7 +415,7 @@ def _source_center(ctx):
         ("things", "items")))
     if center:
         return center
-    # RimMolt's list_colonists does not always carry coordinates (the server
+    # SmartRim's list_colonists does not always carry coordinates (the server
     # build decides); get_pawn does carry x/z per pawn, so ask each colonist
     # directly before falling back to structure. Without this, a fresh colony
     # with no zones/beds yet has no anchor at all and every placement recipe
@@ -1337,7 +1337,7 @@ class _Context:
 
     def transport(self, tool, args=None):
         # Everything that is not a plain read goes through the registry's choke
-        # point. A real MCP client also enforces this automatically, so the
+        # point. A real SmartRim client also enforces this automatically, so the
         # no-registry fallback is safe for the only callers that need it: fakes
         # and offline tests.
         if self.registry is not None:
@@ -1513,7 +1513,7 @@ def _run_for_each(step, scope, ctx):
 def _default_client():
     global _client
     if _client is None:
-        _client = McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+        _client = SmartRimClient(config.MOD_URL, delay=config.MOD_DELAY)
     return _client
 
 
@@ -1548,7 +1548,7 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None,
             else:
                 _run_steps(recipe.steps, scope, ctx)
                 ok = True
-    except (RecipeError, McpError) as e:
+    except (RecipeError, SmartRimError) as e:
         detail = str(e)
     executed = ctx.writes > 0
     if detail is None:

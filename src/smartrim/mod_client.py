@@ -1,12 +1,13 @@
 """HTTP client for the SmartRim mod API (localhost:8788).
 
-The mod exposes a JSON-RPC endpoint that mirrors the MCP interface but
-operates directly against the running RimWorld game state.
+The mod exposes an authenticated JSON-RPC endpoint that operates directly
+against the running RimWorld game state.
 """
 
 import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -15,6 +16,23 @@ from smartrim import config
 
 class ModError(Exception):
     """Base exception for mod client errors."""
+
+
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def validate_mod_url(url: str) -> str:
+    """Return a normalized loopback URL or reject a token-bearing remote target."""
+    parts = urlsplit(str(url or "").strip())
+    if (
+        parts.scheme not in {"http", "https"}
+        or not parts.hostname
+        or parts.hostname.lower() not in LOOPBACK_HOSTS
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise ModError("MOD_URL must be an absolute loopback HTTP(S) URL without credentials")
+    return parts.geturl()
 
 
 READ_METHODS = frozenset({
@@ -26,6 +44,13 @@ READ_METHODS = frozenset({
     "state.quests",
     "state.research",
     "state.factions",
+    "state.alerts",
+    "state.map",
+    "state.resources",
+    "state.zones",
+    "state.things",
+    "state.architect",
+    "state.power",
     "mod.health",
     "time.now",
     "counselor.advice.get",
@@ -38,13 +63,17 @@ READ_METHODS = frozenset({
 class ModClient:
     def __init__(self, url: str | None = None, delay: float = 0.1, max_retries: int = 3,
                  token: str | None = None) -> None:
-        self.url = url or config.MOD_URL
+        self.url = validate_mod_url(url or config.MOD_URL)
         self.token = config.load_mod_token() if token is None else token.strip()
         self.id_counter = 0
         self.delay = delay
         self.max_retries = max_retries
         self._last_call = 0.0
         self._rpc_lock = threading.Lock()
+        # The shared bearer token must never be inherited by a proxy from the
+        # environment. A dedicated session also keeps proxy/auth state isolated.
+        self._session = requests.Session()
+        self._session.trust_env = False
 
     def _ensure_token(self) -> bool:
         if not self.token:
@@ -55,23 +84,17 @@ class ModClient:
         return {"Authorization": f"Bearer {self.token}"} if self.token else {}
 
     def ping(self, timeout: float = 3.0) -> tuple[bool, str | None]:
-        """Quick check if mod server is reachable."""
-        if not self._ensure_token():
-            return False, f"mod auth token unavailable (expected {config.MOD_TOKEN_FILE})"
-        payload = {
-            "jsonrpc": "2.0",
-            "id": 0,
-            "method": "counselor.mode.get",
-            "params": {},
-        }
+        """Authenticated health check; HTTP 2xx alone is not success."""
         try:
-            resp = requests.post(
-                self.url, json=payload, timeout=timeout, headers=self._headers()
-            )
-            resp.raise_for_status()
-            return True, None
-        except requests.RequestException as e:
-            return False, str(e)
+            response = self.call("mod.health", timeout=timeout)
+        except (ModError, requests.RequestException, ValueError) as exc:
+            return False, str(exc)
+        if not response.get("ok"):
+            return False, str(response.get("error") or "SmartRim mod health check failed")
+        result = response.get("result")
+        if not isinstance(result, dict):
+            return False, "SmartRim mod health check returned no result"
+        return True, None
 
     def _throttle(self) -> None:
         now = time.time()
@@ -105,13 +128,20 @@ class ModClient:
         # Only read-only RPCs are safe to repeat after an ambiguous timeout.
         attempts = self.max_retries if method in READ_METHODS else 1
         for attempt in range(attempts):
-            self._throttle()
             try:
-                resp = requests.post(
-                    self.url, json=payload, timeout=timeout, headers=self._headers()
-                )
+                with self._rpc_lock:
+                    self._throttle()
+                    resp = self._session.post(
+                        self.url, json=payload, timeout=timeout, headers=self._headers()
+                    )
                 resp.raise_for_status()
                 result = resp.json()
+                if not isinstance(result, dict):
+                    raise ValueError("JSON-RPC response must be an object")
+                if result.get("id") != payload["id"]:
+                    raise ValueError("JSON-RPC response id mismatch")
+                if result.get("ok") is True and "result" not in result:
+                    raise ValueError("JSON-RPC success response is missing result")
                 return result
             except (requests.RequestException, ValueError) as e:
                 last_err = e

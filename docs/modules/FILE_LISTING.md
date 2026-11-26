@@ -13,7 +13,7 @@ page, not the module — a rough size only; `wc -l` on the source is the authori
 | `chat.py.md` | 22 | Interactive colony chat |
 | `cli.py.md` | 107 | Human command interface |
 | `config.py.md` | 68 | Environment configuration |
-| `counselor.py.md` | 102 | High-level MCP wrappers |
+| `counselor.py.md` | 102 | High-level SmartRim mod capability wrappers |
 | `dashboard.py.md` | 129 | Streamlit dashboard |
 | `data.py.md` | 73 | Dashboard/TUI loaders (framework-free) |
 | `debrief.py.md` | 36 | Debrief generation + run archiving |
@@ -22,10 +22,11 @@ page, not the module — a rough size only; `wc -l` on the source is the authori
 | `eval_models.py.md` | 50 | Model A/B evaluation |
 | `evaluate.py.md` | 38 | Phase 2 evaluation harness |
 | `event_cause.py.md` | 49 | Auto-tagging advice with event causes |
+| `game_client.py.md` | 56 | SmartRim tool-style adapter + fail-closed catalog |
 | `lesson_store.py.md` | 74 | Lesson persistence (JSONL + SQLite FTS5) |
 | `llm.py.md` | 58 | LLM integration (ollama/openai/anthropic/nvidia) |
 | `logging_config.py.md` | 13 | Logging setup |
-| `mcp_client.py.md` | 40 | MCP JSON-RPC client |
+| `mod_client.py.md` | 62 | SmartRim mod JSON-RPC client |
 | `monitor.py.md` | 93 | Colony monitoring loop (god module) |
 | `notify.py.md` | 44 | Desktop urgent-alert notifier |
 | `outcomes.py.md` | 51 | Outcome tracking + lesson confidence |
@@ -36,7 +37,7 @@ page, not the module — a rough size only; `wc -l` on the source is the authori
 | `recipes.py.md` | 134 | Declarative capabilities (interpreter) |
 | `reflex_actor.py.md` | 118 | Layer 2 reflex actor |
 | `reflex_preconditions.py.md` | 55 | Precondition predicates |
-| `registry.py.md` | 62 | Introspected capability registry + policy |
+| `registry.py.md` | 85 | SmartRim capability registry + policy |
 | `replay.py.md` | 39 | Replay harness |
 | `runmarker.py.md` | 68 | Run-end markers (`end.json`) |
 | `say_daily.py.md` | 42 | Daily in-game status message |

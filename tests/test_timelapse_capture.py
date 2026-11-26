@@ -10,7 +10,7 @@ from unittest import mock
 
 import pytest
 
-from smartrim import config, mcp_client, registry, timelapse
+from smartrim import config, game_client, registry, timelapse
 from smartrim.registry import CapabilityRegistry
 
 _PNG = base64.b64decode(
@@ -97,7 +97,7 @@ def client(tmp_path, monkeypatch):
     fake.registry = policy_registry
     monkeypatch.setattr(registry, "get_default", lambda: policy_registry)
     monkeypatch.setattr(
-        mcp_client.McpClient,
+        game_client.SmartRimClient,
         "_call_tool_raw",
         lambda _self, name, arguments=None: fake.call_tool(name, arguments),
     )
@@ -256,8 +256,8 @@ def test_screenshot_failure_still_restores_windows_and_time(client, failure):
         "bad\x00name",
     ],
 )
-def test_malicious_labels_are_rejected_before_mcp_or_filesystem(label, tmp_path):
-    with mock.patch("smartrim.mcp_client.McpClient") as constructor:
+def test_malicious_labels_are_rejected_before_transport_or_filesystem(label, tmp_path):
+    with mock.patch("smartrim.game_client.SmartRimClient") as constructor:
         result = timelapse.capture("run-labels", label=label)
 
     assert "error" in result

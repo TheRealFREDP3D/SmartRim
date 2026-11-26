@@ -128,7 +128,6 @@ try:
 except ImportError:
     pass
 
-MCP_URL: str = os.getenv("MCP_URL", "http://localhost:8787/")
 MOD_URL: str = os.getenv("MOD_URL", "http://localhost:8788/")
 MOD_TOKEN_FILE: str = os.getenv(
     "SMARTRIM_MOD_TOKEN_FILE",
@@ -149,7 +148,7 @@ def load_mod_token() -> str:
 
 MOD_TOKEN: str = load_mod_token()
 POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
-MCP_DELAY: float = float(os.getenv("MCP_DELAY", "0.15"))
+MOD_DELAY: float = float(os.getenv("MOD_DELAY", "0.15"))
 
 # Editable/source installs keep durable data next to the checkout. Wheel installs
 # deliberately do not copy mutable lesson/wiki/capability stores into site-packages:
@@ -189,7 +188,7 @@ RECIPES_DIR: str = os.path.join(CAPABILITIES_DIR, "recipes")
 # promotes them; rejected ones are kept with their reason.
 CAPABILITY_PENDING_DIR: str = os.path.join(CAPABILITIES_DIR, "pending")
 CAPABILITY_REJECTED_DIR: str = os.path.join(CAPABILITIES_DIR, "rejected")
-# Tool-policy overlay for the introspected capability catalog (committed).
+# Tool-policy overlay for the explicit supported-tool catalog (committed).
 CAPABILITY_POLICY_FILE: str = os.path.join(BASE_DIR, "memory", "capability_policy.yaml")
 # Derived catalog cache (runtime/, disposable): offline fallback for the registry.
 CATALOG_CACHE_FILE: str = os.path.join(CONTROL_DIR, "catalog.json")
@@ -249,7 +248,7 @@ PLANNER_EVERY_POLLS: int = int(os.getenv("PLANNER_EVERY_POLLS", "6"))
 # COUNSELOR_MODE: "off" | "counselor" | "direct_control"
 #   "off" - disabled (default)
 #   "counselor" - LLM provides recommendations only (advisory, shown via say)
-#   "direct_control" - LLM provides actions to execute directly via MCP
+#   "direct_control" - LLM proposes actions for the SmartRim dispatcher
 COUNSELOR_MODE: str = os.getenv("COUNSELOR_MODE", "off").lower()
 COUNSELOR_EVERY_POLLS: int = int(os.getenv("COUNSELOR_EVERY_POLLS", "10"))
 

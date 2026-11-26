@@ -18,7 +18,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "build>=1.2",
-    "mcp>=2.0",
     "pandas",
     "plotly",
     "pytest>=8",
@@ -42,10 +41,6 @@ tui = [
 timelapse = [
     "pillow>=10",
 ]
-mcp-server = [
-    "mcp>=2.0",
-]
-
 [project.scripts]
 smartrim = "smartrim.cli:main"
 smartrim-tui = "smartrim.tui.app:main"

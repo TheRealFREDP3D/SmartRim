@@ -10,8 +10,8 @@ import argparse
 import sys
 
 sys.path.insert(0, "src")
-from smartrim.config import MCP_URL
-from smartrim.mcp_client import McpClient
+from smartrim.config import MOD_URL
+from smartrim.game_client import SmartRimClient
 
 
 def main(argv=None):
@@ -38,7 +38,7 @@ def main(argv=None):
                         help="Scan whole map (uses get_map size for bounds).")
     args = parser.parse_args(argv)
 
-    mc = McpClient(MCP_URL, delay=args.delay)
+    mc = SmartRimClient(MOD_URL, delay=args.delay)
 
     if args.full_map:
         m = mc.call_tool("get_map")

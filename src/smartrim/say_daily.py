@@ -17,17 +17,17 @@ import urllib.error
 # Allow running from repo root or sidecar dir
 
 try:
-    from smartrim.config import MCP_DELAY, MCP_URL
+    from smartrim.config import MOD_DELAY, MOD_URL
 except ImportError:
-    MCP_URL = os.getenv("MCP_URL", "http://localhost:8787/")
-    MCP_DELAY = 0.15
+    MOD_URL = os.getenv("MOD_URL", "http://127.0.0.1:8788/")
+    MOD_DELAY = 0.15
 
-URL = os.getenv("MCP_URL", MCP_URL)
+URL = os.getenv("MOD_URL", MOD_URL)
 
-# Reuse the shared MCP client (requests is a hard dependency).
-from smartrim.mcp_client import McpClient
+# Reuse the shared SmartRim client (requests is a hard dependency).
+from smartrim.game_client import SmartRimClient
 
-_client = McpClient(URL, delay=MCP_DELAY)
+_client = SmartRimClient(URL, delay=MOD_DELAY)
 
 
 def call(name, args=None):

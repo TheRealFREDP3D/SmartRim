@@ -13,8 +13,8 @@ without a UI at all.
 | `mood_color(mood)` | Green/yellow/orange/red hex for a mood value |
 | `reflex_enabled()` | `REFLEX_KILL != 1` |
 | `reflex_dry_run()` | `REFLEX_DRY_RUN != 0` |
-| `game_colonists(game_state)` | `bundled.list_colonists.colonists` from a `get_status` payload |
-| `game_alerts(game_state)` | `(activeAlerts, recentMessages)` from a `get_status` payload |
+| `game_colonists(game_state)` | Colonist records from a normalized game-state payload |
+| `game_alerts(game_state)` | `(activeAlerts, recentMessages)` from a normalized game-state payload |
 
 ## Loaders
 
@@ -43,13 +43,13 @@ same-day snapshots are still ordered deterministically.
 
 | Function | Source |
 |----------|--------|
-| `load_capability_registry()` | live `tools/list`, falling back to `runtime/control/catalog.json` (policy-aware), degrading to `{"available": False}` |
+| `load_capability_registry()` | live SmartRim mod catalog, falling back to `runtime/control/catalog.json` (policy-aware), degrading to `{"available": False}` |
 | `_policy_counts(reg)` | `{read, allow, dry-run, forbid}` counts over the registry |
 | `load_capability_recipes()` | `memory/capabilities/recipes/*.yaml` via `recipes.load_recipes()` |
 | `load_capability_proposals()` | `memory/capabilities/pending/*.yaml` via `capability_store.list_proposals()` |
 | `load_task_board()` | `runtime/<run>/tasks.json` |
 | `load_reflex_whitelist()` | `memory/capabilities/reflex.yaml`, each action annotated with the registry's per-tool policy verdict |
-| `get_live_game_state()` | MCP `get_status` |
+| `get_live_game_state()` | SmartRim mod `state.summary` |
 
 `load_reflex_whitelist()` loads the raw YAML with `yaml_safe_load()` rather than
 through `reflex_actor`, so the whitelist survives a malformed action row and the
@@ -61,8 +61,8 @@ when any declared tool is `forbid`ed.
 
 | Function | Description |
 |----------|-------------|
-| `get_live_game_state()` | one `get_status` call, or `None` |
-| `fetch_colonists()` / `fetch_resources()` | one MCP call each, or the error dict |
+| `get_live_game_state()` | one SmartRim mod `state.summary` call, or `None` |
+| `fetch_colonists()` / `fetch_resources()` | one SmartRim mod call each, or the error dict |
 
 ## Usage
 ```python
@@ -78,7 +78,7 @@ registry = data.load_capability_registry()
   whitelist policy verdicts, snapshot ordering, task-board rows)
 
 ## Gotchas
-- `McpClient` import is optional: without `requests`, `McpClient is None` and the
+- `ModClient` import is optional: without `requests`, `ModClient is None` and the
   loaders degrade rather than raising at import time.
 - Loaders never create directories — reading state must not leave an empty
   `runtime/<run>/timelapse` behind.

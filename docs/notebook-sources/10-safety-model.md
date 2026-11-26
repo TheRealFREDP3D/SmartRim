@@ -64,11 +64,11 @@ What the model cannot do:
 - write to the board, the advice log or the audit log (the monitor and the
   domain modules are the only writers).
 
-## The second layer SmartRim does not own
+## The second layer inside the SmartRim mod
 
-RimMolt applies its own confirm/review/refusal gates to destructive operations.
-SmartRim's safety model reduces how often those gates are hit; it does not
-replace them.
+The SmartRim mod applies its own bearer-token authorization, counselor-mode checks,
+main-thread dispatch, and full-auto soft limits. The Python safety model reduces
+how often those gates are hit; it does not replace them.
 
 ## Failure handling
 

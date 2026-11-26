@@ -362,7 +362,7 @@ class TestUnreadableSectionsAreNotGaps(unittest.TestCase):
     """A failed read is not an absence.
 
     At the main menu the tools answer ``{"ok": false, "message": "No colony is
-    currently loaded."}`` (verified live against RimMolt on 1.6.4850). The gap
+    currently loaded."}`` (verified live against SmartRim on 1.6.4850). The gap
     predicates read that as "no beds / no walls / no stockpile / no power" and
     fired all four at once every poll; ``counselor.game_state()`` now records
     which reads succeeded as ``sections_ok``.

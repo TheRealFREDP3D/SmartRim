@@ -12,7 +12,7 @@ The registry inverts that: **the game's tool surface is data.**
 
 ## How it is built
 
-1. At monitor startup (and on demand) the client calls `tools/list`.
+1. At monitor startup (and on demand) the client reads the SmartRim mod capability catalog.
 2. Each entry becomes a `ToolSpec`: name, description, JSON schema, and a
    one-line summary.
 3. `memory/capability_policy.yaml` is loaded and overlaid.
@@ -69,7 +69,7 @@ def dispatch(self, name, arguments=None, actor="monitor", client=None):
         return {"dry_run": True, "tool": name, "arguments": ..., ...}
     if client is None:
         return {"error": "no client", "tool": name, "actor": actor}
-    return client.call_tool(name, arguments or {})
+    return client.call(name, arguments or {})
 ```
 
 Note the ordering: unknown → forbidden → dry-run → allowed. A write can only
@@ -87,19 +87,19 @@ no-op by construction, which is what makes tests and offline tooling safe.
 | `monitor` | Bootstraps the catalog at startup so the cache exists for offline runs |
 | `cli capability` | Validates proposals against the live catalog, or the cached one with `--offline` |
 
-## Live discovery (what the registry taught the project)
+## Explicit contracts (what the registry guarantees)
 
-Two facts only surfaced by running against a real colony, and both are now
-encoded as validation rules rather than surprises:
+The adapter publishes a bounded, code-versioned catalog instead of forwarding
+arbitrary method names. Current contracts include:
 
-- **`list_things` silently ignores an out-of-enum `category`.** Asking for
-  `category="bed"` does not error — it returns the *entire map* (about 26,000
-  things). The registry's schemas now reject out-of-enum literal arguments at
-  validation time, so "count the beds" can never quietly become "count
-  everything".
-- **`list_colonists` carries no `x`/`z`.** Any code that assumed colonist
-  coordinates would silently get `None`. The `center()` recipe source now falls
-  back to zone centres, then to beds.
+- **`list_things` validates its filters.** `state.things` rejects unknown
+  categories, invalid limits, unmatched near coordinates, and out-of-bounds
+  coordinates rather than silently returning the whole map.
+- **`list_colonists` carries stable identity and position.** `state.pawns`
+  includes `id`/`ThingID`, `x`, `z`, drafting state, skills, and top skills, so
+  spatial recipes no longer need to guess a colonist location.
+- **New RPCs are opt-in at the adapter boundary.** A mod method that is not yet
+  published by `SmartRimClient` is unknown to the registry and fails closed.
 
-Both are the argument for introspection over assumption: the schema is the
-contract, and the registry is the only component that reads it.
+The schema is the contract, and the registry is the only component that applies
+it before dispatch.

@@ -9,7 +9,7 @@ from smartrim.registry import CapabilityRegistry
 
 
 class FakeClient:
-    """In-memory stand-in for McpClient.call_tool."""
+    """In-memory stand-in for SmartRimClient.call_tool."""
 
     def __init__(self, handler=None):
         self.handler = handler or (lambda name, args: {"ok": True})
@@ -313,7 +313,7 @@ class TestExpressions:
     def test_center_falls_back_to_zones_when_colonists_have_no_cell(self):
         def handler(name, args):
             if name == "list_colonists":
-                return {"colonists": [{"name": "Ana"}]}   # no x/z, as RimMolt does
+                return {"colonists": [{"name": "Ana"}]}   # no x/z, as SmartRim does
             if name == "list_things":
                 return {"things": []}        # no pawn cells either
             if name == "list_zones":

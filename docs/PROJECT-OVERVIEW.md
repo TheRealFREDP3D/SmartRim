@@ -11,12 +11,12 @@
 
 ## 1. What SmartRim is
 
-SmartRim is a **safety-gated autonomous sidecar** for RimWorld. It does not modify the game; it talks to the **RimMolt MCP server** (`localhost:8787`) that the game exposes, observes colony state, classifies the situation, retrieves matching **lessons**, and either advises the player (in-game `say`) or performs explicitly armed, guarded actions. Autonomous writes are fail-closed by default. It keeps a persistent lesson store, tracks outcomes, and produces end-of-run debriefs.
+SmartRim is a **safety-gated autonomous sidecar** for RimWorld. It does not modify the game process directly; it talks to the **SmartRim in-game mod** through its authenticated JSON-RPC 2.0 API on `localhost:8788`, observes colony state, classifies the situation, retrieves matching **lessons**, and either advises the player through the mod UI or performs explicitly armed, guarded actions. Autonomous writes are fail-closed by default. It keeps a persistent lesson store, tracks outcomes, and produces end-of-run debriefs.
 
 High-level loop:
 
 ```
-RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + retrieve lessons)
+RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py  -->  situation.py
                                           |-->  registry.py (tool surface + policy gate)
                                           |-->  reflex_actor.py (guarded actions)
                                           |-->  tasks.py (planner board, opt-in)
@@ -33,7 +33,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 
 | Path | Role |
 |---|---|
-| `src/smartrim/` | Main Python package (src layout): 40 top-level modules plus the `tui/` (14 files) and `tools/` (3 files) subpackages. |
+| `src/smartrim/` | Main Python package (src layout): 41 top-level modules plus the `tui/` (14 files) and `tools/` (3 files) subpackages. |
 | `schemas/` | JSON schemas for lessons, advice, snapshots, run-end markers. |
 | `tests/` | The pytest suite. |
 | `memory/` | Durable knowledge (tracked: `lessons.jsonl`, `phases.md`, `wiki/*.md`, `capabilities/`, `blueprints/`; derived/gitignored: `lessons.sqlite`, `wiki/raw/`). |
@@ -43,7 +43,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 | `install.*`, `start-dashboard.*`, `start-tui.*`, `start-notify.*`, `start-monitor.*`, `stop-monitor.*`, `start-ollama.*`, `stop-ollama.*`, `watchdog-monitor.ps1` | Venv installer and launchers. |
 | `scripts/` | `bench_ollama.py`, `bench_retry.py`, `report_bench.py` — the local-LLM benchmark helpers. |
 | `pyproject.toml`, `ruff.toml` | Packaging, pytest config, lint config. |
-| `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `PLAN.md`, `WORKFLOW.md`, `MCP-REFERENCE.md` | Docs. |
+| `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `PLAN.md`, `WORKFLOW.md`, `docs/MOD-API.md` | Docs. |
 
 ---
 
@@ -53,18 +53,18 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 - **Role:** Package marker. One-line docstring only.
 
 ### 3.2 `config.py` (341 lines)
-- **Capabilities:** Exposes `MCP_URL`, `POLL_INTERVAL`, `MCP_DELAY`, `BASE_DIR`, run-path helpers (`run_dir`, `run_subdir`, `run_file`, `snapshots_dir`, `advice_file`, `quests_file`, `timelapse_dir`, …), `HUMAN_ACTION_FILE` (`runtime/control/last_human_action.json`), `CATALOG_CACHE_FILE` (`runtime/control/catalog.json`), the capability-store paths (`RECIPES_DIR`, `CAPABILITY_PENDING_DIR`, `CAPABILITY_REJECTED_DIR`, `CAPABILITY_POLICY_FILE`), health/mood thresholds (`HEALTH_THRESHOLD`, `MOOD_*_THRESHOLD`), `URGENT_KEYWORDS`, `SAY_DAILY_*`, `RUN_DAYS`, `REFLEX_*` flags, LLM model names.
+- **Capabilities:** Exposes `MOD_URL` (`http://localhost:8788/`), `MOD_DELAY`, `MOD_TOKEN_FILE`, `SMARTRIM_MOD_TOKEN`, `POLL_INTERVAL`, `BASE_DIR`, run-path helpers (`run_dir`, `run_subdir`, `run_file`, `snapshots_dir`, `advice_file`, `quests_file`, `timelapse_dir`, …), `HUMAN_ACTION_FILE` (`runtime/control/last_human_action.json`), `CATALOG_CACHE_FILE` (`runtime/control/catalog.json`), the capability-store paths (`RECIPES_DIR`, `CAPABILITY_PENDING_DIR`, `CAPABILITY_REJECTED_DIR`, `CAPABILITY_POLICY_FILE`), health/mood thresholds (`HEALTH_THRESHOLD`, `MOOD_*_THRESHOLD`), `URGENT_KEYWORDS`, `SAY_DAILY_*`, `RUN_DAYS`, `REFLEX_*` flags, LLM model names.
 - **Notes:** Imported by nearly every module; keep side-effect-free.
 
-### 3.3 `mcp_client.py` (108 lines)
-- **Role:** JSON-RPC client for the RimMolt MCP server.
-- **Capabilities:** `McpClient(url, delay, max_retries)` with `ping()`, `list_tools()`, `call_tool(name, arguments)`. Parses JSON-RPC responses, throttles calls, and retries read-only tools. The read/write classification comes from `registry.is_read_only` — the old module-level `READ_ONLY_TOOLS` set is gone. `McpError` for transport/parse failures.
-- **Used by:** monitor, counselor, cli, dashboard, data, debrief, replay, say_daily, wiki, timelapse.
+### 3.3 `mod_client.py` and `game_client.py`
+- **Role:** `ModClient` is the authenticated JSON-RPC 2.0 transport for the SmartRim in-game mod on `localhost:8788`; `SmartRimClient` is the tool-style adapter used by the runtime.
+- **Capabilities:** `ModClient(url=None, delay=0.1, max_retries=3, token=None)` provides `ping()`, `call(method, params)`, colony-state readers, counselor mode/advice helpers, UI methods, reflex helpers, and bounded full-auto plan execution. It throttles calls, assigns request ids under a lock, retries only declared read methods, and raises `ModError` for transport/parse failures. `SmartRimClient` publishes an explicit supported-tool catalog, composes native state RPCs for existing consumers, routes writes through the registry, and fails closed on unsupported operations.
+- **Used by:** the monitor, registry, recipes, planner, dashboard, CLI, and Python integrations. See `docs/MOD-API.md`, `docs/modules/mod_client.py.md`, and `docs/modules/game_client.py.md`.
 
 ### 3.4 `registry.py` (281 lines)
-- **Role:** The introspected capability registry: the game's tool surface as data.
-- **Capabilities:** `CapabilityRegistry` over the `tools/list` catalog plus the `memory/capability_policy.yaml` overlay; `policy_for()` returns `read`/`allow`/`dry-run`/`forbid` (checking `forbid` **before** the read convention); `dispatch()` is the single choke point; `bootstrap()` sets the process default; `load_cache()` falls back to the derived `runtime/control/catalog.json`.
-- **Notes:** catalog size and policy counts are discovered at runtime; RimMolt updates and local policy changes must not make documentation stale.
+- **Role:** The explicit supported-tool registry: the runtime's game capability surface as data.
+- **Capabilities:** `CapabilityRegistry` over the SmartRim mod capability catalog plus the `memory/capability_policy.yaml` overlay; `policy_for()` returns `read`/`allow`/`dry-run`/`forbid` (checking `forbid` **before** the read convention); `dispatch()` is the single choke point; `bootstrap()` sets the process default; `load_cache()` falls back to the derived `runtime/control/catalog.json`.
+- **Notes:** catalog size and policy counts are discovered at runtime; SmartRim mod updates and local policy changes must not make documentation stale.
 
 ### 3.5 `recipes.py` (1244 lines)
 - **Role:** Declarative capability interpreter: composed game actions as YAML data.
@@ -92,13 +92,13 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
   - Snapshot writing: `write_snapshot`, `write_reflex_snapshot`, `normalize_snapshot`, `snapshot_dir_for`.
   - `adviser_acts(observe_only)` returns `not observe_only`; `configure_observe_only` parses `--observe-only` / `--advise`.
   - `_say_visible()` briefly unpauses to render `say` messages, then restores pause state.
-  - Auto-pause on urgent alerts (`set_speed pause`), only when reflex is disabled.
+  - Auto-pause on urgent alerts through the SmartRim mod time controls, only when reflex is disabled.
   - Run-end marker writing (`write_run_end`) when `RUN_DAYS` reached.
   - Phase 4 halves: `_planner_inputs` / `_submit_planner` (compute off the loop) and `_apply_planner` (apply + save on the next poll).
 - **Key types:** `PollResult`, `ensure_dirs`, `configure_observe_only`.
 
 ### 3.9 `situation.py` (944 lines)
-- **Role:** Situation classifier + lesson retrieval + infrastructure-gap detection (pure Python, no MCP/LLM — fully testable).
+- **Role:** Situation classifier + lesson retrieval + infrastructure-gap detection (pure Python, no game-client or LLM dependency — fully testable).
 - **Capabilities:**
   - `classify_phase(...)`, `build_threats(...)`, `build_resources(...)`, `build_situation(...)` → situation dict.
   - `rank_actions(...)`, `retrieve(...)` FTS-backed lesson matching.
@@ -121,7 +121,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 - **Role:** Layer 2 reflex actor — whitelisted, guarded, audited in-game actions.
 - **Capabilities:**
   - `ReflexAction` dataclass, `load_reflex_actions(...)` from YAML.
-  - `ReflexActor` evaluates preconditions, executes MCP writes (draft, order, designate, build, etc.), logs outcomes.
+  - `ReflexActor` evaluates preconditions, executes guarded SmartRim mod writes (draft, order, designate, build, etc.), logs outcomes.
   - `close_action_outcomes()` persists audit trail.
   - Respects `REFLEX_KILL` / `REFLEX_DRY_RUN` / the operator pause.
 - **Config:** `memory/capabilities/reflex.yaml` (whitelist).
@@ -131,7 +131,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 - **Capabilities:** 13 predicates in `PRECONDITIONS`: `has_raid_alert`, `has_fire_alert`, `has_unassigned_colonist`, `has_shooter_above_5`, `none_drafted`, `has_wounded_colonist`, `has_downed_colonist`, `has_food_alert`, `has_research_idle_alert`, `has_no_beds`, `has_no_walls`, `has_no_stockpile`, `has_no_power`, plus `_alerts`, `_colonists`, `_alert_text`.
 
 ### 3.13 `counselor.py` (725 lines)
-- **Role:** Reusable tool library for game interaction via MCP (high-level wrappers).
+- **Role:** Reusable capability library for game interaction through the SmartRim mod API (high-level wrappers).
 - **Capabilities:** Dozens of helpers: `ping`, `status`, `conditions`, `colonists`, `alerts`, `resources`, `research`, `zones`, `wildlife`, `pawns`, `main_menu`, `game_setup_status`, `select_scenario`, `select_storyteller`, `create_world`, `select_starting_site`, `start_game`, `edit_starting_pawn`, `pause`/`resume`, `wait`, `save`, `build`, `inspect`, `area`, `set_priority`, `draft`, `undraft`, `order`, `do_action`, `assign`, `set_research`, `designate`, `growing_zone`, `stockpile`, `say`, `read_letter`, `screenshot`, `things`, `get_map`, `power`, `world`, `unforbid_all`, `survey`, `find_rich_soil`, `chop_trees`, `raid_status`, `equip`, `find_corpses`, `scan_area`, `_safe`, `game_state`, `daily_summary`, `ensure_research_project`, `start_food_zone`.
 
 ### 3.14 `cli.py` (510 lines)
@@ -243,7 +243,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 - **Storage:** `runtime/<run>/quests.json` (`config.quests_file`).
 
 ### 6.3 `replay.py` (237 lines)
-- **Role:** Replay harness for Layer 2 reflex actions (records MCP calls instead of writing).
+- **Role:** Replay harness for Layer 2 reflex actions (records game-client calls instead of writing).
 - **Capabilities:** `MockCounselor`, `_snapshot_sort_key`, `_load_snapshots`, `_game_state_from_snapshot`, `_drafted_names`, `_has_drafted_status`, `run_replay`, `main()`.
 - **Entry point:** `python -m smartrim.replay`.
 
@@ -303,7 +303,7 @@ RimWorld (RimMolt MCP)  <--poll-->  monitor.py  -->  situation.py (classify + re
 The pytest suite (see `python -m pytest`), `pythonpath = ["src"]`. `tests/conftest.py`
 gives every test a private runtime root and points the path-caching modules at it,
 so the suite never writes into the repository's `memory/` or `runtime/`. No external
-services are required; the live MCP server is optional and used only for smoke checks.
+services are required; the live SmartRim mod is optional and used only for smoke checks.
 
 | Test file | Covers |
 |---|---|
@@ -368,17 +368,17 @@ Fixtures live in `tests/fixtures/` (e.g., `snapshot_day13.json`).
 | `CHANGELOG.md` | Change log. |
 | `PLAN.md` | The capability-registry plan and per-phase status. |
 | `WORKFLOW.md` | The lesson workflow (create, review, save, retire). |
-| `MCP-REFERENCE.md` | MCP tool reference. |
+| `docs/MOD-API.md` | SmartRim mod JSON-RPC API reference. |
 
 ---
 
 ## 13. Data flow summary
 
-1. **Monitor** polls MCP (`get_status`, `get_conditions`, `list_colonists`, `get_alerts`, …) every `POLL_INTERVAL`.
+1. **Monitor** polls the SmartRim mod JSON-RPC API (`state.summary`, `state.pawns`, `state.quests`, `state.research`, …) every `POLL_INTERVAL` through `ModClient`.
 2. **Situation classifier** (`situation.py`) turns raw state into a situation dict (phase, threats, resources, difficulty, storyteller, biome) plus the infrastructure gaps.
 3. **Lesson retrieval** (`lesson_store.py`, via `situation.retrieve`) FTS-searches `memory/lessons.jsonl` (via the SQLite index) for matching lessons.
 4. **Reflex actor** (`reflex_actor.py`) executes whitelisted guarded actions (dry-run by default).
-5. **Daily say** (`say_daily.py`) composes a status+advice message and displays it via MCP `say` (unpauses briefly to render).
+5. **Daily say** (`say_daily.py`) composes a status+advice message and displays it through the SmartRim mod UI (`ui.show_message` or counselor advice).
 6. **Advice log / outcomes** record what was advised and close outcomes at snapshots; lesson confidence updated.
 7. **Planner** (`tasks.py`, off by default) keeps a durable board of the gaps the sidecar and the alerts agree on, and dispatches its top actions through the same gate.
 8. **Dashboard / TUI** (`dashboard.py`, `tui/`, both through `data.py`) visualise alerts, advice, lessons, runs, debriefs, surveys, blueprints and the capability surface.
@@ -389,8 +389,8 @@ Fixtures live in `tests/fixtures/` (e.g., `snapshot_day13.json`).
 ## 14. Key design principles (from CONTRIBUTING.md)
 
 - Deterministic monitoring; LLM only for advisory analysis.
-- Graceful degradation when LLM/MCP unavailable.
-- MCP writes only through the registry gate with dry-run defaults.
+- Graceful degradation when the LLM or SmartRim mod is unavailable.
+- Game writes only through the registry gate with dry-run defaults.
 - `src` layout; explicit imports; dataclasses for data.
 - Ruff-clean, pytest-green, lessons validated (`python -m smartrim.situation validate`).
 

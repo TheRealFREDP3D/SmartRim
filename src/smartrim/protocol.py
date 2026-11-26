@@ -2,7 +2,7 @@
 
 The evaluation protocol (docs/RUN-PROTOCOL.md) fixes scenario, storyteller,
 difficulty, run length and the no-reload rule so runs are comparable. The
-sidecar cannot see scenario or the tile from MCP, but it CAN see what the
+sidecar cannot see scenario or the tile from the game transport, but it CAN see what the
 game reports: storyteller, difficulty and daysPassed. Those are stamped on
 every end.json as a fingerprint, and the evaluator refuses mismatched
 protocols by default.

@@ -1,6 +1,6 @@
 # situation.py — Situation Classifier + Lesson Retrieval
 
-**Pure Python, no MCP/LLM dependencies — fully testable.**
+**Pure Python, no game-client or LLM dependencies — fully testable.**
 
 ## Core Functions
 
@@ -68,7 +68,7 @@ python -m smartrim.situation reindex     # Rebuild SQLite FTS index
 
 ## Data Flow
 ```
-MCP snapshots → normalize_snapshot() → build_situation() → retrieve() → rank_actions() → advice
+SmartRim mod snapshots → normalize_snapshot() → build_situation() → retrieve() → rank_actions() → advice
 ```
 
 ## Notes

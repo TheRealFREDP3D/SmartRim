@@ -11,7 +11,7 @@ behaviour is reproducible from the run directory it left behind.
 ## What is built (all five phases complete)
 
 ### Phase 1 — Capability registry and policy  ✅
-`registry.py` introspects the live `tools/list` catalog and overlays
+`registry.py` reads the live SmartRim mod capability catalog and overlays
 `memory/capability_policy.yaml`: reads by naming convention, writes dry-run
 unless explicitly allowed, and session-level operations forbidden. Counts are
 computed at runtime. `bootstrap()`
@@ -71,7 +71,7 @@ idea is not proposed twice.
 | Next | Why |
 |---|---|
 | Blueprint-aware recipes | A recipe can declare which blueprint to follow, so `ensure-walls` extends `choke-point-wood-v2` instead of placing a rectangle from scratch |
-| `_delta` outcome signal | RimMolt documents `_delta` on `wait_for_event` (newBuildings/removedBuildings/pawnDamage): a direct outcome check for a recipe's `verify:` step, replacing the indirect auto-resolve |
+| `_delta` outcome signal | A direct SmartRim mod event delta (new buildings, removed buildings, pawn damage) for a recipe's `verify:` step, replacing the indirect auto-resolve |
 | RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
 | Monitor split | `monitor.py` at 1396 lines is the one recognised structural debt |
 | TUI capability + survey view | `data.py` exposes the same loaders the dashboard uses, so the terminal UI can render both surfaces without new plumbing |

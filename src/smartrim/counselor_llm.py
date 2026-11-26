@@ -38,7 +38,7 @@ Return your response as JSON with this structure:
       "priority": "critical" | "high" | "medium" | "low",
       "action": "Specific action description",
       "rationale": "Why this action is needed",
-      "tool": "MCP tool name if direct_control mode, otherwise null",
+      "tool": "SmartRim tool name if direct_control mode, otherwise null",
       "arguments": "Tool arguments if direct_control mode, otherwise null"
     }
   ],
@@ -48,14 +48,14 @@ Return your response as JSON with this structure:
 In counselor mode: Provide recommendations only (tool/arguments = null).
 In direct_control mode: Provide specific tool calls that can be executed.
 
-Available read-only tools: get_status, get_conditions, list_colonists, get_alerts, get_resources, get_research, get_map, list_zones, list_power_grids, list_things, inspect_thing, get_area, get_world, list_wildlife
+Available read-only tools: get_status, get_conditions, list_colonists, get_alerts, get_resources, get_research, get_map, list_zones, list_power_grids, list_things, get_pawn, get_quest, list_architect, get_world, list_wildlife
 
-Available write tools (direct_control only): build, order_pawn, designate, set_speed, set_work_priority, draft, set_research, assign_building, do_thing_action, wait_for_event, say, manage_gear
+Available write tools (direct_control only): set_speed, say. All other writes are unsupported by the current SmartRim mod surface and fail closed.
 """
 
 DIRECT_CONTROL_SYSTEM_PROMPT = """You are an expert RimWorld colony manager with DIRECT CONTROL over the colony.
 
-You receive the current colony state, relevant lessons, and situation classification. You can EXECUTE actions directly via MCP tools.
+You receive the current colony state, relevant lessons, and situation classification. You can EXECUTE actions directly via SmartRim tools.
 
 Return your response as JSON with this structure:
 {
@@ -64,7 +64,7 @@ Return your response as JSON with this structure:
   "actions": [
     {
       "priority": "critical" | "high" | "medium" | "low",
-      "tool": "Exact MCP tool name (e.g., 'build', 'order_pawn', 'designate', 'set_speed')",
+      "tool": "Exact SmartRim tool name (e.g., 'set_speed', 'say')",
       "arguments": {"arg1": "value1", "arg2": "value2"},
       "rationale": "Why this action is needed"
     }
@@ -508,9 +508,9 @@ def execute_direct_actions(
 
 def prepare_direct_control(client=None, registry=None):
     """Build the injected runtime used by CLI/module direct-control entry points."""
-    from smartrim.mcp_client import McpClient
+    from smartrim.game_client import SmartRimClient
 
-    client = client or McpClient(config.MCP_URL, delay=config.MCP_DELAY)
+    client = client or SmartRimClient(config.MOD_URL, delay=config.MOD_DELAY)
     reg = registry if registry is not None else capability_registry.bootstrap(client)
     active = config.read_active_run()
     observe_only = bool(active.get("observe_only")) if active else (

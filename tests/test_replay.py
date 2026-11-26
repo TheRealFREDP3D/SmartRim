@@ -152,7 +152,7 @@ class TestReplay(unittest.TestCase):
         self.env.set(REFLEX_KILL="1", REFLEX_DRY_RUN="1", REFLEX_PAUSE="1")
         old_test = os.environ.pop("PYTEST_CURRENT_TEST", None)
         try:
-            with patch("smartrim.mcp_client.McpClient") as client_cls, \
+            with patch("smartrim.game_client.SmartRimClient") as client_cls, \
                     patch.object(counselor._client, "call_tool") as hidden_call:
                 rc = run_replay("run-safe", self.root)
                 client_cls.assert_not_called()

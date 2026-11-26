@@ -273,7 +273,7 @@ def _clean_arguments(arguments) -> dict:
 
     The planner's reply is the only untrusted source of these: keep it a flat
     object of scalars so a malformed payload (list, string, nested junk) becomes
-    "no arguments" rather than reaching the MCP server as a broken call.
+    "no arguments" rather than reaching the SmartRim mod as a broken call.
     """
     if not isinstance(arguments, dict):
         return {}
@@ -1145,7 +1145,7 @@ def _reflex_paused(current_day=None) -> bool:
 def _missing_required(spec, arguments) -> list[str]:
     """Required schema properties the task's arguments do not provide.
 
-    The introspected catalog carries each tool's ``inputSchema``; a task whose
+    The explicit supported-tool catalog carries each tool's ``inputSchema``; a task whose
     action names a tool but omits a required argument is a planning error, not
     a game error - catching it here keeps the ledger honest ("missing required
     arguments: def") instead of quoting the server's rejection.
@@ -1325,7 +1325,7 @@ def dispatch_plan(board, client=None, registry=None, recipes_dir=None, budget=No
             record["dry_run"] = False
             note = "dispatched"
             if tool_known:
-                # Gate BEFORE dispatch: the introspected schema knows which
+                # Gate BEFORE dispatch: the explicit schema knows which
                 # arguments the tool requires, and a call that would come
                 # straight back "'def' is required" is recorded as what it is
                 # instead of burning a game round-trip and a task attempt on it.

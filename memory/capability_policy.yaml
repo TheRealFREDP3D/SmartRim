@@ -1,51 +1,28 @@
-# Capability policy overlay for the introspected RimMolt tool catalog.
+# Capability policy overlay for the explicit SmartRimClient tool catalog.
 #
-# The catalog itself is fetched from the server (MCP tools/list) at startup —
-# never listed here. This file only says what the sidecar MAY DO with tools.
+# The catalog is versioned in src/smartrim/game_client.py and is never listed
+# here. This file only says what the sidecar MAY DO with supported capabilities.
+# Unknown tools are rejected before policy evaluation and never fall back to
+# another game transport.
 #
 # Effective policy per tool (see smartrim/registry.py):
 #   read    — read-only naming convention (get_/list_/read_/inspect_/search_/
-#             find_ plus help/learning_helper/entity_codex/room_graph/
-#             screenshot): always allowed.
-#   allow   — write tools that may execute live (listed below).
-#   dry-run — the default for every other write: the intent is recorded, the
-#             game is not touched. Promote a tool by moving it into `allow`.
+#             find_) for tools present in the supported catalog: always allowed.
+#   allow   — supported write tools that may execute live (listed below).
+#   dry-run — the default for every other supported write: the intent is recorded,
+#             the game is not touched. Promote a tool by moving it into `allow`.
 #   forbid  — never callable from the sidecar, whatever else says otherwise.
 
 allow:
   - say
   - set_speed
-  - draft
-  - order_pawn
-  - designate
-  - build
-  - assign_building
-  - set_work_priority
-  # A work schedule is as reversible as a work priority: colonists work the
-  # hours it names. The planner keeps proposing it (the advice about idle
-  # colonists is a schedule problem), and while it sat at dry-run the advice
-  # could never make a colonist move.
-  - set_schedule
-  - set_research
-  - add_bill
-  - set_growing_zone
-  # There is no map-wide unforbid tool on the server; do_thing_action('Allow')
-  # is the mechanism (per-thing toggle), and blueprints stall forever while the
-  # drop-pod cargo stays forbidden - so thing actions are always available.
-  - do_thing_action
-  - wait_for_event
-  # Gear changes are reversible (equip/drop) and are the only way to answer the
-  # game's "Combatant unarmed" alert; the reflex executor resolves a real
-  # ThingID before it writes.
-  - manage_gear
-  # Storage rooms: zone name / filter / priority are how a stockpile becomes a
-  # food freezer; all three are reversible zone settings.
-  - rename_zone
-  - set_stockpile_filter
-  - set_stockpile_priority
+  # The current mod surface exposes no other sidecar writes. Build, pawn orders,
+  # designations, bills, zones, gear, research changes, and similar operations
+  # remain unsupported and fail closed until the adapter and mod implement them.
 
 forbid:
-  # Session-level operations stay human-controlled.
+  # Session-level operations stay human-controlled. These names are retained as
+  # defense in depth if a future supported catalog ever includes them.
   - save_game
   - load_game
   - return_to_title

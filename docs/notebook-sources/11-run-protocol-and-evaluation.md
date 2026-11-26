@@ -3,7 +3,7 @@
 ## The unit of evaluation
 
 A run is **11 in-game days**: day 1, then 10 full days (`RUN_DAYS=11`, because
-`get_status.daysPassed` counts 0 on day 1). A fixed length is what makes runs
+the monitor's normalized `daysPassed` counts 0 on day 1). A fixed length is what makes runs
 comparable; a colony that "keeps going" cannot be compared with one that
 collapsed on day 4 unless both were measured on the same yardstick.
 
@@ -26,7 +26,7 @@ resolves the active run from `runtime/control/active.json`.
 
 ```
 runtime/run-015-adv/
-  snapshots/day-<date>.json   one per in-game day: full MCP state + summary
+  snapshots/day-<date>.json   one per in-game day: full SmartRim mod state + summary
   alerts/current.json         the live alert set
   advice.jsonl                every advice record, outcome-updated later
   actions.jsonl               every action, refusal and intent
@@ -54,7 +54,7 @@ A run left without `end.json` (game closed, monitor stopped) is closed as
 
 ## The fixed procedure
 
-1. Start RimWorld with RimMolt running on `localhost:8787`.
+1. Start RimWorld with the SmartRim mod running on `localhost:8788`.
 2. Allocate a world and pick the storyteller/difficulty the protocol specifies.
 3. Launch the monitor (`.\start-monitor.ps1` / `./start-monitor.sh`) and record
    the resolved flags it logs at startup.

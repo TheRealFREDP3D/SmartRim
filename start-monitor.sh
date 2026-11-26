@@ -11,7 +11,7 @@ cd -- "$repoRoot"
 
 force=false
 observe_only=false
-mcpUrl=""
+modUrl=""
 monitorArgs=()
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -23,12 +23,12 @@ while [ "$#" -gt 0 ]; do
             observe_only=true
             shift
             ;;
-        --mcp-url)
+        --mod-url)
             if [ "$#" -lt 2 ]; then
-                echo "ERROR: --mcp-url requires a URL" >&2
+                echo "ERROR: --mod-url requires a URL" >&2
                 exit 2
             fi
-            mcpUrl=$2
+            modUrl=$2
             shift 2
             ;;
         --)
@@ -38,7 +38,7 @@ while [ "$#" -gt 0 ]; do
             ;;
         *)
             echo "ERROR: Unknown argument: $1" >&2
-            echo "Usage: $0 [--force] [--observe-only] [--mcp-url URL] [-- MONITOR_ARGS...]" >&2
+            echo "Usage: $0 [--force] [--observe-only] [--mod-url URL] [-- MONITOR_ARGS...]" >&2
             exit 2
             ;;
     esac
@@ -70,19 +70,9 @@ if ! "$pythonExe" -c "import smartrim.monitor" >/dev/null 2>&1; then
     exit 1
 fi
 
-mcpUrlFromEnvironment=false
-if [ -n "${MCP_URL:-}" ]; then
-    mcpUrlFromEnvironment=true
-    if [ -z "$mcpUrl" ]; then mcpUrl=$MCP_URL; fi
-fi
-if [ -n "$mcpUrl" ]; then
-    export MCP_URL="$mcpUrl"
-    preflightTarget=$mcpUrl
-else
-    # An unset URL lets smartrim.config/.env choose the upstream. The code default
-    # is IPv4 loopback; no server is started here and proxies are disabled below.
-    preflightTarget=""
-fi
+if [ -z "$modUrl" ]; then modUrl=${MOD_URL:-"http://localhost:8788/"}; fi
+export MOD_URL="$modUrl"
+preflightTarget=$modUrl
 
 controlDir="$repoRoot/runtime/control"
 mkdir -p "$controlDir"
@@ -179,30 +169,32 @@ if [ -f "$pidFile" ]; then
     remove_pid_if_matches "$oldPid"
 fi
 
-echo -n "Checking MCP connectivity... "
+echo -n "Checking SmartRim mod connectivity... "
 preflightCode='import sys
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
-from smartrim import config
-url = sys.argv[1] or config.MCP_URL
+from smartrim.mod_client import ModClient
+
+url = sys.argv[1]
 parts = urlsplit(url)
-if parts.scheme not in ("http", "https") or not parts.hostname or parts.username:
-    raise SystemExit("MCP_URL must be an absolute HTTP(S) URL without embedded credentials")
-payload = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}"
-request = Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+    raise SystemExit("MOD_URL must be an absolute HTTP(S) URL without embedded credentials")
 try:
-    with build_opener(ProxyHandler({})).open(request, timeout=2) as response:
-        response.read(1024)
+    client = ModClient(url=url, delay=0, max_retries=1)
+    for method in ("mod.health", "counselor.mode.get"):
+        response = client.call(method, timeout=2)
+        if not isinstance(response, dict) or not response.get("ok"):
+            detail = response.get("error") if isinstance(response, dict) else "invalid response"
+            raise RuntimeError(f"{method} failed: {detail}")
 except Exception as exc:
-    print(f"MCP endpoint {url} is unreachable: {exc}", file=sys.stderr)
+    print(f"SmartRim mod endpoint {url} is unreachable or unauthenticated: {exc}", file=sys.stderr)
     raise SystemExit(1)'
 if "$pythonExe" -c "$preflightCode" "$preflightTarget" >/dev/null 2>&1; then
     echo "[OK]"
 else
     echo "[OFFLINE]"
     echo ""
-    echo "RimWorld MCP Server Not Reachable"
-    echo "Ensure RimWorld is running, the RimMolt mod is active on port 8787, and a colony is loaded."
+    echo "SmartRim Mod Not Reachable"
+    echo "Ensure RimWorld is running, the SmartRim mod is active on port 8788, its auth token is available, and a colony is loaded."
     if [ "$force" = false ]; then
         read -r -p "Start monitor anyway (it will retry every 30s)? (y/N) " reply
         if [[ ! "$reply" =~ ^[Yy]$ ]]; then

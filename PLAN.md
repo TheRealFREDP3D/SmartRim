@@ -1,7 +1,7 @@
 # SmartRim Mod Implementation Plan
 
 ## Overview
-Replace the RimMold MCP server with a simpler read-only MCP server and add LLM counselor integration (counselor mode for recommendations, direct_control mode for executing actions). Build a RimWorld mod (SmartRimMod) that surfaces in-game information, LLM-digested summaries, task lists, and mode switching (Off/Counselor/Full-Auto).
+Build the SmartRim in-game mod as the single game boundary: a loopback JSON-RPC 2.0 API on `localhost:8788` for colony state, counselor advice, UI messages, and guarded full-auto actions. The Python sidecar connects through `ModClient` and keeps its existing safety gates.
 
 ---
 
@@ -116,8 +116,8 @@ Replace the RimMold MCP server with a simpler read-only MCP server and add LLM c
 
 **Prerequisites**: Phase 1.14 verified, Phase 3 complete
 
-- [ ] **4.1** Create `src/smartrim/mod_client.py` — async HTTP client for mod API (retries, timeouts)
-- [ ] **4.2** Create `src/smartrim/mod_monitor.py` — mod-aware polling loop (replaces MCP dependency)
+- [x] **4.1** `src/smartrim/mod_client.py` — HTTP client for the SmartRim mod JSON-RPC API (retries, timeouts, bearer-token auth)
+- [ ] **4.2** Create `src/smartrim/mod_monitor.py` — mod-aware polling loop over `localhost:8788`
 - [ ] **4.3** Create `src/smartrim/in_game_ui.py` — pushes advice/tasks to mod via `ui.*` methods
 - [ ] **4.4** Create `src/smartrim/task_list.py` — structured task generation (LLM + reflex + lessons merged)
 - [ ] **4.5** Update `src/smartrim/monitor.py` to use `mod_client` when mod detected
@@ -190,7 +190,7 @@ Replace the RimMold MCP server with a simpler read-only MCP server and add LLM c
 | **RimBridge reuse** | Full reimplementation shaped around SmartRim's core loop | Steal patterns (MainThreadQueue, Lookup/Coerce, Snapshot, RPC registry), not feature parity |
 | **Counselor Pawn** | **Removed** — MainTab + Dialog + InspectPane only | Cleaner, no ThingDef/spawn conflicts, lower surface |
 | **Mode source of truth** | Mod (saved via Scribe) + sidecar polls/syncs | Robust, survives save/load |
-| **Port** | 8788 (mod) vs 8787 (RimMolt) | Coexistence |
+| **Port** | `localhost:8788` | The SmartRim mod is the only game API endpoint |
 | **Safety defaults** | `REFLEX_KILL=1`, `REFLEX_DRY_RUN=1`, whitelist, 60s human deferral | Defense in depth |
 
 ---
@@ -229,7 +229,7 @@ SmartRimMod/                          # Tracked in repo
 └── UI/Icons/SmartRim.png             # Placeholder icon
 
 .DEV/                                 # NOT tracked — reference only
-├── RimSage/                          # MCP server for RimWorld source search
+├── RimSage/                          # RimWorld source-search service
 ├── rimagent/                         # Reference patterns (MainThreadQueue, etc.)
 └── ...                               # Other reference mods
 

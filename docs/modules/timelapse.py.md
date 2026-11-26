@@ -62,7 +62,7 @@ when Pillow is missing), and day/hour are recorded from game state.
 - `build_gif()` needs Pillow and fails with a readable message when it is absent.
 - `list_captures()` includes PNGs not in the index, so files copied in by hand are
   still listed.
-- Every MCP failure inside `capture()` is caught and returned as `{"error": ...}`
+- Every SmartRim mod API failure inside `capture()` is caught and returned as `{"error": ...}`
   rather than raised: a timelapse that fails must not take the monitor with it.
 - Capture labels are single safe filename components; traversal, absolute/drive/UNC
   paths, control characters, and Windows device names are rejected. Collisions get

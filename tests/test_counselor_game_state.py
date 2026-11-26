@@ -112,13 +112,13 @@ class TestGameStateSectionReadability:
         assert state["sections_ok"]["beds"] is False
 
     def test_a_frozen_game_timeout_is_not_readable(self):
-        """RimMolt's main-thread dispatch timeout, live-verified shape."""
+        """SmartRim's main-thread dispatch timeout, live-verified shape."""
         state = self._state({
-            "list_things": {"text": "Error: RimMolt: main-thread dispatch "
+            "list_things": {"text": "Error: SmartRim: main-thread dispatch "
                                     "timed out after 10000ms"},
-            "list_zones": {"text": "Error: RimMolt: main-thread dispatch "
+            "list_zones": {"text": "Error: SmartRim: main-thread dispatch "
                                    "timed out after 10000ms"},
-            "list_power_grids": {"text": "Error: RimMolt: main-thread "
+            "list_power_grids": {"text": "Error: SmartRim: main-thread "
                                          "dispatch timed out after 10000ms"},
         })
         assert not any(state["sections_ok"].values())

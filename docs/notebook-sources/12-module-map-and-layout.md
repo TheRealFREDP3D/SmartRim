@@ -2,14 +2,15 @@
 
 ## Package layout
 
-Single package, src layout, 40 modules under `src/smartrim/`, entry points are
+Single package, src layout, 41 modules under `src/smartrim/`, entry points are
 modules (`python -m smartrim.<name>`) rather than console scripts.
 
 ```
 src/smartrim/
   config.py                 env configuration, run-path helpers (single source of truth)
-  mcp_client.py             JSON-RPC 2.0 transport with retries + throttle
-  registry.py               introspected catalog + policy overlay + dispatch gate
+  mod_client.py             SmartRim mod JSON-RPC 2.0 client on localhost:8788
+  game_client.py            tool-style mod adapter + explicit fail-closed catalog
+  registry.py               supported-tool catalog + policy overlay + dispatch gate
   recipes.py                declarative capability interpreter
   tasks.py                  planner board + reflect/apply/dispatch
   capability_store.py       capability proposals + promote/reject
@@ -17,7 +18,7 @@ src/smartrim/
   reflex_preconditions.py   predicate table for reflex guards
   situation.py              classification, ranking, lesson retrieval, gap detection
   monitor.py                the poll loop and all of its hooks
-  counselor.py              thin MCP primitive wrappers + build feasibility
+  counselor.py              thin SmartRim mod capability wrappers + build feasibility
   advice_log.py             append-only advice records + expiry sweep
   outcomes.py               outcome matching, lesson confidence, action close-out
   lesson_store.py           lessons.jsonl + derived SQLite FTS5
@@ -61,7 +62,7 @@ memory/capabilities/
 
 ## Documentation
 
-- `docs/modules/*.md` — 41 files (40 module pages plus `FILE_LISTING.md`), one per
+- `docs/modules/*.md` — 42 files (41 module pages plus `FILE_LISTING.md`), one per
   module, indexed by `FILE_LISTING.md`. The `tui/` and `tools/` subpackages have no
   page of their own; they are noted in `FILE_LISTING.md`.
 - `docs/local_llm/RUN-PROTOCOL.md` — the evaluation protocol.

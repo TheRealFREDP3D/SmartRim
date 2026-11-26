@@ -19,7 +19,7 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 ## 3. Centralize action execution and auditing
 
 - [x] Use one dispatcher for reflex, planner, counselor, CLI, and recipe writes.
-- [x] Normalize MCP results so `ok:false`, `success:false`, exceptions, and transport failures all fail closed.
+- [x] Normalize game-transport results so `ok:false`, `success:false`, exceptions, and transport failures all fail closed.
 - [x] Record tool names, arguments, results, correlation IDs, partial success, and direct-control actions in the audit ledger.
 - [x] Validate tool arguments and ranges before dispatch.
 
@@ -80,9 +80,9 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 - [x] Make dashboard loaders tolerate concurrent partial writes.
 - [x] Restore player pause/window state during timelapse and sanitize capture labels.
 - [x] Fix startup-lock cleanup, process scoping, cwd handling, and developer-specific launcher paths.
-- [x] Repair or disable the simple MCP HTTP transport, CLI wrapper, self-proxy default, and argument forwarding.
+- [x] Remove the legacy HTTP transport, CLI wrapper, self-proxy default, and preserve argument forwarding.
 - [x] Fix TUI workflow portability/process inspection.
-- [x] Reconcile README, `.env.example`, module docs, action counts, and safety descriptions; ignore `.mcp.json`.
+- [x] Reconcile README, `.env.example`, module docs, action counts, and safety descriptions; remove legacy local transport config.
 
 > Validated 2026-11-26: 1152 tests passed, 3 skipped; global Ruff, compilation,
 > lesson/schema validation, and diff checks passed. A clean Python 3.13 wheel
@@ -99,3 +99,19 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 > Validated 2026-11-26: 1191 tests passed, 3 skipped in reproducible randomized
 > order; line coverage is 70.11% (70% CI floor). Global Ruff, compilation,
 > lesson/schema validation, and diff checks passed.
+
+## 9. Make SmartRim the only game transport
+
+- [x] Route the Python runtime through `SmartRimClient` over authenticated
+  `ModClient` JSON-RPC calls to `localhost:8788`; remove the retired transport,
+  proxy server, dependencies, configuration, and CLI command.
+- [x] Add native mod RPCs for alerts, map/resources/zones/things/architect/power,
+  richer pawns/research, and validated pause/unpause.
+- [x] Make unsupported tools and writes fail closed with no fallback transport.
+- [x] Migrate launchers to `-ModUrl` / `--mod-url` and authenticated
+  `mod.health` / `counselor.mode.get` preflight checks.
+- [x] Remove legacy terms and transport-bearing docs/images/source archive from
+  the current tree; document the exact 33-method mod surface and adapter catalog.
+- [x] Add adapter, thread-safety, launcher-auth, and mod-RPC contract tests.
+- [ ] After RimWorld is reopened, live-verify the native RPCs and start the
+  adviser-on monitor with reflexes still disarmed.

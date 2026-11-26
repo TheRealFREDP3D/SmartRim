@@ -9,8 +9,8 @@ import argparse
 import sys
 
 sys.path.insert(0, "src")
-from smartrim.config import MCP_URL
-from smartrim.mcp_client import McpClient
+from smartrim.config import MOD_URL
+from smartrim.game_client import SmartRimClient
 
 
 def parse_box(s):
@@ -40,7 +40,7 @@ def main(argv=None):
     parser.add_argument("--delay", type=float, default=0.12)
     args = parser.parse_args(argv)
 
-    mc = McpClient(MCP_URL, delay=args.delay)
+    mc = SmartRimClient(MOD_URL, delay=args.delay)
 
     if args.cancel:
         for box in args.cancel:
