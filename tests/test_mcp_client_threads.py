@@ -63,6 +63,7 @@ def test_a_second_caller_waits_for_the_throttle_window(monkeypatch):
     first.join(timeout=5)
     second.join(timeout=5)
 
+    assert not first.is_alive() and not second.is_alive()
     assert not errors, errors
     assert server.ids == [1, 2, 3]
     # The second request went out a full throttle window after the first: it
@@ -95,8 +96,9 @@ def test_concurrent_calls_get_distinct_ids(monkeypatch):
     for t in threads:
         t.start()
     for t in threads:
-        t.join()
+        t.join(timeout=30)
 
+    assert all(not thread.is_alive() for thread in threads)
     assert not errors, errors
     assert len(server.ids) == 120
     assert len(set(server.ids)) == 120, (

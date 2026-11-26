@@ -179,14 +179,33 @@ def _simulation_environment():
                 os.environ[key] = value
 
 
-def run_replay(run_id, snapshots_root=None):
+def _publish_replay_report(report, *, run_id, snapshots, evaluated, counselor_calls,
+                           checks, failures):
+    if report is not None:
+        report.update({
+            "run_id": run_id,
+            "snapshots": snapshots,
+            "evaluated": evaluated,
+            "counselor_calls": counselor_calls,
+            "checks": checks,
+            "failures": failures,
+        })
+
+
+def run_replay(run_id, snapshots_root=None, report=None):
     snaps = _load_snapshots(run_id, snapshots_root)
     if len(snaps) < 2:
         print(f"Replay {run_id}: need at least 2 snapshots, found {len(snaps)}")
+        _publish_replay_report(
+            report, run_id=run_id, snapshots=len(snaps), evaluated=[],
+            counselor_calls=[], checks=0, failures=0,
+        )
         return 1
 
     failures = 0
     checks = 0
+    evaluated = []
+    counselor_calls = []
 
     # Replay is a simulation: isolate every control/audit path and inject both
     # the counselor and recipe runner. No default client can be constructed.
@@ -222,6 +241,12 @@ def run_replay(run_id, snapshots_root=None):
                 recipe_runner=MockRecipeRunner(),
             )
             results = pair_actor.evaluate(alerts, sit, cur_gs, current_day=cur_day)
+            evaluated.extend({
+                "action": result.get("action"),
+                "executed": bool(result.get("executed")),
+                "skipped_reason": result.get("skipped_reason"),
+            } for result in results)
+            counselor_calls.extend(mock.calls)
 
             nxt_gs = _game_state_from_snapshot(nxt)
             drafted_before = _drafted_names(cur_gs["colonists"])
@@ -253,6 +278,10 @@ def run_replay(run_id, snapshots_root=None):
                 elif action in ("designate_firefighting", "assign_beds"):
                     print(f"  day {cur_day}: {action} intent logged; no verifiable state delta in snapshots")
 
+    _publish_replay_report(
+        report, run_id=run_id, snapshots=len(snaps), evaluated=evaluated,
+        counselor_calls=counselor_calls, checks=checks, failures=failures,
+    )
     if failures:
         print(f"REPLAY FAIL: {failures} of {checks} checks failed for {run_id}")
         return 1

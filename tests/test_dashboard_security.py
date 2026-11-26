@@ -1,6 +1,8 @@
 """Dashboard HTML escaping and fail-closed mutation authorization regressions."""
 
+import json
 from html.parser import HTMLParser
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -150,9 +152,11 @@ def _assert_escaped_rendering(st):
         def __init__(self):
             super().__init__()
             self.names = set()
+            self.attrs = []
 
         def handle_starttag(self, tag, attrs):
             self.names.add(tag)
+            self.attrs.extend(attrs)
 
     bodies = [body for body, _ in st.markdown_calls]
     unsafe = [body for body, is_unsafe in st.markdown_calls if is_unsafe]
@@ -160,8 +164,10 @@ def _assert_escaped_rendering(st):
     for body in bodies:
         parser = Tags()
         parser.feed(body)
-        assert "script" not in parser.names
-        assert "img" not in parser.names
+        assert parser.names.isdisjoint({"script", "img", "svg", "iframe", "object", "embed"})
+        assert not any(name.lower().startswith("on") for name, _value in parser.attrs)
+        if body in unsafe:
+            assert XSS not in body
     assert any("&lt;script&gt;" in body for body in bodies)
     assert any("&lt;img" in body for body in bodies)
 
@@ -312,6 +318,23 @@ class TestHtmlEscaping:
         assert unsafe is False
         assert "<script>" not in body
         assert "&lt;script&gt;" in body
+
+
+def test_lesson_editor_statuses_match_the_persisted_schema(monkeypatch):
+    class StatusRecording(RecordingStreamlit):
+        def selectbox(self, label, options, index=0, **kwargs):
+            self.status_options = list(options)
+            return options[index]
+
+    st = StatusRecording()
+    monkeypatch.setattr(dashboard, "st", st)
+    dashboard._lesson_edit_form({"id": "L-0001", "status": "active"})
+    schema = json.loads(
+        (Path(__file__).parents[1] / "schemas" / "lesson.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert st.status_options == schema["properties"]["status"]["enum"]
 
 
 class TestMutationAuthorization:

@@ -365,7 +365,6 @@ def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False,
     if not run_id or run_id == UNSET_RUN_ID:
         return
     run_id = validate_run_id(run_id)
-    import json
     from datetime import datetime
 
     os.makedirs(CONTROL_DIR, exist_ok=True)
@@ -378,8 +377,12 @@ def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False,
         "reflex_dry_run": str(reflex_dry_run if reflex_dry_run is not None else os.getenv("REFLEX_DRY_RUN", "1")),
         "started_at": datetime.now().isoformat(),
     }
-    with open(ACTIVE_RUN_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    # Watchdogs and launchers use this record to preserve safety mode. Publish
+    # it atomically so a crash cannot replace a valid armed/observe-only record
+    # with an empty or half-written file.
+    from smartrim.action_controls import atomic_write_json
+
+    atomic_write_json(ACTIVE_RUN_FILE, payload)
 
 
 def read_active_run() -> dict | None:

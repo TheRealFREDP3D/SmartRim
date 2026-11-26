@@ -26,17 +26,36 @@ def _snapshot(hour=6):
     }
 
 
-class _Registry(CapabilityRegistry):
-    """A registry whose dispatch records instead of talking to the game."""
+class _RecordingClient(FakeClient):
+    """Real poll-loop client with detailed write-call recording."""
 
-    def __init__(self):
-        super().__init__(policy={"allow": ["add_bill"], "forbid": ["save_game"]})
-        self.dispatched = []
+    def __init__(self, snapshot):
+        super().__init__(snapshot)
+        self.detailed_calls = []
 
-    def dispatch(self, name, arguments=None, actor="monitor", client=None,
-                 correlation_id=None, human=False):
-        self.dispatched.append((name, actor))
-        return {"ok": True, "executed": True}
+    def call_tool(self, name, arguments=None):
+        self.detailed_calls.append((name, arguments or {}))
+        if name in {"add_bill", "build", "set_speed", "say"}:
+            return {"ok": True}
+        return super().call_tool(name, arguments)
+
+    @property
+    def write_calls(self):
+        return [call for call in self.detailed_calls if call[0] in {
+            "add_bill", "build", "set_speed", "say"
+        }]
+
+
+def _dispatch_registry():
+    tools = [
+        {"name": name, "inputSchema": {"type": "object", "properties": {}}}
+        for name in ("list_things", "list_colonists", "list_zones",
+                     "add_bill", "build", "save_game")
+    ]
+    return CapabilityRegistry(
+        tools=tools,
+        policy={"allow": ["add_bill", "build"], "forbid": ["save_game"]},
+    )
 
 
 def _proposal_registry():
@@ -55,24 +74,7 @@ def _proposal_registry():
                                                    "forbid": ["save_game"]})
 
 
-class _RecordingRegistry(CapabilityRegistry):
-    """A catalog whose dispatch records instead of talking to the game."""
 
-    _TOOLS = ("list_things", "list_colonists", "list_zones",
-              "add_bill", "build", "save_game")
-
-    def __init__(self):
-        super().__init__(
-            tools=[{"name": n, "inputSchema": {"type": "object", "properties": {}}}
-                   for n in self._TOOLS],
-            policy={"allow": ["add_bill", "build"], "forbid": ["save_game"]},
-        )
-        self.dispatched = []
-
-    def dispatch(self, name, arguments=None, actor="monitor", client=None,
-                 correlation_id=None, human=False):
-        self.dispatched.append((name, actor))
-        return {"ok": True, "executed": True}
 
 
 def _planner_on(monkeypatch, **flags):
@@ -113,7 +115,6 @@ def test_reflect_runs_off_the_loop(monkeypatch):
     state = monitor.poll_once(FakeClient(_snapshot()), state)
 
     assert state.planner_future is not None          # queued
-    assert not state.planner_future.done() or True   # resolved only when awaited
     monitor.drain_background(timeout=5)
 
 
@@ -193,74 +194,81 @@ def test_planner_apply_failure_never_kills_the_loop(monkeypatch):
     assert state.planner_future is not None      # the loop keeps submitting
 
 
-def test_planner_dispatches_through_the_registry_gate(monkeypatch):
-    _planner_on(monkeypatch)
+def test_observe_only_planner_never_dispatches_writes(monkeypatch):
+    _planner_on(monkeypatch)  # deliberately leaves the production observe-only gate on
     monkeypatch.setattr(monitor, "_survey", None)
-    monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
-    monkeypatch.setattr(config, "RUN_ID", "run-planner-dispatch")
-    config.write_active_run("run-planner-dispatch")
-    registry = _Registry()
-    monkeypatch.setattr(capability_registry, "get_default", lambda: registry)
+    monkeypatch.setattr(config, "RUN_ID", "run-planner-observe")
+    config.write_active_run("run-planner-observe")
+    monkeypatch.setattr(capability_registry, "get_default", _dispatch_registry)
     monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
+    client = _RecordingClient(_snapshot())
 
     state = monitor.PollResult()
     for _ in range(2):
-        state = monitor.poll_once(FakeClient(_snapshot()), state)
+        state = monitor.poll_once(client, state)
         monitor.drain_background(timeout=5)
 
-    # Gap tasks carry recipe actions, so the gate never sees a raw tool call:
-    # the loop hands recipes to recipes.run_recipe_id, not to the registry.
-    assert registry.dispatched == []
+    assert client.write_calls == []
     audit = config.run_file("actions.jsonl")
     rows = [json.loads(line) for line in open(audit, encoding="utf-8")] \
         if audit and os.path.exists(audit) else []
-    planner_rows = [r for r in rows if r["actor"] == "planner"]
-    assert planner_rows and all(r["kind"] == "recipe" for r in planner_rows)
+    assert not [row for row in rows if row.get("actor") == "planner"]
     assert tasks.load_board()
 
 
 def test_a_dispatched_task_keeps_its_state_on_the_board(monkeypatch):
-    """Dispatch bookkeeping must reach the file, not just the in-memory board.
-
-    ``dispatch_plan`` mutates the board it is handed (executed, retry_count).
-    Saving before it instead of after threw those mutations away on every poll,
-    so ``task_verdict`` credited nobody and the retry cap reset each turn.
-    """
+    """Dispatch bookkeeping must reach the file through the real registry gate."""
     _planner_on(monkeypatch)
     monkeypatch.setattr(monitor, "_survey", None)
-    monkeypatch.setattr(monitor, "adviser_acts", lambda observe_only: True)
     monkeypatch.setattr(config, "RUN_ID", "run-planner-persist")
     config.write_active_run("run-planner-persist")
-    registry = _RecordingRegistry()
-    monkeypatch.setattr(capability_registry, "get_default", lambda: registry)
+    monkeypatch.setattr(capability_registry, "get_default", _dispatch_registry)
     monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
     monkeypatch.setenv("REFLEX_KILL", "0")
     monkeypatch.setenv("REFLEX_DRY_RUN", "0")
+    client = _RecordingClient(_snapshot())
 
     state = monitor.PollResult()
-    for _ in range(2):  # one poll submits, the next applies the finished turn
-        state = monitor.poll_once(FakeClient(_snapshot()), state)
+    for _ in range(2):  # observe-only while the deterministic ranker opens tasks
+        state = monitor.poll_once(client, state)
         monitor.drain_background(timeout=5)
-    # The deterministic ranker proposes gap tasks with recipe actions; point one
-    # at a plain tool so dispatch goes through the registry gate and really
-    # executes, which is the path whose bookkeeping used to be lost.
     board = tasks.load_board()
-    open_tasks = [t for t in board if t.status == tasks.STATUS_OPEN]
+    open_tasks = [task for task in board if task.status == tasks.STATUS_OPEN]
     assert open_tasks, "the deterministic ranker must have opened some tasks"
-    open_tasks[0].action = "add_bill"
-    tasks.save_board(board)
+    target = open_tasks[0]
+    target.action = "add_bill"
+    target.arguments = {}
+    tasks.save_board([target])
 
-    state = monitor.poll_once(FakeClient(_snapshot()), state)
+    # Keep the finished reflection so _apply_planner reaches its dispatch half,
+    # but replace only its merge result to isolate one real registry dispatch.
+    monkeypatch.setattr(
+        tasks, "apply_plan",
+        lambda *args, **kwargs: ([target], {"source": "test", "errors": []}),
+    )
+    monkeypatch.setattr(monitor, "PLANNER_EVERY_POLLS", 999)
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
+    state = monitor.poll_once(client, state)
     monitor.drain_background(timeout=5)
 
     saved = tasks.load_board()
-    dispatched = [t for t in saved if t.action == "add_bill" and t.executed]
+    dispatched = [task for task in saved if task.action == "add_bill" and task.executed]
     assert dispatched, (
         "a task the planner dispatched must persist executed=True, otherwise "
-        f"task_verdict reports it as 'expired': {[(t.action, t.executed) for t in saved]}"
+        f"task_verdict reports it as 'expired': {[(task.action, task.executed) for task in saved]}"
     )
-    assert all(t.retry_count >= 1 for t in dispatched)
-    assert registry.dispatched == [("add_bill", "planner")]
+    assert all(task.retry_count >= 1 for task in dispatched)
+    assert client.write_calls == [("add_bill", {})]
+    audit = config.run_file("actions.jsonl")
+    rows = [json.loads(line) for line in open(audit, encoding="utf-8")]
+    central_rows = [row for row in rows if row.get("actor") == "planner" and "tool" in row]
+    task_rows = [row for row in rows if row.get("actor") == "planner" and "task_id" in row]
+    assert len(central_rows) == 1
+    assert central_rows[0]["tool"] == "add_bill"
+    assert central_rows[0]["executed"] is True
+    assert central_rows[0]["correlation_id"] == target.id
+    assert len(task_rows) == 1
+    assert task_rows[0]["action"] == "add_bill"
 
 
 GOOD_RECIPE = """version: 1
@@ -319,7 +327,7 @@ def test_a_gap_with_a_capability_is_not_proposed(monkeypatch, tmp_path):
     _planner_on(monkeypatch)
     monkeypatch.setattr(config, "CAPABILITY_PENDING_DIR", str(tmp_path / "pending"))
     monkeypatch.setattr(config, "RECIPES_DIR", str(tmp_path / "recipes"))
-    monkeypatch.setattr(capability_registry, "get_default", lambda: _Registry())
+    monkeypatch.setattr(capability_registry, "get_default", _dispatch_registry)
     monkeypatch.setattr(tasks, "_default_generate",
                         lambda: (lambda prompt: GOOD_RECIPE))
     monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
@@ -437,7 +445,7 @@ def test_survey_findings_reach_the_planner_gaps(monkeypatch):
     config.write_active_run("run-survey-gaps")
     monkeypatch.setattr(config, "RUN_ID", "run-survey-gaps")
     monkeypatch.setattr(monitor, "_say_visible", lambda c, t: {})
-    monkeypatch.setattr(capability_registry, "get_default", lambda: _Registry())
+    monkeypatch.setattr(capability_registry, "get_default", _dispatch_registry)
     monkeypatch.setattr(survey, "latest_survey", lambda run_id=None: {
         "available": True, "day": 2, "sections": {
             "freezer": {"has_freezer": False, "available": True},

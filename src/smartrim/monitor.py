@@ -721,8 +721,12 @@ def drain_background(timeout: float = 10.0) -> None:
         _BACKGROUND_FUTURES[:] = [future for future in _BACKGROUND_FUTURES if not future.done()]
 
 
-def shutdown_background() -> None:
-    """Cancel queued work and release the executor without blocking shutdown."""
+def shutdown_background(*, wait: bool = False) -> None:
+    """Cancel queued work and release the executor.
+
+    Production shutdown stays non-blocking; tests can request ``wait=True`` so
+    no worker survives fixture teardown and its path/registry patches.
+    """
     global _BACKGROUND
     with _BACKGROUND_LOCK:
         pool = _BACKGROUND
@@ -731,7 +735,7 @@ def shutdown_background() -> None:
     for future in pending:
         future.cancel()
     if pool is not None:
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=wait, cancel_futures=True)
 
 
 def _run_arm():

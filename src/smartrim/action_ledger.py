@@ -13,6 +13,7 @@ def append(path, record) -> None:
 
 
 def rewrite(path, records) -> None:
+    path = os.fspath(path)
     content = "".join(json.dumps(record, default=str, sort_keys=True) + "\n" for record in records)
     with exclusive_lock(path + ".lock", timeout=5):
         action_controls.atomic_write_text(path, content)
@@ -21,6 +22,7 @@ def rewrite(path, records) -> None:
 @contextlib.contextmanager
 def transaction(path):
     """Hold the ledger lock across a complete read/modify/replace cycle."""
+    path = os.fspath(path)
     with exclusive_lock(path + ".lock", timeout=5):
         records = []
         if os.path.exists(path):

@@ -11,7 +11,7 @@ from smartrim import dashboard
 
 
 class TestAsciiBlock:
-    def test_renders_in_a_monospace_pre_with_the_grid_escaped(self):
+    def test_renders_in_a_monospace_pre_with_the_grid_escaped(self, monkeypatch):
         import streamlit as st
 
         calls = []
@@ -21,11 +21,8 @@ class TestAsciiBlock:
             calls.append((body, unsafe_allow_html))
             return original(body, unsafe_allow_html=unsafe_allow_html)
 
-        st.markdown = spy
-        try:
-            dashboard.ascii_block("#####\n#...#\n#####")
-        finally:
-            st.markdown = original
+        monkeypatch.setattr(st, "markdown", spy)
+        dashboard.ascii_block("#####\n#...#\n#####")
 
         assert len(calls) == 1
         body, unsafe = calls[0]
@@ -33,46 +30,56 @@ class TestAsciiBlock:
         assert '<pre class="ascii-map">' in body
         assert "#####\n#...#\n#####" in body
 
-    def test_escapes_html_so_a_grid_cannot_inject_markup(self):
+    def test_escapes_html_so_a_grid_cannot_inject_markup(self, monkeypatch):
         import streamlit as st
 
         captured = []
-        st.markdown = lambda body, unsafe_allow_html=False: captured.append(body)
+        monkeypatch.setattr(
+            st, "markdown", lambda body, unsafe_allow_html=False: captured.append(body)
+        )
         dashboard.ascii_block("### <script>alert(1)</script>")
         assert "<script>" not in captured[0]
         assert "&lt;script&gt;" in captured[0]
 
-    def test_the_legend_rides_along_in_a_smaller_block(self):
+    def test_the_legend_rides_along_in_a_smaller_block(self, monkeypatch):
         import streamlit as st
 
         captured = []
-        st.markdown = lambda body, unsafe_allow_html=False: captured.append(body)
+        monkeypatch.setattr(
+            st, "markdown", lambda body, unsafe_allow_html=False: captured.append(body)
+        )
         dashboard.ascii_block("###", legend="# wall\n. ground")
         assert len(captured) == 2
         assert '<pre class="ascii-map ascii-legend">' in captured[1]
         assert "# wall" in captured[1]
 
-    def test_no_legend_means_one_block(self):
+    def test_no_legend_means_one_block(self, monkeypatch):
         import streamlit as st
 
         captured = []
-        st.markdown = lambda body, unsafe_allow_html=False: captured.append(body)
+        monkeypatch.setattr(
+            st, "markdown", lambda body, unsafe_allow_html=False: captured.append(body)
+        )
         dashboard.ascii_block("###")
         assert len(captured) == 1
 
-    def test_large_asks_for_the_larger_size_class(self):
+    def test_large_asks_for_the_larger_size_class(self, monkeypatch):
         import streamlit as st
 
         captured = []
-        st.markdown = lambda body, unsafe_allow_html=False: captured.append(body)
+        monkeypatch.setattr(
+            st, "markdown", lambda body, unsafe_allow_html=False: captured.append(body)
+        )
         dashboard.ascii_block("###", large=True)
         assert 'class="ascii-map ascii-map-lg"' in captured[0]
 
-    def test_an_empty_grid_still_renders_a_block(self):
+    def test_an_empty_grid_still_renders_a_block(self, monkeypatch):
         import streamlit as st
 
         captured = []
-        st.markdown = lambda body, unsafe_allow_html=False: captured.append(body)
+        monkeypatch.setattr(
+            st, "markdown", lambda body, unsafe_allow_html=False: captured.append(body)
+        )
         dashboard.ascii_block(None)
         assert '<pre class="ascii-map">' in captured[0]
 

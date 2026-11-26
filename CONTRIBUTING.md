@@ -27,7 +27,11 @@ Thank you for your interest in contributing to SmartRim! This document provides 
 ### Running Tests
 ```bash
 python -m pytest -q
+python -m pytest --cov=smartrim --cov-report=term-missing
 ```
+
+Pytest uses a reproducible randomized order. The coverage command enforces the
+70% project floor; add behavior-focused tests when changing runtime code.
 
 ### Code Quality
 - Run `python -m ruff check` to lint the code

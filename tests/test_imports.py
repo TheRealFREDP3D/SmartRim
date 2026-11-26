@@ -27,7 +27,7 @@ def _module_names():
 def test_all_modules_import():
     for name in _module_names():
         mod = importlib.import_module(f"smartrim.{name}")
-        assert mod is not None
+        assert mod.__name__ == f"smartrim.{name}"
 
 
 def test_optional_modules_skipped_when_deps_missing(monkeypatch):

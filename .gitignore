@@ -45,6 +45,7 @@ memory/*.lock
 
 # Python coverage output
 .coverage
+coverage.json
 htmlcov/
 
 # workspace/tooling (not part of the repo)

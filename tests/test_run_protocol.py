@@ -34,26 +34,14 @@ class TestRunLength(unittest.TestCase):
     def test_unknown_days_never_ends(self):
         self.assertFalse(run_length_reached(None, 10))
 
-    def test_default_is_config_value(self):
-        import importlib
+    def test_default_uses_monitor_run_days(self):
+        from unittest.mock import patch
 
-        from smartrim import config as config_mod
-
-        # .env may legitimately override RUN_DAYS for long evaluation runs;
-        # verify the documented default by reloading config with it forced to 11.
-        saved = os.environ.get("RUN_DAYS")
-        try:
-            os.environ["RUN_DAYS"] = "11"
-            importlib.reload(config_mod)
-            self.assertEqual(config_mod.RUN_DAYS, 11)
-            self.assertFalse(run_length_reached(config_mod.RUN_DAYS - 1, config_mod.RUN_DAYS))
-            self.assertTrue(run_length_reached(config_mod.RUN_DAYS, config_mod.RUN_DAYS))
-        finally:
-            if saved is None:
-                os.environ.pop("RUN_DAYS", None)
-            else:
-                os.environ["RUN_DAYS"] = saved
-            importlib.reload(config_mod)
+        # Exercise the function's default branch, not an explicitly forwarded
+        # copy of the configuration value.
+        with patch.object(monitor, "RUN_DAYS", 11):
+            self.assertFalse(run_length_reached(10))
+            self.assertTrue(run_length_reached(11))
 
 
 class TestRunEndMarker(unittest.TestCase):

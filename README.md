@@ -190,9 +190,12 @@ which moves `runtime/<run-id>/` into `runtime/archive/`.
 ```shell
 python -m ruff check
 python -m pytest
+python -m pytest --cov=smartrim --cov-report=term-missing  # enforces the 70% floor
 python -m smartrim.situation validate
+python -m smartrim.schema_validation
 ```
 
+Tests run in a reproducible randomized order (`--randomly-seed=20261126`).
 CI also checks clean core/extras installs, wheel installation, and a portable C#
 build against published RimWorld reference assemblies. See
 `memory/phases.md` and [docs/RUN-PROTOCOL.md](docs/RUN-PROTOCOL.md) for the evaluation protocol.

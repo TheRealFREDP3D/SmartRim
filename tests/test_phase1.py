@@ -16,9 +16,11 @@ class FakeClient:
     def __init__(self, snapshot):
         self.snapshot = snapshot
         self.calls = []
+        self.detailed_calls = []
 
     def call_tool(self, name, arguments=None):
         self.calls.append(name)
+        self.detailed_calls.append((name, arguments or {}))
         if name == "get_status":
             return self.snapshot.get("status", {})
         if name == "get_conditions":
@@ -211,13 +213,14 @@ class TestPollOnce(unittest.TestCase):
             "alerts": {"activeAlerts": [{"label": "Enemies"}]},
             "research": {},
         }
-        monitor.OBSERVE_ONLY = False
         client = self._client(snapshot)
         state = PollResult(last_day="3rd of Aprimay, 5500", snapshotted_day="3rd of Aprimay, 5500")
-        with mock.patch.object(monitor, "REFLEX_ENABLED", True), \
+        with mock.patch.object(monitor, "OBSERVE_ONLY", False), \
+             mock.patch.object(monitor, "REFLEX_ENABLED", True), \
              mock.patch.object(monitor, "_REFLEX_ACTOR", None):
             poll_once(client, state)
         self.assertNotIn("set_speed", client.calls)
+        self.assertEqual(state.auto_pauses, 0)
 
     def test_reflex_disabled_still_pauses(self):
         snapshot = {
@@ -228,13 +231,17 @@ class TestPollOnce(unittest.TestCase):
             "alerts": {"activeAlerts": [{"label": "Enemies"}]},
             "research": {},
         }
-        monitor.OBSERVE_ONLY = False
         client = self._client(snapshot)
         state = PollResult(last_day="3rd of Aprimay, 5500", snapshotted_day="3rd of Aprimay, 5500")
-        with mock.patch.object(monitor, "REFLEX_ENABLED", False), \
+        with mock.patch.object(monitor, "OBSERVE_ONLY", False), \
+             mock.patch.object(monitor, "REFLEX_ENABLED", False), \
              mock.patch.object(monitor, "_REFLEX_ACTOR", None):
             poll_once(client, state)
-        self.assertIn("set_speed", client.calls)
+        self.assertEqual(
+            [call for call in client.detailed_calls if call[0] == "set_speed"],
+            [("set_speed", {"action": "pause"})],
+        )
+        self.assertEqual(state.auto_pauses, 1)
 
 class TestDebrief(unittest.TestCase):
     def test_generate_debrief_with_fixture(self):

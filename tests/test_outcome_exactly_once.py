@@ -5,6 +5,7 @@ import multiprocessing
 import threading
 
 from smartrim import advice_log, blueprints, outcomes, tasks
+from tests.process_cleanup import join_processes
 
 
 def _update_in_process(path, index):
@@ -15,6 +16,21 @@ def _update_in_process(path, index):
 def _judge_blueprint_in_process(path):
     blueprints.BLUEPRINT_DIR = path
     blueprints.judge("b1", "helped", run_id="run-1", application_id="task:t1:helped")
+
+
+def _apply_same_verdict_in_process(path):
+    outcomes.LESSONS_FILE = path
+    outcomes.apply_verdict(
+        ["L-0001"], "helped", run_id="run-1", application_id="advice:same:helped"
+    )
+
+
+def _log_same_advice_in_process(path):
+    advice_log.ADVICE_FILE = path
+    advice_log.ADVICE_DIR = None
+    advice_log.log_advice(
+        "run-1", "day-1", "event", "info", "Same event", [], advice_id="advice-same"
+    )
 
 
 def _lesson(path):
@@ -47,6 +63,35 @@ def test_lesson_verdict_application_is_idempotent(tmp_path, monkeypatch):
     row = json.loads(lessons.read_text(encoding="utf-8"))
     assert row["times_helped"] == 1
     assert row["_verdict_ids"] == ["advice:a1:helped"]
+
+
+def test_same_lesson_verdict_is_applied_once_across_processes(tmp_path):
+    lessons = tmp_path / "lessons.jsonl"
+    _lesson(lessons)
+    processes = [
+        multiprocessing.Process(target=_apply_same_verdict_in_process, args=(str(lessons),))
+        for _ in range(4)
+    ]
+    for process in processes:
+        process.start()
+    assert all(code == 0 for code in join_processes(processes))
+    row = json.loads(lessons.read_text(encoding="utf-8"))
+    assert row["times_helped"] == 1
+    assert row["_verdict_ids"] == ["advice:same:helped"]
+
+
+def test_same_deterministic_advice_id_is_appended_once_across_processes(tmp_path):
+    ledger = tmp_path / "advice.jsonl"
+    processes = [
+        multiprocessing.Process(target=_log_same_advice_in_process, args=(str(ledger),))
+        for _ in range(4)
+    ]
+    for process in processes:
+        process.start()
+    assert all(code == 0 for code in join_processes(processes))
+    rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["advice_id"] == "advice-same"
 
 
 def test_crash_between_lesson_and_advice_commit_is_safe(tmp_path, monkeypatch):
@@ -166,9 +211,7 @@ def test_concurrent_blueprint_judgments_apply_once(tmp_path, monkeypatch):
     ]
     for process in processes:
         process.start()
-    for process in processes:
-        process.join(timeout=15)
-    assert all(process.exitcode == 0 for process in processes)
+    assert all(code == 0 for code in join_processes(processes))
     loaded = blueprints.get_blueprint("b1")
     assert loaded.times_helped == 1
     assert loaded.verdict_ids == ["task:t1:helped"]
@@ -209,6 +252,7 @@ def test_concurrent_advice_mutations_do_not_lose_updates(tmp_path, monkeypatch):
         thread.start()
     for thread in threads:
         thread.join(timeout=10)
+    assert all(not thread.is_alive() for thread in threads)
     assert errors == []
     rows = advice_log.read_advice(run_id="run-1")
     assert len(rows) == 12
@@ -230,9 +274,7 @@ def test_concurrent_advice_mutations_across_processes(tmp_path, monkeypatch):
     ]
     for process in processes:
         process.start()
-    for process in processes:
-        process.join(timeout=15)
-    assert all(process.exitcode == 0 for process in processes)
+    assert all(code == 0 for code in join_processes(processes))
     rows = advice_log.read_advice(run_id="run-1")
     assert len(rows) == 8
     assert all(row["status"] == "dismissed" for row in rows)

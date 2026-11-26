@@ -1,5 +1,6 @@
 """Focused persistence and promotion regression tests for task #6."""
 
+import contextlib
 import json
 import multiprocessing
 import sqlite3
@@ -185,7 +186,7 @@ def test_failed_reindex_rolls_back_structured_and_fts_tables(tmp_path):
     finally:
         store.close()
 
-    with sqlite3.connect(db_path) as conn:
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("SELECT id FROM lessons").fetchall() == [("L-0001",)]
         assert conn.execute("SELECT lesson_id FROM lesson_fts").fetchall() == [("L-0001",)]
 
@@ -209,7 +210,7 @@ def test_reindex_readers_keep_the_old_snapshot_until_commit(tmp_path):
     def read_old_snapshot():
         try:
             assert paused.wait(timeout=10)
-            with sqlite3.connect(db_path) as conn:
+            with contextlib.closing(sqlite3.connect(db_path)) as conn:
                 observations.append(conn.execute("SELECT id FROM lessons").fetchall())
                 observations.append(
                     conn.execute("SELECT lesson_id FROM lesson_fts").fetchall()
@@ -238,7 +239,7 @@ def test_reindex_readers_keep_the_old_snapshot_until_commit(tmp_path):
     assert not reader.is_alive()
     assert not errors
     assert observations == [[("L-0001",)], [("L-0001",)]]
-    with sqlite3.connect(db_path) as conn:
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM lessons").fetchone() == (30,)
         assert conn.execute("SELECT COUNT(*) FROM lesson_fts").fetchone() == (30,)
 
@@ -291,13 +292,13 @@ def test_candidate_annotation_is_atomic_and_preserves_non_records(tmp_path, monk
     def fail_replace(_src, _dst):
         raise OSError("simulated replace failure")
 
-    monkeypatch.setattr(lesson_store.os, "replace", fail_replace)
-    with pytest.raises(OSError, match="simulated replace failure"):
-        promote.annotate_candidates_file(str(path), {"C-test-0": "L-0001"})
+    with monkeypatch.context() as scoped:
+        scoped.setattr(lesson_store.os, "replace", fail_replace)
+        with pytest.raises(OSError, match="simulated replace failure"):
+            promote.annotate_candidates_file(str(path), {"C-test-0": "L-0001"})
     assert path.read_text(encoding="utf-8") == original
     assert not list(tmp_path.glob(".*.tmp"))
 
-    monkeypatch.undo()
     promote.annotate_candidates_file(str(path), {"C-test-0": "L-0001"})
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "# validation comment"

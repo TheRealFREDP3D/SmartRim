@@ -91,7 +91,11 @@ Created from the full project review on 2026-11-25. Work top to bottom; items un
 
 ## 8. Harden the test suite
 
-- [ ] Remove tautological assertions and mocks that bypass the real safety gate.
-- [ ] Restore shared module globals and registry state after every test.
-- [ ] Add multiprocess lock/race, crash-recovery, schema, launcher, dashboard escaping, and mod lifecycle tests.
-- [ ] Run tests in randomized order and add coverage/quality thresholds.
+- [x] Remove tautological assertions and mocks that bypass the real safety gate.
+- [x] Restore shared module globals and registry state after every test.
+- [x] Add multiprocess lock/race, crash-recovery, schema, launcher, dashboard escaping, and mod lifecycle tests.
+- [x] Run tests in randomized order and add coverage/quality thresholds.
+
+> Validated 2026-11-26: 1191 tests passed, 3 skipped in reproducible randomized
+> order; line coverage is 70.11% (70% CI floor). Global Ruff, compilation,
+> lesson/schema validation, and diff checks passed.

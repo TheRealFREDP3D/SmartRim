@@ -14,7 +14,7 @@ def test_run_arm_requires_live_reflex_execution(monkeypatch):
     assert monitor._run_arm() == "off"
 
 
-def test_urgent_advice_auto_pause_matches_reflex_mode(tmp_path, monkeypatch):
+def test_urgent_advice_ledger_metadata_matches_reflex_mode(tmp_path, monkeypatch):
     ledger = tmp_path / "advice.jsonl"
     monkeypatch.setattr(advice_log, "ADVICE_FILE", str(ledger))
     monkeypatch.setattr(monitor, "RUN_ID", "run-metrics")

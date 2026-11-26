@@ -616,29 +616,62 @@ class TestReflexActor(unittest.TestCase):
         actor.evaluate(gs["alerts"], {}, gs)
         self.assertEqual(len(self._read_actions()), 1)
 
-    def test_live_mode_executes_draft(self):
+    def test_live_mode_executes_draft_through_real_dispatcher(self):
+        from unittest import mock
+
+        from smartrim import config, counselor, mcp_client, registry
+
         self.env.set(REFLEX_KILL="0", REFLEX_DRY_RUN="0", REFLEX_PAUSE="0")
-        counselor = _FakeCounselor()
+        tools = [
+            {"name": "say", "inputSchema": {"type": "object", "properties": {
+                "text": {"type": "string"}}}},
+            {"name": "draft", "inputSchema": {"type": "object", "properties": {
+                "action": {"type": "string"}, "ids": {"type": "string"}}}},
+            {"name": "order_pawn", "inputSchema": {"type": "object", "properties": {}}},
+        ]
+        reg = registry.CapabilityRegistry(
+            tools=tools, policy={"allow": ["say", "draft", "order_pawn"], "forbid": []}
+        )
+        raw_calls = []
+
+        def raw_call(_self, name, arguments=None):
+            raw_calls.append((name, arguments or {}))
+            return {"ok": True}
+
         actor = ReflexActor(run_id="test-run", actions_file=self.actions_file,
                             human_action_file=self.human_file, lock_file=self.lock_file,
                             pause_file=self.pause_file, counselor_mod=counselor)
         gs = {
-            "colonists": [{"id": f"Human{i}", "name": f"C{i}", "health": 100, "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]} for i in range(6)],
+            "colonists": [{"id": f"Human{i}", "name": f"C{i}", "health": 100,
+                           "job": "Hunter", "downed": False, "topSkills": ["Shooting 8"]}
+                          for i in range(6)],
             "alerts": [{"label": "Raid incoming!", "category": "game_alert"}],
             **_INFRA_PRESENT,
         }
-        results = actor.evaluate(gs["alerts"], {}, gs)
+        with mock.patch.object(registry, "_DEFAULT", reg), \
+                mock.patch.object(mcp_client.McpClient, "_call_tool_raw", raw_call):
+            results = actor.evaluate(gs["alerts"], {}, gs)
+
         self.assertEqual(len(results), 1)
-        r = results[0]
-        self.assertFalse(r["dry_run"])
-        self.assertTrue(r["executed"])
-        self.assertEqual(counselor.calls[0][0], "say")
-        self.assertEqual(counselor.calls[1][0], "draft")
-        self.assertEqual(set(counselor.calls[1][1]), {f"Human{i}" for i in range(6)})
+        self.assertTrue(results[0]["executed"])
+        self.assertFalse(results[0]["dry_run"])
+        self.assertEqual([name for name, _args in raw_calls], ["say", "draft"])
+        draft_args = raw_calls[1][1]
+        self.assertEqual(draft_args["action"], "draft")
+        self.assertEqual(set(draft_args["ids"].split(",")), {f"Human{i}" for i in range(6)})
+
+        correlation_id = results[0]["correlation_id"]
+        central_path = config.actions_file()
+        self.assertIsNotNone(central_path)
+        with open(central_path, encoding="utf-8") as handle:
+            central = [json.loads(line) for line in handle if line.strip()]
+        self.assertEqual([(row["tool"], row["actor"]) for row in central],
+                         [("say", "reflex"), ("draft", "reflex")])
+        self.assertTrue(all(row["correlation_id"] == correlation_id for row in central))
         recs = self._read_actions()
         self.assertEqual(len(recs), 1)
-        self.assertEqual(recs[0]["executed"], True)
-        self.assertEqual(recs[0]["dry_run"], False)
+        self.assertTrue(recs[0]["executed"])
+        self.assertFalse(recs[0]["dry_run"])
 
     def _live_actor(self, counselor):
         return ReflexActor(run_id="test-run", actions_file=self.actions_file,
@@ -1120,6 +1153,7 @@ class TestEnsureFoodSupply(unittest.TestCase):
         results = self._run_food(counselor)
         self.assertTrue(results[0]["executed"])
         self.assertIn(("start_food_zone",), counselor.calls)
+        self.assertNotIn("reason", self._audit()[-1])
 
     def test_no_stove_or_campfire_records_reason(self):
         counselor = _FakeCounselor()
@@ -1139,14 +1173,6 @@ class TestEnsureFoodSupply(unittest.TestCase):
         self.assertEqual(self._audit()[-1]["reason"], "list_zones failed: boom")
         self.assertNotIn(("start_food_zone",), counselor.calls)
         self.assertEqual(self.ran, [])
-
-    def test_reason_absent_when_executed(self):
-        counselor = _FakeCounselor()
-        counselor.zone_list = []
-        counselor.start_food_zone_result = (True, "growing zone created")
-        self.cooking_run = {"ok": True, "executed": True, "detail": "bill added"}
-        self._run_food(counselor)
-        self.assertNotIn("reason", self._audit()[-1])
 
     def test_enemies_alert_matches_draft_and_focus_fire(self):
         actions = {a.id: a for a in load_reflex_actions()}

@@ -868,14 +868,19 @@ class TestDispatchPlan:
                                 dry_run=False, kill=False)
         assert board[0].status == tasks.STATUS_EXPIRED
 
-    def test_human_recent_default_reads_the_gate(self):
-        # The default path resolves the human-action window; with no action
-        # logged it must be False (not an error).
+    def test_human_recent_default_reads_the_gate(self, monkeypatch, tmp_path):
+        human_file = tmp_path / "human.json"
+        human_file.write_text(
+            json.dumps({"timestamp": datetime.now().isoformat()}), encoding="utf-8"
+        )
+        monkeypatch.setattr(config, "HUMAN_ACTION_FILE", str(human_file))
         reg = _registry()
+        client = FakeClient()
         rows = tasks.dispatch_plan(self._board("add_bill"), registry=reg,
-                                   client=FakeClient(), dry_run=False, kill=False)
-        assert rows[0]["skipped_reason"] is None
-        assert rows[0]["executed"] is True
+                                   client=client, dry_run=False, kill=False)
+        assert client.calls == []
+        assert rows[0]["skipped_reason"] == "human_window"
+        assert rows[0]["executed"] is False
 
 
 class TestActionVocabulary:

@@ -967,7 +967,7 @@ def _lesson_edit_form(row):
     trigger = row.get("trigger") or {}
     if not isinstance(trigger, dict):
         trigger = {}
-    statuses = ["active", "needs_review", "retired", "draft"]
+    statuses = ["active", "needs_review", "retired"]
     current_status = str(row.get("status") or "active")
     with st.form(key=f"lesson-edit-{lesson_id}"):
         st.caption("Editing rewrites memory/lessons.jsonl. The id, the outcome "

@@ -28,9 +28,9 @@ def _work_calls(fake):
     return [args for name, args in fake.calls if name == "set_work_priority"]
 
 
-def test_every_colonist_gets_the_baseline():
+def test_every_colonist_gets_the_baseline(monkeypatch):
     fake = _FakeCounselor({"Construction": 8, "Research": 5})
-    work_types.counselor._call = fake
+    monkeypatch.setattr(work_types.counselor, "_call", fake)
     ok, detail, count = work_types.ensure_work_types([_colonist()])
     assert ok
     # Seven universal work types plus the two safety nets.
@@ -39,21 +39,21 @@ def test_every_colonist_gets_the_baseline():
     assert "Construction" in {args["workType"] for args in _work_calls(fake)}
 
 
-def test_a_skill_gated_type_is_given_when_competent():
+def test_a_skill_gated_type_is_given_when_competent(monkeypatch):
     fake = _FakeCounselor({"Medicine": 8})
-    work_types.counselor._call = fake
+    monkeypatch.setattr(work_types.counselor, "_call", fake)
     work_types.ensure_work_types([_colonist()])
     assert any(args["workType"] == "Doctor" for args in _work_calls(fake))
 
 
-def test_a_skill_gated_type_is_withheld_when_incompetent():
+def test_a_skill_gated_type_is_withheld_when_incompetent(monkeypatch):
     fake = _FakeCounselor({"Medicine": 1})
-    work_types.counselor._call = fake
+    monkeypatch.setattr(work_types.counselor, "_call", fake)
     work_types.ensure_work_types([_colonist()])
     assert not any(args["workType"] == "Doctor" for args in _work_calls(fake))
 
 
-def test_an_unknown_work_type_does_not_fail_the_rest():
+def test_an_unknown_work_type_does_not_fail_the_rest(monkeypatch):
     class Refusing(_FakeCounselor):
         def __call__(self, name, args=None):
             if name == "set_work_priority" and args.get("workType") == "Flick":
@@ -62,16 +62,16 @@ def test_an_unknown_work_type_does_not_fail_the_rest():
             return super().__call__(name, args)
 
     fake = Refusing({"Construction": 8})
-    work_types.counselor._call = fake
+    monkeypatch.setattr(work_types.counselor, "_call", fake)
     ok, detail, count = work_types.ensure_work_types([_colonist()])
     assert ok
     assert count == len(work_types.ALWAYS) + len(work_types.SAFETY) - 1
     assert "refused" in detail
 
 
-def test_no_colonists_is_a_clean_failure():
+def test_no_colonists_is_a_clean_failure(monkeypatch):
     fake = _FakeCounselor({})
-    work_types.counselor._call = fake
+    monkeypatch.setattr(work_types.counselor, "_call", fake)
     ok, detail, count = work_types.ensure_work_types([])
     assert not ok
     assert "no colonists" in detail

@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import time
 import uuid
 from datetime import datetime
 
@@ -40,7 +41,18 @@ def atomic_write_text(path, content: str) -> None:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        # Windows readers can briefly deny delete-sharing while they parse the
+        # previous complete file. Retry the atomic replace instead of failing a
+        # serialized writer or falling back to an in-place truncating write.
+        deadline = time.monotonic() + 2.0
+        while True:
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
     finally:
         with contextlib.suppress(OSError):
             os.remove(tmp)
@@ -55,6 +67,7 @@ def atomic_append_jsonl(path, record) -> None:
     """Append one complete JSONL record under a cross-process lock."""
     from smartrim.file_lock import exclusive_lock
 
+    path = os.fspath(path)
     line = json.dumps(record, default=str, sort_keys=True) + "\n"
     with exclusive_lock(path + ".lock", timeout=5):
         existing = ""

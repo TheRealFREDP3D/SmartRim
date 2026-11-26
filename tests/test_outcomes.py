@@ -12,7 +12,6 @@ class TestOutcomes(unittest.TestCase):
         self.orig_advice = advice_log.ADVICE_FILE
         self.orig_lessons = outcomes.LESSONS_FILE
         advice_log.ADVICE_FILE = os.path.join(self.tmp, "advice.jsonl")
-        outcomes.ADVICE_FILE = advice_log.ADVICE_FILE
         outcomes.LESSONS_FILE = os.path.join(self.tmp, "lessons.jsonl")
         # seed one lesson
         lesson = {"id": "L-0001", "title": "t", "trigger": {"phases": [], "threats": [], "resources": []},
@@ -31,7 +30,6 @@ class TestOutcomes(unittest.TestCase):
 
     def tearDown(self):
         advice_log.ADVICE_FILE = self.orig_advice
-        outcomes.ADVICE_FILE = self.orig_advice
         outcomes.LESSONS_FILE = self.orig_lessons
         import shutil
         shutil.rmtree(self.tmp, ignore_errors=True)

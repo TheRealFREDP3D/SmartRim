@@ -255,7 +255,7 @@ def save_board(tasks, run_id=None) -> str | None:
         return None
     payload = {"version": 1, "updated_at": _now(),
                "tasks": [task.to_dict() for task in tasks]}
-    with exclusive_lock(path + ".lock", timeout=5):
+    with exclusive_lock(path + ".lock", timeout=30):
         action_controls.atomic_write_json(path, payload)
     return path
 

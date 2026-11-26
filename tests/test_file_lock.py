@@ -98,7 +98,7 @@ def test_monitor_startup_failure_releases_process_lock(monkeypatch):
     monkeypatch.setattr(monitor, "configure_observe_only", lambda: False)
     monkeypatch.setattr(monitor, "_acquire_lock", lambda: True)
     monkeypatch.setattr(monitor, "RUN_ID", "run-lock-cleanup")
-    monkeypatch.setattr(monitor, "shutdown_background", lambda: None)
+    monkeypatch.setattr(monitor, "shutdown_background", lambda **kwargs: None)
     monkeypatch.setattr(monitor, "clear_active_run", lambda **kwargs: None)
     monkeypatch.setattr(monitor, "_release_lock", lambda: released.append(True))
 

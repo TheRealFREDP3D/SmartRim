@@ -822,8 +822,10 @@ def main(argv=None):
         from smartrim.lesson_store import SqliteLessonStore
 
         store = SqliteLessonStore()
-        store.reindex()
-        store.close()
+        try:
+            store.reindex()
+        finally:
+            store.close()
     elif cmd == "verify-facts":
         import yaml
 

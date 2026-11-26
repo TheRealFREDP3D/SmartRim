@@ -10,7 +10,8 @@ from unittest import mock
 
 import pytest
 
-from smartrim import config, timelapse
+from smartrim import config, mcp_client, registry, timelapse
+from smartrim.registry import CapabilityRegistry
 
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -27,8 +28,6 @@ class FakeClient:
         self.calls = []
         self.screenshot_effect = None
         self.screenshot_mode = "ok"
-        self.window_dry_run = False
-        self.speed_dry_run = False
         self.fail_status = False
 
     def call_tool(self, name, arguments=None):
@@ -54,14 +53,10 @@ class FakeClient:
                 return {"path": str(self.source.parent / "missing.png")}
             return {"path": str(self.source)}
         if name == "window_action":
-            if self.window_dry_run:
-                return {"ok": False, "dry_run": True, "error": "window_action policy"}
             index = arguments["index"]
             self.windows = [window for window in self.windows if window.get("index") != index]
             return {"ok": True, "closed": index}
         if name == "set_speed":
-            if self.speed_dry_run:
-                return {"ok": False, "dry_run": True, "error": "set_speed policy"}
             if arguments["action"] == "pause":
                 self.status.update(paused=True, timeSpeed="Paused")
             else:
@@ -75,7 +70,37 @@ class FakeClient:
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     fake = FakeClient(tmp_path)
-    monkeypatch.setattr("smartrim.mcp_client.McpClient", lambda *args, **kwargs: fake)
+    policy_registry = CapabilityRegistry(
+        tools=[
+            {
+                "name": "set_speed",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"action": {"type": "string"}},
+                    "required": ["action"],
+                },
+            },
+            {
+                "name": "window_action",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "index": {"type": "integer"},
+                        "close": {"type": "boolean"},
+                    },
+                    "required": ["index", "close"],
+                },
+            },
+        ],
+        policy={"allow": ["set_speed", "window_action"], "forbid": []},
+    )
+    fake.registry = policy_registry
+    monkeypatch.setattr(registry, "get_default", lambda: policy_registry)
+    monkeypatch.setattr(
+        mcp_client.McpClient,
+        "_call_tool_raw",
+        lambda _self, name, arguments=None: fake.call_tool(name, arguments),
+    )
     return fake
 
 
@@ -299,27 +324,28 @@ def test_concurrent_index_appends_are_serialized():
 
 
 def test_cleanup_respects_dry_run_gate_and_reports_failure(client):
-    client.speed_dry_run = True
+    client.registry.allow.discard("set_speed")
     client.screenshot_effect = lambda fake: fake.status.update(paused=True, timeSpeed="Paused")
 
     result = timelapse.capture("run-policy", label="gated")
 
     assert result["ok"] is True
-    assert "set_speed policy" in result["cleanup_error"]
+    assert "set_speed did not execute" in result["cleanup_error"]
     assert client.status["paused"] is True
-    assert _calls(client, "set_speed") == [{"action": "unpause"}]
+    assert _calls(client, "set_speed") == []
 
 
 def test_window_cleanup_failure_does_not_skip_time_restoration(client):
-    client.window_dry_run = True
+    client.registry.allow.discard("window_action")
     client.screenshot_effect = _disturb_screenshot
 
     result = timelapse.capture("run-policy", label="window-gated")
 
     assert result["ok"] is True
-    assert "window_action policy" in result["cleanup_error"]
+    assert "window_action did not execute" in result["cleanup_error"]
     assert client.status["paused"] is False
     assert len(client.windows) == 1
+    assert _calls(client, "window_action") == []
     assert _calls(client, "set_speed") == [{"action": "unpause"}]
 
 

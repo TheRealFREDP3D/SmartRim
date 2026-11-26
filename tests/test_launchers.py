@@ -222,6 +222,20 @@ def test_root_launcher_inventory_and_portable_paths():
             assert "cd --" in text
 
 
+def test_posix_launchers_are_executable_in_git():
+    result = subprocess.run(
+        ["git", "ls-files", "-s", "*.sh"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    rows = [line for line in result.stdout.splitlines() if line.strip()]
+    assert rows
+    assert all(line.startswith("100755 ") for line in rows)
+
+
 @pytest.mark.skipif(PWSH is None, reason="PowerShell is not installed")
 def test_all_powershell_launchers_parse():
     command = """
@@ -418,6 +432,30 @@ def test_monitor_startup_lock_is_cleaned_on_abort(tmp_path, shell):
     result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env, input_text="n\n")
     assert result.returncode == 1, result.stdout + result.stderr
     assert not (repo / "runtime" / "control" / "monitor.startup.lock").exists()
+
+
+@pytest.mark.parametrize("shell", ["powershell", "sh"])
+def test_monitor_child_immediate_exit_cleans_pid_and_startup_lock(tmp_path, shell):
+    if shell == "powershell" and (PWSH is None or os.name != "nt"):
+        pytest.skip("Windows PowerShell is not available")
+    if shell == "sh" and BASH is None:
+        pytest.skip("Bash is not installed")
+    suffix = ".ps1" if shell == "powershell" else ".sh"
+    script = f"start-monitor{suffix}"
+    repo = _stub_repo(tmp_path, script)
+    _write(repo / "src" / "smartrim" / "monitor.py", "raise SystemExit(7)\n")
+    env = _environment(repo, tmp_path / "unused.json")
+    with _mcp_server() as mcp_url:
+        arguments = (
+            ["-Force", "-McpUrl", mcp_url]
+            if shell == "powershell"
+            else ["--force", "--mcp-url", mcp_url]
+        )
+        result = _run(shell, repo / script, arguments, cwd=tmp_path, env=env)
+    assert result.returncode == 1, result.stdout + result.stderr
+    control = repo / "runtime" / "control"
+    assert not (control / "monitor.pid").exists()
+    assert not (control / "monitor.startup.lock").exists()
 
 
 @pytest.mark.parametrize("shell", ["powershell", "sh"])

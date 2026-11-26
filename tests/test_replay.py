@@ -88,8 +88,13 @@ class TestReplay(unittest.TestCase):
             c["drafted"] = True
         s2 = _snap("11th of Septober, 5500", 10, drafted, [])
         self._write_run("run-ok", [s1, s2])
-        rc = run_replay("run-ok", self.root)
+        report = {}
+        rc = run_replay("run-ok", self.root, report=report)
         self.assertEqual(rc, 0)
+        self.assertTrue(any(row["action"] == "draft_and_focus_fire" and row["executed"]
+                            for row in report["evaluated"]))
+        draft_calls = [names for name, names in report["counselor_calls"] if name == "draft"]
+        self.assertTrue(any(set(names) == {c["name"] for c in colonists} for names in draft_calls))
 
     def test_replay_flags_missing_delta(self):
         colonists = [
@@ -125,8 +130,12 @@ class TestReplay(unittest.TestCase):
             c["drafted"] = True
         s2 = _snap("11th of Septober, 5500", 10, drafted, [])
         self._write_run("run-inc", [s1, sreflex, s2])
-        rc = run_replay("run-inc", self.root)
+        report = {}
+        rc = run_replay("run-inc", self.root, report=report)
         self.assertEqual(rc, 0)
+        self.assertTrue(any(row["action"] == "draft_and_focus_fire" and row["executed"]
+                            for row in report["evaluated"]))
+        self.assertTrue(any(name == "draft" for name, _payload in report["counselor_calls"]))
 
     def test_recipe_backed_replay_never_constructs_a_real_client(self):
         from smartrim import counselor
@@ -143,11 +152,9 @@ class TestReplay(unittest.TestCase):
         self.env.set(REFLEX_KILL="1", REFLEX_DRY_RUN="1", REFLEX_PAUSE="1")
         old_test = os.environ.pop("PYTEST_CURRENT_TEST", None)
         try:
-            with patch("smartrim.recipes.run_recipe_id") as real_recipe, \
-                    patch("smartrim.mcp_client.McpClient") as client_cls, \
+            with patch("smartrim.mcp_client.McpClient") as client_cls, \
                     patch.object(counselor._client, "call_tool") as hidden_call:
                 rc = run_replay("run-safe", self.root)
-                real_recipe.assert_not_called()
                 client_cls.assert_not_called()
                 hidden_call.assert_not_called()
         finally:

@@ -21,6 +21,15 @@ def test_core_dependencies_and_package_assets_are_declared():
     ]
 
 
+def test_randomized_order_and_coverage_floor_are_configured():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dev = set(project["project"]["optional-dependencies"]["dev"])
+    assert "pytest-randomly" in dev
+    assert "pytest-cov" in dev
+    assert "--randomly-seed=20261126" in project["tool"]["pytest"]["ini_options"]["addopts"]
+    assert project["tool"]["coverage"]["report"]["fail_under"] >= 70
+
+
 def test_smartrim_data_dir_overrides_checkout_root(tmp_path):
     env = dict(os.environ)
     env["SMARTRIM_DATA_DIR"] = str(tmp_path)

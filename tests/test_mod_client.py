@@ -58,6 +58,7 @@ def test_execute_plan_sends_correlation_id_once(monkeypatch):
     client = mod_client.ModClient(delay=0, token="test-token")
     client.execute_plan([{"tool": "build", "arguments": {"def": "Bed"}}],
                         correlation_id="plan-1")
+    assert len(calls) == 1
     assert calls[0]["params"]["correlationId"] == "plan-1"
     assert calls[0]["params"]["actions"] == [{"tool": "build", "arguments": {"def": "Bed"}}]
 

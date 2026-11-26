@@ -104,6 +104,23 @@ jobs:
           .wheel-venv/bin/python -m smartrim.situation validate
           .wheel-venv/bin/python -m smartrim.schema_validation
 
+  quality:
+    name: randomized tests + coverage threshold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: python -m ruff check
+      - name: Run randomized suite with coverage floor
+        run: python -m pytest --cov=smartrim --cov-report=term-missing
+
   mod-build:
     name: C# mod build with RimWorld reference assemblies
     runs-on: windows-latest
