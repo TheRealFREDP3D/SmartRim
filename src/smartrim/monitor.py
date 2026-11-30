@@ -514,6 +514,8 @@ def _release_lock(path=None):
 
 def run_length_reached(days_passed: int, run_days: int | None = None) -> bool:
     run_days = RUN_DAYS if run_days is None else run_days
+    if not run_days or run_days <= 0:
+        return False
     return days_passed is not None and days_passed >= run_days
 
 
