@@ -28,6 +28,13 @@ namespace SmartRimMod
 
             listing.CheckboxLabeled("Enable HTTP Server (applies after reload)", ref Settings._serverEnabled);
 
+            listing.GapLine();
+            listing.Label($"Window Transparency: {Settings.WindowTransparency:P0}");
+            Settings.WindowTransparency = listing.Slider(Settings.WindowTransparency, 0f, 1f);
+
+            listing.GapLine();
+            listing.Label("Adjust window transparency (0 = opaque, 1 = fully transparent)");
+            
             listing.End();
         }
     }

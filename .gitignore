@@ -12,6 +12,7 @@ build/
 # Disposable runtime state: control/ plus one directory per run.
 # Everything here may be deleted; durable knowledge lives in memory/.
 runtime/
+backups/
 
 # Legacy runtime locations (pre-runtime/), kept so old trees stay ignored.
 memory/monitor.log
@@ -40,6 +41,9 @@ memory/wiki/raw/
 # Derived lesson query index and cross-process lesson lock; rebuild/remove safely.
 memory/lessons.sqlite
 memory/*.lock
+memory/archive/**/*.sqlite
+memory/archive/**/*.lock
+memory/archive/**/snapshots_archive_*/
 *.zip
 
 # Python coverage output
@@ -69,9 +73,11 @@ AGENTS.md
 TODO.md
 /.github/skills
 /.docs
+/.codacy/cli.sh
 # RimWorld mod build artifacts
 SmartRimMod/obj/
 SmartRimMod/Assemblies/SmartRimMod.dll
 SmartRimMod/Assemblies/SmartRimMod.pdb
 SmartRimMod/Assemblies/Newtonsoft.Json.dll
 
+/docs/modules

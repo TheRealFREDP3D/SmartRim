@@ -2,95 +2,79 @@
 
 ## The premise
 
-Hand-written rules cannot anticipate an emergent simulation. Lessons extracted
-from a *finished run* — with the evidence still on disk — generalize better,
-because they were never written to fit a situation the author imagined.
+Hand-written rules cannot anticipate an emergent simulation. Lessons extracted from finished runs — with evidence still on disk — can generalize better, because they are grounded in what actually happened. But learning is only useful when attribution is trustworthy.
 
-That is the whole learning loop, and it is the project's central claim.
+The v0.5.0 milestone makes that loop explicit: **play captures facts, debrief writes lessons, promotion activates memory**.
+
+## Memory reset (2026-11-27)
+
+Pre-v0.5.0 memory was archived to `memory/archive/pre-v0.5.0-2026-11-27/`. The active lesson store was reset intentionally:
+
+- `memory/lessons.jsonl` — **empty** (clean foundation)
+- Archived: 84 lessons (53 active, 27 needs_review, 4 retired) plus legacy memory docs/artifacts
+- Kept: `memory/wiki/`, `memory/capabilities/`, `memory/capability_policy.yaml`, `memory/blueprints/`
+
+The reset avoids carrying noisy/legacy lessons into the new evidence-backed learning model.
 
 ## Where knowledge lives
 
 | Store | Contents | Fate |
 |---|---|---|
-| `memory/lessons.jsonl` | 79 lessons, each with a trigger (phase, threats, resources, difficulty, storyteller, biome), a recommendation, a rationale, source runs, confidence, and times applied/helped/failed | committed, diffable |
-| `memory/lessons.sqlite` | Derived FTS5 index over the JSONL | derived, deletable |
-| `memory/wiki/*.md` | 204 cleaned RimWorld wiki pages for grounding | committed |
-| `memory/phases.md` | The evaluation protocol and phase notes | committed |
-| `memory/capabilities/` | The skill set as data | committed |
+| `memory/lessons.jsonl` | Durable lessons with trigger, recommendation, rationale, evidence/provenance, confidence, status | committed, git-reviewed |
+| `memory/lessons.sqlite` | Derived FTS5 index | derived, deletable |
+| `memory/wiki/*.md` | Cleaned RimWorld wiki pages for grounding | committed |
+| `memory/capabilities/` | Reflex config, policy overlay, recipes, pending/rejected proposals | committed |
+| `runtime/<run>/` | Snapshots, alerts, advice, actions, tasks, debriefs, candidates — evidence | disposable |
+| `runtime/archive/` | Archived runs | disposable/local archive |
 
-Nothing learned lives in `runtime/`: that is evidence, and evidence is
-disposable.
+## The v0.5.0 learning loop (target)
 
-## The loop, step by step
+### During play — capture facts
+1. **Observe.** Poll state, write snapshots, classify situation, compute snapshot diffs.
+2. **Propose.** Counselor emits a yellow candidate (YELLOW ALERT, TTL). Candidate includes `advice_id`, trigger, evidence, linked lessons, severity.
+3. **Player triage.** Player accepts -> red active task (player action engaged, reported to Active Tasklist + metadata), or rejects/ignores -> dismissed/expired.
+4. **Track.** Active task remains visible in game UI and machine-readable metadata. Planner/player share a unified task model.
+5. **Detect resolution.** Counselor detects likely improvement from snapshot delta/rules; marks task `verify_pending`.
+6. **Human fact-check.** Player rates: Yes / No / Not sure / Later. Rating is stored as evidence linked to `advice_id/task_id/run`.
+7. **No live lesson mutation.** Play records evidence; it does not directly promote lessons.
 
-1. **Observe.** Each poll writes a snapshot and classifies a situation
-   (`situation.build_situation()` → phase, difficulty, storyteller, biome,
-   food days, medicine, colonist count, threats, resources).
-2. **Advise.** `situation.rank_actions()` ranks alerts by severity, builds a
-   mini-situation per threat, retrieves matching lessons, and emits ranked
-   actions with `lesson_id` links. Every advice record goes to
-   `advice.jsonl` with the run id, trigger, severity, situation and actions.
-3. **Act.** The reflex layer (and, optionally, the planner) executes what the
-   advice ranked — or refuses, and records why.
-4. **Debrief.** At run end, `debrief_bundle.py` assembles a compact AI-ready
-   bundle: the run's snapshots, advice, actions, alerts and the end marker.
-5. **Learn.** `debrief_llm.py` asks a local model to extract root-cause lessons
-   from that bundle; each candidate is schema-validated, then merged into
-   `lessons.jsonl` with its source run recorded. `pipeline.run_pipeline()` is the
-   one command that runs steps 4 and 5 end to end; `promote.promote_rule_based()`
-   only ever lands a candidate as `needs_review`, never `active`.
-6. **Update confidence.** `outcomes.close_outcomes()` matches advice records to
-   what actually happened next (on the day roll) and adjusts each lesson's
-   helped/failed counters, which feed retrieval ranking.
-   `tasks.close_board_outcomes()` judges finished planner tasks at the same call
-   site — *helped* only when the sidecar actually ran the action, *failed* when
-   the task exhausted its attempts — and routes them through
-   `outcomes.apply_verdict()`, the same helper, so a lesson's confidence means
-   the same thing whichever layer earned it. A gap that cleared because the
-   human fixed it is recorded but teaches nothing.
-7. **Sweep.** `advice_log.expire_stale()` ages out records that can no longer be
-   judged (in-game days preferred, then wall-clock) so stale advice stops
-   polluting the next bundle. The planner's task expiry uses the *same*
-   thresholds, by calling the same function.
+### At debrief — synthesize lessons
+1. **Bundle.** Build debrief bundle with snapshots, alerts, advice lifecycle, player decisions, ratings, diffs, actions, outcomes, end marker.
+2. **Analyze.** LLM/debrief pipeline synthesizes candidate lessons with evidence citations.
+3. **Validate.** Schema/quality checks; candidates land as `needs_review`.
+4. **Promote.** Human review promotes valid candidates to `memory/lessons.jsonl`.
+5. **Retrieve.** Future runs retrieve lessons by trigger/context and rank by verified evidence/confidence.
 
-## Lesson shape
+## Evidence model (what makes learning trustworthy)
 
-```json
-{
-  "id": "L-0019",
-  "title": "Medical treatment without medical bed",
-  "trigger": {
-    "phases": ["early_survival", "stabilization"],
-    "threats": ["medical_untreated", "colonist_injured"],
-    "resources": [], "difficulty": [], "storyteller": [], "biome": []
-  },
-  "recommendation": "Set a bed to medical early. Keep doctor assigned and medicine stocked.",
-  "rationale": "Session 4 Day 6: 'Medical treatment needed' despite 30 medicine.",
-  "source": ["session-4.md", "session-5.md"],
-  "confidence": 0.3,
-  "times_applied": 6, "times_helped": 0, "times_failed": 0,
-  "status": "active", "tags": ["medical", "early_game"],
-  "source_runs": ["session-4", "session-5", "current-run"],
-  "last_updated": "2026-10-31"
-}
-```
+| Signal | Meaning | Learning value |
+|---|---|---|
+| Advice generated | Counselor noticed something | Weak context only |
+| Player accepted (red active) | Player judged it worth tracking | Intent signal |
+| Action verified / state changed | Something actually happened | Execution signal |
+| Player rated Yes | Helpful and related | Strong positive attribution evidence |
+| Player rated Partly | Somewhat helpful | Weak positive evidence |
+| Player rated No / Unrelated | Not helpful or not causal | Counter-evidence / no positive credit |
+| Player rated Not sure / Later | Unknown | Neutral, no confidence penalty |
 
-Retrieval is trigger-based first, with semantic search as an optional boost. A
-lesson that has never helped is still retrievable — but it ranks below one that
-has, and a lesson that keeps failing is exactly what a human should see when
-reviewing the store.
+The key rule: **never confidently learn from an outcome the system cannot explain**.
 
-## Grounding
+## Current implementation status
 
-204 wiki pages are cached locally so the agent's advice can cite mechanics
-(`smartrim.wiki fetch/convert`). The registry's tool descriptions and the
-capability catalog are the *runtime* grounding; the wiki is the *reference*
-grounding. Neither requires network access at poll time.
+### Implemented now
+- Advice log with `advice_id`, status, outcome fields, linked lessons (`advice_log.py`).
+- Heuristic outcome closure (`outcomes.py`) and debrief/pipeline/candidate promotion flow.
+- Mod advice history window and tasks RPC/UI baseline (2026-11-27).
+- Memory reset completed; `lessons.jsonl` empty and validated.
 
-## Why this is the deliverable, not a feature
+### Planned next (v0.5.0)
+- Stable `advice_id` end-to-end through mod push/history/UI/rating.
+- Unified yellow candidate / red active task lifecycle in mod UI.
+- Player-safe task storage (planner push must not overwrite player-accepted tasks).
+- Resolution detection + Yes/No/Not sure rating prompt.
+- Snapshot-diff early warning.
+- Debrief bundle extended with human fact-check evidence; lesson synthesis at debrief.
 
-The point of SmartRim is not "an agent that plays RimWorld". It is an agent
-whose behaviour is *explainable after the fact*: every recommendation traces to
-a lesson and a snapshot, every action traces to a policy decision, and every
-lesson traces to the run that produced it. The learning loop is what turns a
-session into evidence.
+## Why this is central
+
+The goal is not an agent that emits plausible advice. It is an agent whose memory improves from verified experience: every lesson should trace back to evidence, every rating should be auditable, and every promotion should be reviewable.

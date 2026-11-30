@@ -87,9 +87,11 @@ messages must not contain a bare `${`.
 | `ensure-walls` | allow | Outline wall choke line when the colony has no walls |
 | `ensure-stockpile` | allow | Designate a stockpile when none exists |
 | `ensure-cooking-bill` | allow | Add a forever simple-meal bill to the first stove lacking one |
+| `ensure-freezer` | allow | Create/maintain freezer storage for perishables |
+| `ensure-power` | allow | Place basic power generation (fueled generator path) |
 | `survey-map` | allow | Collect and persist a colony survey (`survey()`'s consumer) |
 
-All five ship `allow` because they were live reflex actions before the capability
+These shipped recipes are `allow` because they were reviewed/promoted capabilities; a recipe written by the tool-maker loop lands as `policy: dry-run` until an operator promotes it.
 store existed; the port preserved behaviour exactly and the audit rows still
 match. A recipe written by the tool-maker loop lands as `policy: dry-run` until an
 operator promotes it.

@@ -54,9 +54,11 @@ READ_METHODS = frozenset({
     "mod.health",
     "time.now",
     "counselor.advice.get",
+    "counselor.advice.history",
     "counselor.feedback.get",
     "reflex.status",
     "counselor.soft_limits",
+    "tasks.get",
 })
 
 
@@ -239,17 +241,39 @@ class ModClient:
             return resp.get("result")
         return None
 
-    def push_advice(self, message: str, source: str = "counselor", tick: int | None = None) -> bool:
-        """Push advice to the mod for display in MainTab."""
-        params = {"message": message, "source": source}
+    def push_advice(self, message: str, source: str = "counselor", tick: int | None = None,
+                    advice_id: str | None = None) -> bool:
+        """Push advice to the mod for display in MainTab/Advice Window."""
+        params: dict[str, Any] = {"message": message, "source": source}
         if tick is not None:
             params["tick"] = tick
+        if advice_id:
+            params["adviceId"] = advice_id
         resp = self.call("counselor.advice.push", params)
         return bool(resp.get("ok"))
 
     def get_advice(self) -> dict[str, Any] | None:
         """Get latest advice from mod."""
         resp = self.call("counselor.advice.get")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def get_advice_history(self, limit: int = 50) -> dict[str, Any] | None:
+        """Get recent advice history from mod."""
+        resp = self.call("counselor.advice.history", {"limit": limit})
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def push_tasks(self, tasks: list[dict[str, Any]], plan: str = "") -> bool:
+        """Push task board to the mod for display in the Tasks tab."""
+        resp = self.call("tasks.push", {"tasks": tasks, "plan": plan})
+        return bool(resp.get("ok"))
+
+    def get_tasks(self) -> dict[str, Any] | None:
+        """Get current task board from mod."""
+        resp = self.call("tasks.get")
         if resp.get("ok"):
             return resp.get("result")
         return None

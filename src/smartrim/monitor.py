@@ -835,11 +835,11 @@ def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
                 actions_str = "; ".join(f"{r.get('action', '?')}" for r in response.recommendations[:3])
                 msg += f" | Advice: {actions_str}"
 
-        _say_visible(client, msg)
-
-        # Log to advice log
+        # Log to advice log and push with a stable shared advice_id
         from smartrim import advice_log
         days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
+        advice_id = advice_log.new_advice_id()
+        _say_visible(client, msg, source="counselor", advice_id=advice_id)
         advice_log.log_advice(
             run_id=RUN_ID,
             snapshot_day=day_label or "unknown",
@@ -851,21 +851,34 @@ def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
                      for i, r in enumerate(response.recommendations)],
             linked_lessons=[],
             auto_paused=False,
+            advice_id=advice_id,
         )
     except Exception as e:
         logger.error(f"counselor apply failed: {e}")
 
 
-def _say_visible(client: SmartRimClient, text: str) -> dict[str, Any]:
+def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
+                 advice_id: str | None = None) -> dict[str, Any]:
     """Send an in-game message without changing player-controlled game speed.
 
     Observe-only mode emits no advice at all. Adviser mode may call ``say``, but
     never unpauses or restores a stale pause state.
+    Also pushes to counselor.advice.push so the independent Advice Window gets it.
+    Every pushed advice gets a stable advice_id for end-to-end traceability.
     """
     if OBSERVE_ONLY:
         return {"shown": False, "reason": "observe_only"}
+    if not advice_id:
+        from smartrim import advice_log
+        advice_id = advice_log.new_advice_id()
     with capability_registry.action_context("monitor"):
-        return client.call_tool("say", {"text": text})
+        result = client.call_tool("say", {"text": text})
+    # Also push to advice history for the continuous advice window
+    with contextlib.suppress(Exception):
+        client.push_advice(text, source=source, advice_id=advice_id)  # best-effort
+    if isinstance(result, dict):
+        result["advice_id"] = advice_id
+    return result
 
 
 # Advice rows from the last daily status that was actually shown in game. The
@@ -1109,6 +1122,12 @@ def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_
         # pre-dispatch board, so task_verdict credits nobody and the retry cap
         # resets every turn.
         _tasks.save_board(board)
+        # Push task board to mod UI (best-effort)
+        try:
+            task_dicts = [t.to_dict() if hasattr(t, "to_dict") else t for t in _tasks.rank(board, limit=30)]
+            client.push_tasks(task_dicts, plan=_tasks.plan_text(board))
+        except Exception:
+            pass
     # Phase 5: a gap with no action has no capability, so ask for one - off the
     # loop, once per gap, and never for a gap we already have a proposal for.
     if _capability_store is not None:
@@ -1178,13 +1197,14 @@ def _auto_event_cause(urgent):
         return None
 
 
-def _log_urgent(client, status_now, conditions, alerts, urgent, day_label):
+def _log_urgent(client, status_now, conditions, alerts, urgent, day_label, advice_id=None):
     from smartrim import advice_log
     situation = "; ".join(a.get("message", "") for a in urgent)
     # Do not re-log an identical urgent situation that is still open for this run
     # (monitor restarts used to duplicate advice records and auto-pause counts).
     try:
-        if advice_log.find_open_duplicate(RUN_ID, situation):
+        existing_id = advice_log.find_open_duplicate(RUN_ID, situation)
+        if existing_id:
             return None
     except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
         logger.debug("find_open_duplicate failed: %s", e)
@@ -1207,6 +1227,7 @@ def _log_urgent(client, status_now, conditions, alerts, urgent, day_label):
         reflex_name=",".join(sorted({a.get("category", "") for a in urgent})),
         auto_paused=not REFLEX_ENABLED,
         event_cause=_auto_event_cause(urgent),
+        advice_id=advice_id,
     )
     return situation
 
@@ -1412,6 +1433,8 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
                 state.urgent_alerts += 1
                 logger.warning(f"{len(alerts)} alert(s) ({len(urgent)} urgent)")
                 # Display the urgent situation in-game via say (all modes).
+                from smartrim import advice_log as _advice_log
+                urgent_advice_id = _advice_log.new_advice_id()
                 try:
                     msg = "URGENT: " + "; ".join(a.get("message", "") for a in urgent)
                     if adviser_acts(OBSERVE_ONLY):
@@ -1421,13 +1444,13 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
                                 msg += " | Advice: " + "; ".join(ac.get("action", "") for ac in actions)
                         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
                             pass
-                    _say_visible(client, msg)
+                    _say_visible(client, msg, advice_id=urgent_advice_id)
                 except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                     logger.error(f"say urgent error: {e}")
                 if adviser_acts(OBSERVE_ONLY):
                     logged = True
                     try:
-                        logged = _log_urgent(client, status_now, conditions, alerts, urgent, current_day) is not None
+                        logged = _log_urgent(client, status_now, conditions, alerts, urgent, current_day, advice_id=urgent_advice_id) is not None
                     except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                         logger.error(f"advice log error: {e}")
                     # With reflex enabled the sidecar handles the threat; pausing

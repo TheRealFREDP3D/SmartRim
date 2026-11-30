@@ -83,8 +83,9 @@ listed in `READ_METHODS`; write methods are attempted once.
 | Native state | `state.architect`, `state.power` | Architect designators and power-grid status |
 | Time | `time.now`, `time.set_speed` | Read game time; pause or unpause |
 | Counselor | `counselor.mode.get`, `counselor.mode.set` | Read or set `off`, `counselor`, or `full_auto` |
-| Counselor | `counselor.advice.push`, `counselor.advice.get` | Push advice to the SmartRim tab or read the latest advice |
-| Counselor | `counselor.feedback`, `counselor.feedback.get` | Record or read `helpful`/`harmful`/`neutral` feedback |
+| Counselor | `counselor.advice.push`, `counselor.advice.get`, `counselor.advice.history` | Push advice with a stable `adviceId`, read latest, or read recent advice history for the continuous Advice Window |
+| Counselor | `counselor.feedback`, `counselor.feedback.get` | Record or read `helpful`/`harmful`/`neutral` feedback (legacy) or v0.5.0 fact-check ratings where supported |
+| Tasks | `tasks.push`, `tasks.get`, `tasks.clear` | Push/read/clear the **planner** task board shown in the mod Tasks tab (Phase 0: replace-all planner snapshot; Phase 1 will make player tasks safe) |
 | UI | `ui.show_message`, `ui.select_pawn`, `ui.highlight_thing` | Display messages and direct in-game attention |
 | Reflex | `reflex.alert`, `reflex.status` | Push a reflex alert or read reflex status |
 | Full-auto | `counselor.execute_plan`, `counselor.soft_limits` | Execute a bounded plan or inspect soft limits |
@@ -263,6 +264,45 @@ Success response:
 Only these two actions are accepted. Unpause restores the player's previous
 speed through `TickManager.TogglePaused()`; arbitrary time speeds are not
 exposed.
+
+## Tasks and advice history
+
+## Terminology (v0.5.0)
+
+- **Advice**: a counselor/planner/reflex message or recommendation. A pushed advice item has a stable `adviceId`.
+- **Candidate**: a proposed advice/task awaiting player triage (yellow, TTL). Phase 0 defines the lifecycle schema; UI/state transitions land in Phase 1+.
+- **Active task**: player-accepted tracked work (red). Counts as player action engaged and must be reported to the active tasklist/metadata.
+- **Fact-check**: player verification prompt after likely resolution (`Yes / No / Not sure / Later`), recorded as evidence for debrief; not a live lesson mutation.
+- **Planner task**: task generated/pushed by the planner board. Current `tasks.push` is a planner snapshot replace (see overwrite risk below).
+
+### `tasks.push`
+
+Params: `tasks` (array, required), `plan` (string, optional). Each task may include
+`id`, `title`/`label`, `category`, `tier`/`priority`, `status`, `evidence`,
+`action`, `rationale`, `done`, `source`.
+
+**Phase 0 behavior/overwrite risk:** this call replaces the mod's current task board (`_tasks.Clear(); _tasks.AddRange(parsed)`). It is safe only as a planner snapshot until Phase 1 splits planner and player/counselor task storage. Do not use it to persist player-accepted active tasks.
+
+### `tasks.get`
+
+No params. Returns `{ "tasks": [...], "count": N, "plan": "...", "lastUpdateTick": N }`.
+
+### `tasks.clear`
+
+No params. Clears the mod task board. **Risk:** clears all tasks, including any future player-accepted items until Phase 1 separates storage.
+
+### `counselor.advice.history`
+
+Params: `limit` (int, default 50, max 100). Returns
+`{ "entries": [{ "adviceId", "message", "source", "tick", "timestamp" }], "total": N }`.
+
+### `counselor.advice.push`
+
+Params: `message` (string, required), `source` (string, optional), `tick` (int, optional), `adviceId` (string, optional; `advice_id` also accepted). Returns `{ "pushed": true, "adviceId": "..." }`. If `adviceId` is omitted, the mod generates one.
+
+### `counselor.advice.get`
+
+No params. Returns `{ "adviceId", "message", "source", "tick" }`.
 
 ## Tool-style adapter
 

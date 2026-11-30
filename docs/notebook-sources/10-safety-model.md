@@ -64,6 +64,10 @@ What the model cannot do:
 - write to the board, the advice log or the audit log (the monitor and the
   domain modules are the only writers).
 
+## v0.5.0 learning boundary
+
+Human fact-checks (Yes/No/Not sure/Later) are evidence captured during play. They must **not** directly mutate durable lesson confidence or promote lessons live. Lesson synthesis happens at debrief/bundle analysis; promotion remains human-gated. This prevents noisy real-time attribution from poisoning memory.
+
 ## The second layer inside the SmartRim mod
 
 The SmartRim mod applies its own bearer-token authorization, counselor-mode checks,

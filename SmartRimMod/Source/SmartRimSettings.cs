@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using RimWorld;
 using System.Collections.Generic;
+using UnityEngine;
 using Verse;
 
 namespace SmartRimMod
@@ -9,6 +10,7 @@ namespace SmartRimMod
     {
         private string _counselorMode = "off";
         internal bool _serverEnabled = true;
+        private float _windowTransparency = 0.5f; // 50% default
         private Dictionary<string, string> _mapCounselorModes = new Dictionary<string, string>();
         private Dictionary<string, string> _mapCachedSummaries = new Dictionary<string, string>();
         private Dictionary<string, long> _mapSummaryTicks = new Dictionary<string, long>();
@@ -25,11 +27,18 @@ namespace SmartRimMod
             set => _serverEnabled = value;
         }
 
+        public float WindowTransparency
+        {
+            get => _windowTransparency;
+            set => _windowTransparency = Mathf.Clamp01(value);
+        }
+
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Values.Look(ref _counselorMode, "counselorMode", "off");
             Scribe_Values.Look(ref _serverEnabled, "serverEnabled", true);
+            Scribe_Values.Look(ref _windowTransparency, "windowTransparency", 0.5f);
             
             Scribe_Collections.Look(ref _mapCounselorModes, "mapCounselorModes", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref _mapCachedSummaries, "mapCachedSummaries", LookMode.Value, LookMode.Value);

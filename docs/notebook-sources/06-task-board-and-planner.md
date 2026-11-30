@@ -118,6 +118,10 @@ Plan: 1. Food supply under 2 days; 2. No beds on map — build beds for colonist
 When the board is enabled it **replaces** `SAY_THOUGHTS` rather than adding a
 second channel — one plan is more useful than a plan plus a thinking stream.
 
+## v0.5.0 direction: unified planner + player task stream
+
+The v0.5.0 learning/memory milestone treats planner tasks and player-accepted counselor tasks as one unified model with different sources/states. Key implication: `tasks.push`/planner refresh must **not** overwrite player-accepted active tasks. Player triage (yellow candidate -> red active -> verify pending -> rated) becomes first-class evidence for debrief learning.
+
 ## Configuration
 
 | Env | Default | Meaning |

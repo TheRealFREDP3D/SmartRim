@@ -164,6 +164,20 @@ class SmartRimClient:
             raise SmartRimError(f"SmartRim RPC {method} returned no object result")
         return dict(result)
 
+    def push_advice(self, message: str, source: str = "counselor", tick: int | None = None,
+                    advice_id: str | None = None) -> dict[str, Any]:
+        """Push advice to the mod's counselor advice window/history."""
+        params: dict[str, Any] = {"message": message, "source": source}
+        if tick is not None:
+            params["tick"] = tick
+        if advice_id:
+            params["adviceId"] = advice_id
+        return self._rpc("counselor.advice.push", params)
+
+    def push_tasks(self, tasks: list[dict[str, Any]], plan: str = "") -> dict[str, Any]:
+        """Push the task board to the mod's Tasks tab."""
+        return self._rpc("tasks.push", {"tasks": tasks, "plan": plan})
+
     @staticmethod
     def _percent(value: Any) -> Any:
         try:

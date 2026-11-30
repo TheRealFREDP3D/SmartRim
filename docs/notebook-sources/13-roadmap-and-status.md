@@ -1,84 +1,99 @@
 # SmartRim — Roadmap and Current Status
 
-## The direction
+## Current milestone: v0.5.0 — Learning & Memory First
 
-Advisor → reflex → declarative capabilities → planner → self-proposing
-capabilities. Each step moves work **out of Python and into data**, and each
-step keeps the previous layer's safety gates intact. The end state is an agent
-whose skills are reviewable artifacts rather than source code, and whose
-behaviour is reproducible from the run directory it left behind.
+*Status date: 2026-11-29*  
+*Canonical roadmap: `.DEV/ROADMAP_TO_v0.5.0.md` (local dev planning doc); milestone notes in `memory/phases.md`*
 
-## What is built (all five phases complete)
+SmartRim is starting a new milestone focused on **verified learning and memory** before broader autonomous play. The previous capability-registry/planner/reflex foundation (Phases 1-5 of the earlier plan) remains in place, but the next priority is closing the attribution loop: capture facts during play, synthesize lessons at debrief, activate memory only through promotion.
 
-### Phase 1 — Capability registry and policy  ✅
-`registry.py` reads the live SmartRim mod capability catalog and overlays
-`memory/capability_policy.yaml`: reads by naming convention, writes dry-run
-unless explicitly allowed, and session-level operations forbidden. Counts are
-computed at runtime. `bootstrap()`
-sets the process default; `dispatch()` is the single choke point. The handwritten
-`READ_ONLY_TOOLS` constant is gone.
+## Direction
 
-### Phase 2 — Reflex parity on the registry  ✅
-The reflex whitelist moved into `memory/capabilities/reflex.yaml`; each action
-declares its own tools. The registry now gates actions: a forbidden tool skips
-the action, a dry-run tool demotes a live action to a dry run.
+Advisor → reflex → declarative capabilities → planner → self-proposing capabilities → **verified memory loop** → safer autonomous play.
 
-### Phase 3 — Recipes; the counselor shrank to primitives  ✅
-`recipes.py` interprets guards + steps over the registry's catalog. Five
-infrastructure helpers became recipes (`ensure-beds`, `ensure-walls`,
-`ensure-stockpile`, `ensure-cooking-bill`, `survey-map`), all shipped
-`policy: allow`; `counselor.py` keeps only primitives plus the
-construction-feasibility check.
+The v0.5.0 direction adds a human-fact-check learning loop:
 
-**Live dry-run found two real bugs the port exposed**, both now encoded as
-validation rules: `list_things` silently ignores an out-of-enum `category`
-(`category="bed"` matched the whole map), and `list_colonists` carries no
-`x`/`z`, so the old colony-centre helper always returned `None`.
+1. Counselor detects a situation (including snapshot-diff early warnings).
+2. Advice appears as a **yellow candidate** (YELLOW ALERT, TTL countdown).
+3. Player accepts or ignores/rejects it. Accepted items become **red active** tasks (RED ALERT, player action engaged, reported to Active Tasklist + metadata).
+4. Counselor detects likely resolution and asks for rating: **Yes / No / Not sure / Later**.
+5. Play captures evidence; **debrief writes lessons**; human review/promotion activates memory.
 
-### Phase 4 — The planner task board  ✅
-`tasks.py` adds the durable, deduped, auto-resolving board with specified merge
-semantics. `reflect()` is pure compute off the poll loop; the loop applies the
-result on the next poll (one writer). Dispatch uses the same
-kill-switch/dry-run/human-window gates as reflex, audited with
-`actor= planner`. The plan say subsumes `SAY_THOUGHTS` rather than adding a
-second channel. Wiring this exposed that `submit_background()` was discarding
-its worker's return value - fixed, and covered by a test.
+## What is built (foundation)
 
-**The board's back half** (follow-up): `tasks.close_board_outcomes()` judges a
-finished task at the same call site that saves the board - helped only when the
-sidecar actually executed the action, failed when the task exhausted its retry
-cap, inconclusive when someone else fixed it - and writes the verdict into
-`advice.jsonl` as a `trigger: planner` record. The lesson counters move through
-`outcomes.apply_verdict()`, the same helper the day-roll advice close uses, so
-confidence is layer-agnostic. `Task.executed` / `Task.outcome_logged` make it
-idempotent across restarts, and both default conservatively.
+### Capability / runtime foundation (complete)
+- **Registry + policy**: `registry.py` loads the supported SmartRim mod catalog, applies `memory/capability_policy.yaml`, and enforces READ/ALLOW/DRY-RUN/FORBID through `dispatch()`.
+- **Recipes**: `recipes.py` interprets declarative YAML capabilities with guards/steps over the registry.
+- **Reflex layer**: whitelist-driven fast actions in `memory/capabilities/reflex.yaml`, gated by kill switch, dry-run, human-action window, preconditions, and policy.
+- **Planner task board**: `tasks.py` keeps a durable deduped board; reflect is compute, loop applies; dispatch uses the same gates.
+- **Tool-maker loop**: `capability_store.py` proposes inert dry-run recipes in `pending/`; human promotes/rejects.
 
-### Phase 5 — The tool-maker loop  ✅
-`capability_store.py` + `python -m smartrim.cli capability list|validate|promote|reject`.
-A gap with no capability becomes a *proposal* in `memory/capabilities/pending/`:
-parsed by the recipe parser, validated against the live catalog, forced
-`policy: dry-run`, and inert until a human promotes it. `promote` lands it as
-dry-run unless `--allow` is passed; `reject` keeps it with a reason so the same
-idea is not proposed twice.
+### Mod UI / communication (new baseline, 2026-11-27)
+- **Independent Advice Window**: `Window_CounselorAdvice` — draggable, resizable, semi-transparent, continuous advice feed with history.
+- **Tasks tab**: mod Tasks tab displays pushed task board (title/category/tier/status/action/evidence/plan).
+- **Mod RPCs**: `counselor.advice.push/get/history`, `tasks.push/get/clear`.
+- **Python wiring**: monitor pushes advice to counselor history and pushes planner task board to mod (best-effort).
 
-## Current test surface
+### Memory reset (2026-11-27)
+- Pre-v0.5.0 memory archived to `memory/archive/pre-v0.5.0-2026-11-27/` (84 lessons: 53 active, 27 needs_review, 4 retired, plus legacy docs/artifacts).
+- `memory/lessons.jsonl` is intentionally empty; clean foundation for verified-evidence learning.
+- Reference knowledge kept: `memory/wiki/`, `memory/capabilities/`, `memory/capability_policy.yaml`, `memory/blueprints/`.
 
-**The pytest suite is green and ruff clean.** The gate for every phase was:
-`python -m ruff check` clean and `python -m pytest -q` green, and it held.
+## v0.5.0 roadmap (learning/memory first)
 
-## What is next
+### Phase 0 — Baseline & instrumentation (P0)
+- [x] Canonical advice/task lifecycle event schema (`schemas/` + validation).
+- [x] Stable `advice_id` end-to-end (Python advice_log -> mod push/history/UI -> rating/fact-check).
+- [x] Unify terminology and document overwrite risk for `tasks.push`.
+- [x] Audit `tasks.push` replace-all behavior and document Phase 1 player-safe storage split.
 
-| Next | Why |
-|---|---|
-| Blueprint-aware recipes | A recipe can declare which blueprint to follow, so `ensure-walls` extends `choke-point-wood-v2` instead of placing a rectangle from scratch |
-| `_delta` outcome signal | A direct SmartRim mod event delta (new buildings, removed buildings, pawn damage) for a recipe's `verify:` step, replacing the indirect auto-resolve |
-| RimSage lookups from the loop | Proposals currently read the tool catalog; defName/mechanics lookups against the RimSage index would make proposals more accurate |
-| Monitor split | `monitor.py` at 1396 lines is the one recognised structural debt |
-| TUI capability + survey view | `data.py` exposes the same loaders the dashboard uses, so the terminal UI can render both surfaces without new plumbing |
+### Phase 1 — Unified task stream in mod UI (P0)
+- [ ] Split task storage: planner tasks vs player/counselor active tasks; merged UI view.
+- [ ] Candidate state + TTL. Yellow candidates appear bottom-up, countdown, auto-expire.
+- [ ] Accept candidate -> red active task; counts as player action engaged; reported to Active Tasklist + metadata.
+- [ ] Narrow semi-transparent Counselor Task window; Tasks tab remains unified view.
 
-## The honest summary
+### Phase 2 — Resolution detection & human fact-check (P0)
+- [ ] Detect likely resolution from snapshot deltas/rules.
+- [ ] Prompt player: Yes / No / Not sure / Later, with evidence.
+- [ ] Persist rating as durable event linked to `advice_id`/`task_id`/run.
+- [ ] No direct live lesson mutation; ratings are evidence for debrief.
 
-SmartRim can observe a colony, rank what matters, act inside a strict gate,
-remember what worked, explain itself after the fact, and now propose new skills
-for a human to approve. What it cannot do is skip the human — that is not a
-missing feature, it is the design.
+### Phase 3 — Snapshot-diff early warning (P1)
+- [ ] Snapshot diff engine for food/medicine/mood/power/downed/threat trends.
+- [ ] Emit yellow candidates before hard alerts where confidence is sufficient.
+- [ ] Include diff timeline in debrief bundle.
+
+### Phase 4 — Debrief acquires lessons from evidence (P1)
+- [ ] Extend debrief bundle with advice lifecycle, player decisions, ratings, diffs.
+- [ ] Debrief LLM synthesizes evidence-backed lesson candidates.
+- [ ] Human-gated promotion remains required for activation.
+
+### Phase 5 — Memory quality & retrieval (P1/P2)
+- [ ] Provenance/evidence fields on lessons (backward compatible).
+- [ ] Retrieval ranks verified evidence higher.
+- [ ] Duplicate/contradiction detection, decay/retirement policy.
+
+### Phase 6 — Autonomous play milestone (P2, after trustworthy memory)
+- [ ] Survival-critical control MVP write surface.
+- [ ] Action verification loop (before/after state).
+- [ ] Autonomy levels: Observe -> Advise -> Suggest+Confirm -> Limited Auto -> Broader Auto.
+- [ ] Survival score/evaluation harness.
+
+## Progress notes (update after each completed point)
+
+| Date | Item | Status | Notes |
+|---|---|---|---|
+| 2026-11-27 | Memory reset archived | done | 84 lessons archived to `memory/archive/pre-v0.5.0-2026-11-27/`; `lessons.jsonl` empty; validation passes. |
+| 2026-11-27 | v0.5.0 roadmap created | done | `ROADMAP_TO_v0.5.0.md` created; learning/memory-first. |
+| 2026-11-27 | Mod advice window + tasks RPC baseline | done | `Window_CounselorAdvice`, `TaskMethods`, `counselor.advice.history`, `tasks.push/get/clear`, Python push wiring; build passes, game DLL copy may require game closed. |
+| 2026-11-27 | Notebook-sources update started | in progress | Updating docs/notebook-sources for new milestone and syncing NotebookLM. |
+| 2026-11-28 | Phase 0.1 lifecycle schema | done | Added `schemas/advice_lifecycle.schema.json` + validation helpers; schema tests pass. |
+| 2026-11-28 | Phase 0.2 stable advice_id end-to-end | done | `adviceId` flows through mod push/get/history and Python monitor/advice logging paths. |
+| 2026-11-28 | Phase 0.3 terminology/docs | done | Unified v0.5.0 terminology in MOD-API/PROJECT-OVERVIEW and documented adviceId fields. |
+| 2026-11-28 | Phase 0.4 tasks.push overwrite audit | done | Confirmed replace-all planner snapshot behavior; documented risk and Phase 1 split requirement. |
+| 2026-11-29 | Docs refreshed for current progress | done | README/GUIDE/WORKFLOW and roadmap/status notebook source updated to reflect v0.5.0 Phase 0 progress. |
+
+## Honest summary
+
+SmartRim can observe, advise, act through gated capabilities, and explain itself. v0.5.0 Phase 0 instrumentation is now in place; the next milestone work is the in-game unified task stream and human fact-check loop so lessons are learned from verified evidence before broader autonomous play.

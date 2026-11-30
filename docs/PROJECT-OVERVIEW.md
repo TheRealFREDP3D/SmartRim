@@ -29,6 +29,15 @@ RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py
 
 ---
 
+## 1.1 Terminology (v0.5.0)
+
+- **Advice**: counselor/planner/reflex recommendation or message; tracked by stable `adviceId`/`advice_id` end-to-end (Python advice log, mod push/history/UI, debrief evidence).
+- **Candidate**: yellow, TTL-limited proposed advice/task awaiting player triage. Not yet active work.
+- **Active task**: red, player-accepted tracked work; counts as player action engaged and must be reported to Active Tasklist + metadata.
+- **Verify pending**: system detected likely resolution; awaiting player fact-check.
+- **Fact-check**: player rating (`Yes/No/Not sure/Later`) confirming attribution; stored as evidence, not a live lesson mutation.
+- **Planner task**: planner-generated task board item. `tasks.push` currently replaces planner snapshot; player-safe storage is Phase 1.
+
 ## 2. Top-level layout
 
 | Path | Role |
@@ -277,7 +286,7 @@ RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py
 
 ### 7.3 `tui/` (14 files) — Textual terminal UI
 - **Role:** Eight screens (`tui/app.py` + `tui/screens/*`): live monitor, command center, advice, lessons, runs, debriefs, timelapse, workflow.
-- **Entry point:** `python -m smartrim.tui` (also `start-tui.ps1` / `start-tui.sh`).
+- **Entry point:** `python -m smartrim.tui` (also `smartrim` / `smartrim tui`).
 - **Notes:** Reuses `data.py` loaders, so no view needs its own plumbing.
 
 ### 7.4 `tools/` (3 files) — standalone helper commands
@@ -343,12 +352,12 @@ Fixtures live in `tests/fixtures/` (e.g., `snapshot_day13.json`).
 | File | Role |
 |---|---|
 | `install.ps1` / `install.sh` | Create venv + install deps (`pip install -e ".[dev]"`). |
-| `start-monitor.ps1` / `start-monitor.sh` | Launch the monitor (adviser on; `-ObserveOnly` / `--observe-only`, `-Force` / `--force`). |
-| `stop-monitor.ps1` / `stop-monitor.sh` | Stop the monitor. |
-| `start-dashboard.ps1` / `start-dashboard.sh` | Launch the Streamlit dashboard. |
+| `smartrim monitor start` | Launch the monitor (adviser on; `--observe-only`, `--force`, `--mod-url`). |
+| `smartrim monitor stop` | Stop the monitor. |
+| `smartrim dashboard` | Launch the Streamlit dashboard. |
 | `start-tui.ps1` / `start-tui.sh` | Launch the Textual TUI. |
-| `start-notify.ps1` / `start-notify.sh` | Launch the desktop notifier. |
-| `start-ollama.ps1`, `stop-ollama.ps1` | Ollama lifecycle helpers. |
+| `smartrim notify` | Launch the desktop notifier. |
+| `smartrim ollama start|stop|status` | Ollama lifecycle helpers. |
 | `watchdog-monitor.ps1` | Monitor watchdog. |
 | `scripts/bench_ollama.py`, `bench_retry.py`, `report_bench.py` | Local-LLM benchmark helpers. |
 

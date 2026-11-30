@@ -56,7 +56,7 @@ A run left without `end.json` (game closed, monitor stopped) is closed as
 
 1. Start RimWorld with the SmartRim mod running on `localhost:8788`.
 2. Allocate a world and pick the storyteller/difficulty the protocol specifies.
-3. Launch the monitor (`.\start-monitor.ps1` / `./start-monitor.sh`) and record
+3. Launch the monitor (`smartrim monitor start` / `smartrim monitor start`) and record
    the resolved flags it logs at startup.
 4. Let it run to day 11 (or colony death). Do not intervene: human actions are
    recorded and defer reflexes by design.
@@ -76,6 +76,10 @@ counters that retrieval uses. Reflex actions have the same treatment through
 `close_action_outcomes`. Records that can no longer be judged are expired so the
 next bundle is not polluted — and the planner's task expiry reuses those exact
 thresholds, which is why the two never disagree about what "stale" means.
+
+## v0.5.0 addition: human fact-check evidence
+
+The v0.5.0 milestone adds in-game human attribution: yellow candidates -> red active tasks -> verify pending -> Yes/No/Not sure/Later. These ratings become first-class evidence in the debrief bundle. They improve attribution quality but do not directly mutate lesson confidence during play; lesson synthesis happens at debrief and promotion remains human-gated.
 
 ## Reproducibility
 

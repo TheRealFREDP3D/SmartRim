@@ -55,19 +55,18 @@ wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
 5. Run tests: `python -m pytest`
 6. Validate lessons: `python -m smartrim.situation validate`
 7. Start the reflex monitor:
-   - **Windows**: `.\start-monitor.ps1` (adviser on) or `.\start-monitor.ps1 -ObserveOnly`
-   - **Linux/macOS**: `./start-monitor.sh` (adviser on) or `./start-monitor.sh --observe-only`
+   - `smartrim monitor start` (adviser on) or `smartrim monitor start --observe-only`
+   - Stop/status: `smartrim monitor stop` / `smartrim monitor status`
    - The monitor displays a daily status + advice message in-game at configured hours (default: 6am and 6pm).
    - Configure hours via `SAY_DAILY_HOURS` env var (e.g., `SAY_DAILY_HOURS=6,12,18` for 3 messages/day).
    - Manual trigger: `python -m smartrim.say_daily` or `python -m smartrim.say_daily --slot evening`.
 8. (Optional) Start the Streamlit dashboard (now opens on the **Command Center** view):
    - First install dashboard dependencies: `pip install -e ".[dashboard]"`
-   - **Windows**: `.\start-dashboard.ps1` or `streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1`
-   - **Linux/macOS**: `./start-dashboard.sh` or `streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1`
+   - `smartrim dashboard` (or `streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1`)
    - Read-only rendering works without credentials. Mutations require a loopback bind and
      `SMARTRIM_DASHBOARD_TOKEN` (enter it in the sidebar's password field or send a Bearer
      header). Remote writes additionally require `SMARTRIM_DASHBOARD_ALLOW_REMOTE=1`.
-   - 10 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, 🧱 **Blueprints**,
+   - 10 views: Command Center, Live Monitor, **Capability Surface**, **Survey**, **Blueprints**,
      Timelapse, Advice Browser, Lesson Explorer, Run History, Debrief Viewer.
    - The **Capability Surface** tab is the registry as a review surface: the explicit
      supported-tool catalog with its policy verdict, the shipped recipes, the reflex whitelist with
@@ -75,14 +74,13 @@ wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
      confirm step), and the planner's task board.
    - The **Survey** tab shows what the agent believes the base looks like: the ASCII layers
      it captured (coarse overview + a fine rectangle), the legend, and the rooms / defense /
-     freezer / resources / power / task sections — plus the spatial findings those sections
+     freezer / resources / power / task sections - plus the spatial findings those sections
      produced. A colony survey can also be taken by hand with
      `python -m smartrim.cli survey --ascii` (add `--save` to persist the artifact).
 
 9. (Optional) Start the terminal UI (TUI):
    - First install TUI dependencies: `pip install -e ".[tui]"` (or `pip install textual`)
-   - **Windows**: `.\start-tui.ps1` or `python -m smartrim.tui`
-   - **Linux/macOS**: `./start-tui.sh` or `python -m smartrim.tui`
+   - `smartrim` or `smartrim tui` (also `python -m smartrim.tui`)
    - Keyboard-driven, 8 views (Command Center, Live Monitor, Advice, Lessons, Runs, Debriefs,
      Timelapse, Workflow), auto-refreshes every 10s (configurable via `TUI_REFRESH`).
    - The Command Center auto-refreshes (configurable in the sidebar) and is designed to
@@ -96,8 +94,7 @@ wheel, set `SMARTRIM_DATA_DIR` to a writable directory containing `memory/` and
    - View in the dashboard's **Timelapse** tab (capture now / build GIF / browse frames).
 11. (Optional) Start the desktop notifier for pop-up alerts even when you are not focused on the terminal
     or looking at the second screen:
-   - **Windows**: `.\start-notify.ps1`
-   - **Linux/macOS**: `./start-notify.sh`
+   - `smartrim notify`
    - Or one-shot: `python -m smartrim.notify --once`
 12. Layer 2 reflex actor (opt-in): the shipped whitelist has 15 actions, including
     combat/fire response, beds, walls, stockpiles, power, food, work priorities,
@@ -182,16 +179,40 @@ dashboard, CLI) resolves the active run from that file instead of guessing.
 `memory/` keeps only durable knowledge: `lessons.jsonl`, `lessons.sqlite`
 (derived), `wiki/`, `phases.md`, rubrics, and the `capabilities/` store —
 `reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
-`capability_policy.yaml` (allow/forbid overlay for the supported game tools),
-`recipes/*.yaml` (composed actions as data, dry-run unless promoted), and
-`pending/`/`rejected/` (capability proposals a human has not judged yet) — plus
-`blueprints/` (colony layouts promoted from surveys, with outcomes).
+`recipes/*.yaml` (composed actions as data, dry-run unless promoted),
+`pending/`/`rejected/` (capability proposals a human has not judged yet), and
+`blueprints/` (colony layouts promoted from surveys, with outcomes) — plus
+`memory/capability_policy.yaml` (allow/forbid overlay for the explicit
+supported-tool catalog).
 See `docs/modules/registry.py.md`, `docs/modules/recipes.py.md`,
 `docs/modules/capability_store.py.md` and `docs/modules/blueprints.py.md`.
 
 Deleting `runtime/` is always safe; it rebuilds on the next monitor start.
 Archive a completed run with `python -m smartrim.debrief add-lessons <run-id>`,
 which moves `runtime/<run-id>/` into `runtime/archive/`.
+
+## Roadmap
+
+Quick status as of **v0.5.0 (Learning & Memory First)**. Canonical planning lives in
+`.DEV/ROADMAP_TO_v0.5.0.md` (local/dev artifact) and the milestone notes in
+`docs/notebook-sources/13-roadmap-and-status.md`; `memory/phases.md` tracks the active focus.
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Mod transport + observation | ✅ Done | SmartRim mod JSON-RPC on `localhost:8788`; `ModClient`/`SmartRimClient` adapter, fail-closed writes. |
+| Monitor + situation + lessons | ✅ Done | Polling, snapshots, classification, lesson retrieval, advice logging, outcomes. |
+| Capability registry + policy | ✅ Done | Explicit supported catalog, READ/ALLOW/DRY-RUN/FORBID gate, audit trail. |
+| Reflex whitelist | ✅ Done (gated) | 15 whitelist actions in `memory/capabilities/reflex.yaml`; live writes remain fail-closed by default and limited by the supported mod catalog. |
+| Planner task board | ✅ Done (opt-in) | Durable deduped board, reflect/apply split, same registry gate as reflex (`TASK_BOARD=1`). |
+| Tool-maker proposals | ✅ Done (opt-in) | Inert dry-run proposals in `memory/capabilities/pending/`; human promote/reject required. |
+| Dashboard + TUI + CLI | ✅ Done | Streamlit dashboard, Textual TUI, unified `smartrim` CLI, session/process helpers. |
+| v0.5.0 Phase 0 — instrumentation | 🟡 In progress | Lifecycle schema, stable `advice_id` end-to-end, terminology/docs, tasks.push overwrite audit completed per roadmap log. |
+| v0.5.0 Phase 1 — unified task stream | ⏳ Planned | Player-safe planner/counselor task split, yellow candidate/red active UI, TTL/accept flow. |
+| v0.5.0 Phase 2 — fact-check loop | ⏳ Planned | Resolution detection, Yes/No/Not sure/Later rating, durable attribution evidence. |
+| v0.5.0 Phase 3 — snapshot-diff early warning | ⏳ Planned | Delta engine, trend rules, diff-driven candidates, debrief diff timeline. |
+| v0.5.0 Phase 4 — debrief learns from evidence | ⏳ Planned | Lifecycle/fact-check/diff evidence in bundle; evidence-backed lesson synthesis; human-gated promotion. |
+| v0.5.0 Phase 5 — memory quality | ⏳ Planned | Provenance fields, verified-evidence retrieval ranking, duplicate/contradiction/decay policy. |
+| v0.5.0 Phase 6 — autonomous play milestone | ⏳ Planned | After trustworthy memory: verified action loop, autonomy levels, survival evaluation. |
 
 ## Tests
 

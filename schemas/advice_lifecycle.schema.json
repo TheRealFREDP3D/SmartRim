@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartrim.local/schemas/advice_lifecycle.schema.json",
+  "title": "Advice lifecycle event",
+  "description": "Canonical lifecycle event for SmartRim advice/task items. Captures candidate/active/verify/resolved/rated transitions during play. Play captures facts; debrief writes lessons; promotion activates memory.",
+  "type": "object",
+  "required": ["event_type", "advice_id", "run_id", "timestamp", "state"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^advice\\.[a-z_]+$",
+      "description": "Lifecycle event name, e.g. advice.candidate, advice.activated, advice.verify_pending, advice.rated, advice.resolved, advice.dismissed, advice.expired."
+    },
+    "advice_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable advice identifier shared by Python advice log, mod push/history/UI, and debrief evidence."
+    },
+    "task_id": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "Task identifier when the advice has been promoted/projected into a task."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:[Zz]|[+-]\\d{2}:\\d{2})?$",
+      "anyOf": [
+        { "type": "string", "format": "date-time" },
+        {
+          "type": "string",
+          "format": "smartrim-local-date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?$"
+        }
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": ["candidate", "active", "verify_pending", "resolved", "unrelated", "dismissed", "expired"]
+    },
+    "previous_state": {
+      "type": ["string", "null"],
+      "enum": ["candidate", "active", "verify_pending", "resolved", "unrelated", "dismissed", "expired", null]
+    },
+    "actor": {
+      "type": ["string", "null"],
+      "description": "Who caused the transition: player, counselor, planner, monitor, system."
+    },
+    "rating": {
+      "type": ["string", "null"],
+      "enum": ["yes", "no", "not_sure", "later", "helpful", "harmful", "neutral", null],
+      "description": "Player fact-check rating. yes/no/not_sure/later are v0.5.0 fact-check; helpful/harmful/neutral kept for compatibility."
+    },
+    "rating_note": { "type": ["string", "null"] },
+    "outcome_signal": {
+      "type": ["string", "null"],
+      "enum": ["positive", "negative", "neutral", "deferred", null]
+    },
+    "evidence": {
+      "type": ["object", "null"],
+      "description": "Structured evidence for the transition (snapshot deltas, alert refs, etc.)."
+    },
+    "resolution_evidence": {
+      "type": ["object", "null"],
+      "description": "Evidence shown when asking the player to verify resolution."
+    },
+    "reported_to": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Projections/consumers notified, e.g. game_ui.tasklist, advice_log, task_board, debrief_metadata."
+    },
+    "source": {
+      "type": ["string", "null"],
+      "description": "Origin of the item: counselor, planner, reflex, player, system."
+    },
+    "category": { "type": ["string", "null"] },
+    "severity": { "type": ["string", "null"] },
+    "title": { "type": ["string", "null"] },
+    "detail": { "type": ["string", "null"] }
+  }
+}

@@ -151,7 +151,7 @@ Streamlit.
 pip install -e ".[dashboard]"
 streamlit run src/smartrim/dashboard.py --server.address=127.0.0.1
 # or
-.\start-dashboard.ps1
+smartrim dashboard
 ```
 
 ## Notes

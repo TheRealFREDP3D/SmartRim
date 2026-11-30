@@ -1,112 +1,111 @@
 # SmartRim — Module Map and Project Layout
 
-## Package layout
+## Package layout (2026-11-27 snapshot)
 
-Single package, src layout, 41 modules under `src/smartrim/`, entry points are
-modules (`python -m smartrim.<name>`) rather than console scripts.
+Single package, src layout, ~68 Python files under `src/smartrim/` including `tui/` and `tools/` subpackages. Entry points are modules (`python -m smartrim.<name>`).
 
 ```
 src/smartrim/
-  config.py                 env configuration, run-path helpers (single source of truth)
-  mod_client.py             SmartRim mod JSON-RPC 2.0 client on localhost:8788
-  game_client.py            tool-style mod adapter + explicit fail-closed catalog
+  config.py                 env configuration, run-path helpers
+  mod_client.py             SmartRim mod JSON-RPC client (localhost:8788)
+  game_client.py            tool-style adapter + fail-closed catalog + RPC helpers
   registry.py               supported-tool catalog + policy overlay + dispatch gate
   recipes.py                declarative capability interpreter
   tasks.py                  planner board + reflect/apply/dispatch
   capability_store.py       capability proposals + promote/reject
   reflex_actor.py           whitelist-driven fast actions
-  reflex_preconditions.py   predicate table for reflex guards
-  situation.py              classification, ranking, lesson retrieval, gap detection
-  monitor.py                the poll loop and all of its hooks
-  counselor.py              thin SmartRim mod capability wrappers + build feasibility
-  advice_log.py             append-only advice records + expiry sweep
-  outcomes.py               outcome matching, lesson confidence, action close-out
+  reflex_preconditions.py   reflex guard predicates
+  situation.py              classification, ranking, lesson retrieval, gaps
+  monitor.py                poll loop and hooks
+  counselor.py              mod capability wrappers + build feasibility
+  advice_log.py             append-only advice records + expiry
+  outcomes.py               outcome matching, lesson confidence, verdicts
   lesson_store.py           lessons.jsonl + derived SQLite FTS5
-  debrief.py                debrief markdown generation + runtime archiving
-  debrief_bundle.py         AI-ready bundle assembly (v3)
+  debrief.py                debrief markdown generation + archiving
+  debrief_bundle.py         AI-ready bundle assembly
   debrief_llm.py            LLM debrief analysis + schema validation
-  evaluate.py / eval_models.py / ab_debrief.py   the evaluation harness
-  pipeline.py               the one-command post-run pipeline
+  evaluate.py / eval_models.py / ab_debrief.py
+  pipeline.py               one-command post-run pipeline
   promote.py                candidate -> lesson promotion rules
-  llm.py                    Ollama/OpenAI/Anthropic/NVIDIA clients + task registry
-  say_daily.py              daily in-game status + advice message
-  chat.py                   interactive chat surface
-  cli.py                    human command interface (incl. capability + reflex)
-  dashboard.py              Streamlit monitoring dashboard (incl. Capability Surface)
-  data.py                   UI-framework-free loaders shared by dashboard + TUI
-  survey.py                 colony surveys: ASCII artifact + spatial findings
-  blueprints.py             remembered layouts, promoted from surveys
-  wiki.py                   offline wiki cache fetch/convert
+  llm.py                    Ollama/OpenAI/Anthropic/NVIDIA clients
+  say_daily.py              daily in-game status + advice
+  chat.py                   interactive chat
+  cli.py                    CLI (capability/reflex/etc.)
+  dashboard.py              Streamlit dashboard
+  data.py                   UI loaders shared by dashboard/TUI
+  survey.py                 colony surveys + ASCII artifact
+  blueprints.py             remembered layouts
+  wiki.py                   offline wiki cache
   quests.py / replay.py / timelapse.py / notify.py
-  event_cause.py            auto-tag urgent advice with a cause slug
+  event_cause.py            urgent advice cause tagging
   logging_config.py         logging setup
-  runmarker.py              run allocation, end markers, abandoned-run sweep
-  protocol.py               the evaluation protocol fingerprint
-  tui/                      Textual terminal UI (8 screens, 14 files)
-  tools/                    standalone helper commands (3 files)
+  runmarker.py              run allocation/end markers/abandoned sweep
+  protocol.py               evaluation protocol fingerprint
+  in_game_ui.py             mod UI bridge (advice/tasks/alerts)
+  mod_monitor.py            simple mod-aware monitor (secondary path)
+  task_list.py              simple task list helper for mod_monitor
+  tui/                      Textual terminal UI
+  tools/                    helper commands
 ```
 
-## The capability store (committed, this is the agent's skill set)
+## SmartRim mod (C#)
 
 ```
-memory/capabilities/
-  reflex.yaml               15 reflex actions, each declaring its own tools
-  capability_policy.yaml    allow/forbid overlay for the live game tool catalog
-  recipes/                  seven declarative capabilities:
-                            ensure-beds.yaml  ensure-walls.yaml  ensure-stockpile.yaml
-                            ensure-cooking-bill.yaml  ensure-freezer.yaml  ensure-power.yaml
-                            survey-map.yaml  (all policy: allow)
-  pending/                  proposals awaiting a human (inert)
-  rejected/                 rejected proposals, with reasons
+SmartRimMod/Source/
+  SmartRimMod.cs            HTTP JSON-RPC server, dispatch, RpcRegistry
+  SmartRimModClass.cs       mod settings/bootstrap
+  SmartRimSettings.cs       mod settings (server, transparency, etc.)
+  CounselorMethods.cs       counselor mode/advice push/get/history/feedback
+  TaskMethods.cs            tasks push/get/clear for mod Tasks tab
+  Window_CounselorAdvice.cs independent continuous advice window
+  MainTabWindow_SmartRim.cs main tab UI (overview/tabs/tasks/advice log)
+  UiMethods.cs              ui.show_message/select_pawn/highlight_thing
+  StateMethods.cs, TimeMethods.cs, HealthMethods.cs, ReflexMethods.cs,
+  FullAutoMethods.cs, NativeStateMethods.cs, MainThreadQueue.cs, ...
 ```
 
-## Documentation
+## Memory & capability store
 
-- `docs/modules/*.md` — 42 files (41 module pages plus `FILE_LISTING.md`), one per
-  module, indexed by `FILE_LISTING.md`. The `tui/` and `tools/` subpackages have no
-  page of their own; they are noted in `FILE_LISTING.md`.
-- `docs/local_llm/RUN-PROTOCOL.md` — the evaluation protocol.
-- `docs/notebook-sources/13-roadmap-and-status.md` — the capability-registry
-  plan's outcome: per-phase status and what is next. (`PLAN.md` is at the repo
-  root and is the plan's working document.)
-- `README.md` — install, launchers, layout, and the numbered "what this does"
-  walkthrough.
+```
+memory/
+  lessons.jsonl             durable lessons (v0.5.0 reset: currently empty)
+  lessons.sqlite            derived index (gitignored)
+  README.md                 memory model notes
+  phases.md                 current phase pointer
+  capability_policy.yaml
+  capabilities/
+    reflex.yaml
+    recipes/*.yaml
+    pending/
+    rejected/
+  wiki/                     cleaned wiki markdown
+  blueprints/
+  archive/pre-v0.5.0-2026-11-27/  archived pre-reset memory/docs
+```
+
+## Key docs
+
+- `ROADMAP_TO_v0.5.0.md` — current milestone roadmap (learning/memory first).
+- `docs/MOD-API.md` — mod JSON-RPC API, including advice history and tasks RPCs.
+- `docs/PROJECT-OVERVIEW.md` — high-level overview.
+- `docs/modules/*.md` — module docs (43 files as of 2026-11-27).
+- `docs/notebook-sources/*.md` — NotebookLM/visual-doc source set (this folder).
+- `GUIDE.md` — user workflow guide.
 
 ## Tests
 
-45 test modules; the pytest suite passes with no external services required (the
-live server is optional and used only for smoke checks):
-
-- `test_registry.py` — catalog fixtures, policy resolution, no stale names
-- `test_recipes.py` — engine, sources, validation, shipped recipes
-- `test_tasks.py` - board merge semantics, planner turn, dispatch gates
-- `test_task_outcomes.py` - the board teaching lessons (verdict rules, honesty rule, idempotency)
-- `test_dashboard_capabilities.py` - the capability-surface loaders + review actions
-- `test_capability_store.py` - proposals, promote/reject, CLI
-- `test_survey.py` - the survey artifact, spatial findings, the needs gate
-- `test_blueprints.py` - promotion, judging, retrieval, the task->blueprint loop
-- `test_memory_edit.py` - editing lessons and blueprints from a UI, plus the edit trail
-- `test_monitor_planner.py` — the planner wiring in the poll loop
-- `test_reflex_actor.py`, `test_counselor_*.py`, `test_pipeline.py`,
-  `test_bundle_v3.py`, `test_advice_maintenance.py`, … — the existing surface
-
-`tests/conftest.py` gives every test a private runtime root (control/ + one run
-dir) and points the path-caching modules at it, so the suite never writes into
-the repository's `memory/` or `runtime/`.
+~75 test modules under `tests/`; pytest suite designed for no external services. `conftest.py` isolates runtime paths.
 
 ## Quality gates
 
 ```shell
-python -m ruff check            # CI: line-length 100, target py313
-python -m pytest -q             # no external services required
-python -m smartrim.situation validate   # lessons.jsonl schema check
+python -m ruff check
+python -m pytest
+python -m smartrim.situation validate
 ```
 
-## Known shape, honestly
+## Notes
 
-- `monitor.py` is the largest module (1396 lines). The split into
-  `monitor_loop/snapshotter/alert_analyzer/daily_say/reflex_coordinator` is
-  recognised and deferred: every feature it calls is separately testable, and
-  `poll_once()` grows by hooks rather than by features.
-- The `tui/` and `tools/` subpackages are multi-file packages with no single
-  module page; `FILE_LISTING.md` notes them.
+- `monitor.py` remains the largest module; split is recognized but deferred.
+- `mod_monitor.py` is a simpler secondary monitor path; keep scope clear to avoid drift from main monitor.
+- v0.5.0 will add lifecycle schemas, player-safe task storage, stable `advice_id` end-to-end, and fact-check evidence capture.

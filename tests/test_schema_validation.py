@@ -160,6 +160,28 @@ def _snapshot(**changes):
     return record
 
 
+def _advice_lifecycle(**changes):
+    record = {
+        "event_type": "advice.candidate",
+        "advice_id": "adv-20261127-120000-ab12cd",
+        "task_id": "task-adv-20261127-120000-ab12cd",
+        "run_id": "run-066-adv",
+        "timestamp": LOCAL_TIMESTAMP,
+        "state": "candidate",
+        "previous_state": None,
+        "actor": "counselor",
+        "source": "counselor",
+        "category": "food",
+        "severity": "warning",
+        "title": "Food runway dropping",
+        "detail": "Food fell from 2.4d to 1.1d over 2 snapshots.",
+        "evidence": {"food_days_before": 2.4, "food_days_after": 1.1},
+        "reported_to": ["game_ui.tasklist", "advice_log"],
+    }
+    record.update(changes)
+    return record
+
+
 def _set_path(record, path, value):
     target = record
     for part in path[:-1]:
@@ -572,6 +594,7 @@ def test_current_end_writer_accepts_noncanonical_safe_id():
 def test_validators_do_not_mutate_records():
     for validator, record in (
         (schemas.validate_advice, _advice()),
+        (schemas.validate_advice_lifecycle, _advice_lifecycle()),
         (schemas.validate_end, _end()),
         (schemas.validate_lesson, _lesson()),
         (schemas.validate_snapshot, _snapshot()),
@@ -579,3 +602,24 @@ def test_validators_do_not_mutate_records():
         before = copy.deepcopy(record)
         validator(record)
         assert record == before
+
+
+def test_advice_lifecycle_schema_validates_core_states():
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="candidate", event_type="advice.candidate"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="active", previous_state="candidate", event_type="advice.activated", actor="player"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="verify_pending", previous_state="active", event_type="advice.verify_pending", actor="monitor"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="resolved", previous_state="verify_pending", event_type="advice.rated", rating="yes", outcome_signal="positive"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="unrelated", previous_state="verify_pending", event_type="advice.rated", rating="no", outcome_signal="negative"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="dismissed", previous_state="candidate", event_type="advice.dismissed", actor="player"))
+    schemas.validate_advice_lifecycle(_advice_lifecycle(state="expired", previous_state="candidate", event_type="advice.expired", actor="system"))
+
+
+def test_advice_lifecycle_schema_rejects_invalid_state_and_missing_core():
+    with pytest.raises(schemas.SchemaValidationError):
+        schemas.validate_advice_lifecycle(_advice_lifecycle(state="bogus"))
+    with pytest.raises(schemas.SchemaValidationError):
+        schemas.validate_advice_lifecycle(_advice_lifecycle(event_type="not-a-lifecycle-event"))
+    bad = _advice_lifecycle()
+    bad.pop("advice_id")
+    with pytest.raises(schemas.SchemaValidationError):
+        schemas.validate_advice_lifecycle(bad)

@@ -220,10 +220,38 @@ def build_message(
         f"{cur.get('label', 'NONE')} ({cur.get('progressPercent', 0)}%)" if cur else "NONE"
     )
 
-    res_str = ", ".join(
-        f"{r.get('label')}:{r.get('count')}"
-        for r in (resources.get("resources", []) if isinstance(resources, dict) else [])
-    )
+    # Only show non-zero resources, prioritized by relevance
+    priority_defs = {
+        # Food
+        "packaged survival meal", "simple meal", "fine meal", "lavish meal", "pemmican", "kibble", "nutrient paste meal",
+        # Medicine
+        "medicine", "herbal medicine", "glitterworld medicine",
+        # Materials
+        "steel", "plasteel", "wood", "component", "advanced component",
+        "gold", "silver", "uranium", "neutroamine",
+        # Textiles
+        "cloth", "devilstrand", "hyperweave", "synthread",
+        # Leather
+        "thrumbofur", "megaspider leather", "heavy fur", "lightleather", "plainleather", "patchleather",
+        # Food raw
+        "rice", "corn", "potatoes", "berries", "hay",
+        # Meat
+        "meat", "pork", "beef", "chicken meat", "muffalo meat",
+    }
+    res_list = (resources.get("resources", []) if isinstance(resources, dict) else [])
+    shown = []
+    for r in res_list:
+        if not isinstance(r, dict):
+            continue
+        count = r.get("count", 0)
+        if count <= 0:
+            continue
+        label = (r.get("label") or "").lower()
+        # Show if in priority list or if it's a notable item
+        if any(p in label for p in priority_defs) or count > 50:
+            shown.append(f"{r.get('label')}:{count}")
+    # Limit to top 30 to keep message short
+    res_str = ", ".join(shown[:30])
 
     # Determine slot label
     if slot == "auto":

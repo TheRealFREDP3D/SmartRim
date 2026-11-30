@@ -51,4 +51,4 @@ fi
 
 echo ""
 echo "=== Install complete ==="
-echo "Run ./start-monitor.sh to start the reflex monitor"
+echo "Run smartrim monitor start to start the reflex monitor"

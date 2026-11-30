@@ -42,7 +42,7 @@ timelapse = [
     "pillow>=10",
 ]
 [project.scripts]
-smartrim = "smartrim.cli:main"
+smartrim = "smartrim.app:main"
 smartrim-tui = "smartrim.tui.app:main"
 
 [tool.setuptools.packages.find]

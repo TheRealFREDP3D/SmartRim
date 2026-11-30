@@ -5,28 +5,30 @@
 ```
                     ┌──────────────────────────────────────────────┐
                     │       RimWorld + SmartRim in-game mod         │
-                    │       JSON-RPC 2.0 on localhost:8788          │
+                    │   JSON-RPC 2.0 on localhost:8788              │
+                    │   MainTab + Advice Window + Tasks tab         │
                     └───────────────────┬──────────────────────────┘
                                         │  authenticated HTTP POST
                     ┌───────────────────▼──────────────────────────┐
-                    │       SmartRim mod JSON-RPC endpoint          │
-                    │         loopback listener on :8788            │
+                    │          SmartRim mod RPC surface             │
+                    │  state/time/counselor/ui/reflex/tasks/...     │
                     └───────────────────┬──────────────────────────┘
                                         │
               ┌─────────────────────────▼─────────────────────────┐
-              │              ModClient / mod_client.py           │
-              │          retries read calls + throttles          │
+              │              ModClient / mod_client.py             │
+              │         retries read calls + throttles             │
               └─────────────────────────┬─────────────────────────┘
                                         │
               ┌─────────────────────────▼─────────────────────────┐
               │          SmartRimClient / game_client.py          │
-              │     explicit tool catalog + fail-closed writes    │
+              │   explicit tool catalog + fail-closed writes      │
+              │   direct RPC helpers (advice/tasks) where needed  │
               └─────────────────────────┬─────────────────────────┘
-                                         │
+                                        │
               ┌─────────────────────────▼─────────────────────────┐
-              │        smartrim.registry.CapabilityRegistry       │
-              │   supported catalog + memory/capability_policy    │
-              │   READ / ALLOW / DRY-RUN / FORBID per tool name    │
+              │        smartrim.registry.CapabilityRegistry        │
+              │  supported catalog + memory/capability_policy      │
+              │  READ / ALLOW / DRY-RUN / FORBID per tool name     │
               └───────┬──────────────┬──────────────┬─────────────┘
                       │              │              │
         ┌─────────────▼──┐  ┌────────▼───────┐  ┌──▼──────────────┐
@@ -37,13 +39,14 @@
                       │              │              │
               ┌───────▼──────────────▼──────────────▼─────────────┐
               │              monitor.poll_once() loop              │
-              │  poll → alerts → reflex → snapshot → advice → say  │
+              │ poll -> alerts -> reflex -> snapshot -> advice ->  │
+              │ planner apply -> mod UI push (advice/tasks)        │
               └───────┬───────────────────────────┬───────────────┘
                       │                           │
         ┌─────────────▼──────────┐   ┌─────────────▼──────────────┐
         │  runtime/<run>/         │   │  memory/                   │
-        │  snapshots, advice,     │   │  lessons.jsonl, wiki/,      │
-        │  actions, tasks, end    │   │  capabilities/ (committed)  │
+        │  snapshots, advice,     │   │  lessons.jsonl (reset),    │
+        │  actions, tasks, end    │   │  wiki/, capabilities/      │
         └─────────────────────────┘   └────────────────────────────┘
 ```
 
@@ -51,91 +54,72 @@
 
 ### 1. The game boundary (SmartRim mod + `mod_client` + `game_client`)
 
-The SmartRim mod runs inside RimWorld and exposes colony state plus guarded UI and
-control methods. SmartRim never touches the game process, save file, or memory:
-it can only send authenticated JSON-RPC requests to the mod on `localhost:8788`.
-The mod applies its own mode, authorization, and full-auto gates to destructive
-operations. Two independent safety layers, one of which the Python sidecar does
-not own.
+The SmartRim mod runs inside RimWorld and exposes colony state and guarded UI/control methods over authenticated JSON-RPC 2.0 on `localhost:8788`. SmartRim never touches the game process, save file, or memory directly.
 
-`ModClient` is a transport: JSON-RPC 2.0 over HTTP, with retries limited to
-declared read methods and a throttle between calls so the sidecar cannot flood
-the game. `SmartRimClient` adapts those RPCs to the runtime's tool-style API,
-publishes the exact supported catalog, and rejects unknown tools or unsupported
-writes without trying another game transport.
+- `ModClient` is the transport: retries read methods, throttles calls, and makes write attempts once.
+- `SmartRimClient` adapts RPCs to the tool-style runtime API and publishes the explicit supported catalog. Unknown tools/unsupported writes fail closed.
+- Direct RPC helpers may be added for mod UI integration (e.g. advice push, tasks push) while preserving safety boundaries.
+
+The mod also owns in-game UI surfaces: MainTab (Counselor modes, tabs, Advice Log button), independent Advice Window (continuous feed), and Tasks tab. These are player-facing communication surfaces, not autonomous control bypasses.
 
 ### 2. The capability registry (`registry.py`)
 
-The registry is the single place that knows what capabilities exist and what may
-be done with them. It is built from `SmartRimClient`'s explicit supported-tool
-catalog at monitor startup and cached to `runtime/control/catalog.json` so tests,
-the dashboard, and offline processes work without a live mod.
+The registry is the single choke point for tool capability decisions. It combines the supported catalog with `memory/capability_policy.yaml`.
 
-Policy resolution is ordered and explicit — `forbid` outranks the read
-convention, so a read-prefixed name cannot sneak past a forbid-listed tool:
+Policy resolution is ordered and explicit:
 
 | Order | Verdict | Meaning |
 |---|---|---|
-| 1 | `forbid` | In `memory/capability_policy.yaml`'s forbid list — refused (session-level ops such as `save_game`, `load_game`) |
-| 2 | `read` | Name matches the read convention (`get_`, `list_`, `read_`, `inspect_`, `search_`, `find_`) and is present in the supported catalog — always allowed |
-| 3 | `allow` | In the allow list — writes may execute live |
-| 4 | `dry-run` | Everything else — the call becomes an *intent* and nothing is sent |
+| 1 | `forbid` | Never callable from sidecar |
+| 2 | `read` | Read-only convention and present in supported catalog — allowed |
+| 3 | `allow` | Explicitly allowed write — may execute live through gate |
+| 4 | `dry-run` | Default for other supported writes — intent recorded, no game write |
 
-Catalog size and policy counts are discovered from the explicit client catalog
-rather than guessed from naming alone. New mod RPCs become available to the
-runtime only when the adapter publishes them; until then they fail closed.
-
-`registry.dispatch()` is the choke point every caller goes through: unknown tool
-→ error, forbidden → error, dry-run → intent dict, allowed → the client.
+Catalog size/counts come from the explicit adapter catalog, not naming guesses. New mod RPCs become available only when published by the adapter.
 
 ### 3. Declarative capabilities (`recipes.py`)
 
-A capability is a YAML file with guards and steps (see the recipes document).
-The interpreter has a fixed grammar — literals, arithmetic, comparisons, regex
-match, indexing, field access, and calls to read-only *sources* — plus `call`
-steps for writes. There is no code generation anywhere in the path.
+Capabilities are YAML recipes with guards and steps. The interpreter uses a fixed grammar (no eval, no generated Python). Recipes validate against the live catalog; policy can only make runs drier.
 
 ### 4. The planner task board (`tasks.py`)
 
-The planner keeps durable work between polls on `runtime/<run>/tasks.json`
-(documented separately). It is the only component with a memory of *plans*
-rather than *observations*.
+The planner keeps durable, deduped, auto-resolving work in `runtime/<run>/tasks.json`. Reflect is pure compute off the poll loop; the loop applies results and remains the single writer. Dispatch uses the same gates as reflex and records `actor=planner`.
+
+v0.5.0 direction: planner and player share a unified task model. Player-accepted tasks must not be overwritten by planner pushes.
 
 ### 5. The reflex actor (`reflex_actor.py`)
 
-The fast path: a whitelist of 11 actions in `memory/capabilities/reflex.yaml`,
-each declaring its own tools, guards and dry-run flag. Reflex runs before any
-LLM work in the poll loop so a raid is answered in the poll that detected it.
+Fast path for urgent situations. Whitelist actions are data (`memory/capabilities/reflex.yaml`), each declaring tools. Registry policy can skip/demote actions. Reflex runs before slow LLM work.
 
 ### 6. The monitor loop (`monitor.py`)
 
-One `poll_once()` per `POLL_INTERVAL` (default 30s): read conditions and status,
-daily say at configured hours, day-roll snapshot, reflex checks, urgent-alert
-handling, then the slow LLM-backed advice work — which runs in a single-worker
-background pool so a slow provider can never delay the reflex.
+One `poll_once()` per interval: read state, daily say, day roll/snapshot, reflex checks, planner apply, urgent alerts, reflex evaluation, planner submit, background work. Slow LLM work runs in background so reflex/snapshot are not delayed.
+
+The monitor now also pushes best-effort UI updates to the mod: advice history (`counselor.advice.push`) and planner task board (`tasks.push`) where available.
 
 ## Persistence model
 
 | Where | What | Fate |
 |---|---|---|
-| `memory/lessons.jsonl` | Durable lessons with confidence and outcome counters | committed, git-reviewed |
-| `memory/wiki/*.md` | 204 cleaned wiki pages for grounding | committed |
-| `memory/capabilities/` | `reflex.yaml`, `capability_policy.yaml`, `recipes/`, `pending/`, `rejected/` | committed — this is the agent's skill set |
-| `runtime/control/` | pid, logs, locks, `active.json`, catalog cache | disposable |
-| `runtime/<run_id>/` | snapshots, alerts, advice, actions, tasks, quests, timelapse, debriefs, `end.json` | disposable, one directory per run |
+| `memory/lessons.jsonl` | Durable lessons (reset empty for v0.5.0) | committed, git-reviewed |
+| `memory/wiki/*.md` | Cleaned wiki pages for grounding | committed |
+| `memory/capabilities/` | reflex/policy/recipes/pending/rejected | committed |
+| `memory/archive/pre-v0.5.0-2026-11-27/` | Archived pre-reset memory/docs | committed/mixed archive |
+| `runtime/control/` | pid, logs, locks, active.json, catalog cache | disposable |
+| `runtime/<run_id>/` | snapshots, alerts, advice, actions, tasks, quests, timelapse, debriefs, end | disposable |
 
-`RUN_ID` is allocated by the monitor at startup as `run-NNN-adv` or `run-NNN-obs`
-and published in `runtime/control/active.json`; other processes resolve the
-active run from that file. The `current-run` sentinel never names a directory —
-`config.run_file()` returns `None` rather than write to it.
+`RUN_ID` is allocated by the monitor at startup (`run-NNN-adv`/`run-NNN-obs`) and published in `runtime/control/active.json`. The `current-run` sentinel never names a directory.
 
-## Scale and health
+## v0.5.0 architectural additions (planned)
 
-- 40 modules under `src/smartrim/` (src layout), plus the `tui/` (14 files) and
-  `tools/` (3 files) subpackages; 45 test modules; the pytest suite passes with no
-  external services required.
-- 41 files in `docs/modules/`, one page per module, indexed by `FILE_LISTING.md`.
-- Ruff-clean at line-length 100, target py313.
-- The monitor is intentionally the one large module (1396 lines); everything it
-  calls is separately testable, and `poll_once()` grows by hooks, not by
-  features.
+- **Unified lifecycle item**: advice candidate -> active task -> verify pending -> rated/resolved/unrelated.
+- **Player-safe task storage**: planner pushes cannot erase player-accepted items.
+- **Stable `advice_id` end-to-end**: Python advice_log/mod/UI/rating/debrief all reference the same ID.
+- **Snapshot-diff early warning**: delta detector emits candidates before hard alerts.
+- **Evidence-first learning**: play captures facts; debrief synthesizes lessons; promotion activates memory.
+
+## Scale and health (2026-11-27 snapshot)
+
+- ~68 Python files under `src/smartrim/` (incl. `tui/`, `tools/`), ~75 test modules, ~43 module docs, 204 wiki pages.
+- Ruff clean; pytest suite designed to run without external services.
+- `monitor.py` remains the largest module; behavior grows by hooks/calls to testable modules.

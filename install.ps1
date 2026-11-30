@@ -55,4 +55,4 @@ if (-not (Test-Path -LiteralPath $controlDir)) {
 }
 
 Write-Host "`n=== Install complete ===" -ForegroundColor Green
-Write-Host "Run .\start-monitor.ps1 (Windows) or ./start-monitor.sh (Linux/macOS) to start the reflex monitor"
+Write-Host "Run `smartrim monitor start` to start the reflex monitor (or `smartrim tui` for the UI)"

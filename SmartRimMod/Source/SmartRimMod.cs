@@ -52,6 +52,7 @@ namespace SmartRimMod
             HealthMethods.Register();
             ReflexMethods.Register();
             FullAutoMethods.Register();
+            TaskMethods.Register();
         }
 
         public static bool IsRunning

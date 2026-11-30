@@ -2,95 +2,77 @@
 
 ## One poll at a time
 
-`monitor.poll_once(client, state)` is the whole runtime. It runs every
-`POLL_INTERVAL` (default 30 seconds) and mutates a `PollResult` carried across
-iterations. The order is deliberate:
+`monitor.poll_once(client, state)` is the core runtime. It runs every `POLL_INTERVAL` (default 30s) and mutates a `PollResult` carried across iterations. The order is deliberate:
 
-1. **Conditions.** Read the SmartRim mod state/time methods; five consecutive failures raise a system
-   alert and the poll returns early.
-2. **Status and run end.** If `daysPassed` reaches `RUN_DAYS` (11 = day 1 plus
-   10 full days), write the run-end marker and stop.
-3. **Daily say.** At `SAY_DAILY_HOURS` (default 06:00 and 18:00), an in-game
-   status + advice message, rendered through `_say_visible()` which briefly
-   unpauses the game if it is paused.
-4. **Day roll.** A new date writes a snapshot, closes open advice and reflex
-   outcomes, and logs scheduled advice.
-5. **Reflex checks.** `run_reflex_checks()` classifies alerts (downed, mood
-   tiers, health, food, danger rating, idle colonist, game alerts with urgent
-   keywords, medicine, sleeping during a threat, colony death) and writes
-   `runtime/<run>/alerts/current.json`.
-6. **Planner apply.** If a background reflect turn finished, merge it into the
-   board, auto-resolve, expire, dispatch and say the plan.
-7. **Urgent alerts.** Say them in-game, log advice, (optionally) auto-pause when
-   reflex is disabled, write a reflex snapshot, and end the run on colony death.
-8. **Reflex evaluation**, then the **planner submit** for the next refresh.
-9. **Background work.** Everything LLM-backed — daily say, scheduled advice,
-   urgent advice, reflect, capability proposals — goes through
-   `submit_background()`.
+1. **Conditions.** Read SmartRim mod state/time methods; repeated failures raise a system alert and the poll returns early.
+2. **Status and run end.** If `daysPassed` reaches `RUN_DAYS`, write end marker and stop.
+3. **Daily say.** At `SAY_DAILY_HOURS` (default 06:00, 18:00), compose in-game status+advice message.
+4. **Day roll.** New date writes snapshot, closes outcomes, logs scheduled advice.
+5. **Reflex checks.** Classify alerts and write `runtime/<run>/alerts/current.json`.
+6. **Planner apply.** If a background reflect turn finished, merge/apply/auto-resolve/expire/dispatch and say plan.
+7. **Urgent alerts.** Say in-game, log advice, optional auto-pause, write reflex snapshot, end run on colony death.
+8. **Reflex evaluation**, then **planner submit** for next refresh.
+9. **Background work.** LLM-backed work goes through `submit_background()`.
 
-## The background pool is a promise, not a detail
+## Mod UI push (current baseline)
 
-A single `ThreadPoolExecutor(max_workers=1)` holds all slow work. The guarantee
-it buys: **no provider outage can delay the reflex or the snapshot.** The daily
-say and the planner turn are serialized with each other, which is the accepted
-cost.
+The monitor now does best-effort pushes to the mod UI:
 
-Two properties are load-bearing:
+- **Advice history**: `_say_visible()` sends in-game message and also pushes to `counselor.advice.push` so the independent Advice Window gets a continuous feed.
+- **Planner task board**: after planner board save, monitor pushes tasks via `tasks.push` so the mod Tasks tab updates.
 
-- `submit_background()` swallows worker exceptions and logs them — a background
-  task can never kill the monitor.
-- It resolves to the worker's *return value*, which is how the loop collects a
-  computed planner turn without the worker writing anything.
+These pushes are best-effort and must not break the poll loop.
+
+## The background pool is a promise
+
+A single `ThreadPoolExecutor(max_workers=1)` holds slow work. Guarantee: **no provider outage can delay the reflex or snapshot**.
+
+- Worker exceptions are swallowed/logged.
+- `submit_background()` resolves to worker return value so the loop can apply computed results safely.
+- `drain_background()` supports tests/shutdown.
 
 ## The say channels
 
 | Channel | When | Content |
 |---|---|---|
-| Daily say | 06:00 / 18:00 | Status + advice, rendered in-game |
-| Urgent say | On a new urgent alert signature | `URGENT: ...` plus ranked advice |
-| Plan say | Day-roll or top-task change | `Plan: 1. ...; 2. ...; 3. ...` |
-| Thinking (`SAY_THOUGHTS=1`) | Every poll | Situation + ranked actions — superseded by the plan say when the board is on |
+| Daily say | configured hours | Status + advice |
+| Urgent say | new urgent alert signature | `URGENT: ...` + ranked advice |
+| Plan say | day-roll or top-task change | `Plan: 1. ...; 2. ...` |
+| Thinking (`SAY_THOUGHTS=1`) | every poll | situation/actions; superseded by plan say when board is on |
 
-All of them go through `_say_visible()`, which checks the mod-reported pause state,
-briefly unpauses to render, and restores the pause state.
+All go through `_say_visible()`, which respects observe-only mode and uses the game's visible message path.
 
 ## Observe-only mode
 
-`OBSERVE_ONLY=1` (or `--observe-only`) arms the run as `run-NNN-obs` and
-suppresses every intervention: no reflex, no planner dispatch, no logging of
-advice as actions. Display still happens, because watching the sidecar think is
-the point of the arm. The `arm` recorded on the run-end marker is `off` /
-`reflex` / `on`.
+`OBSERVE_ONLY=1` (or `--observe-only`) arms `run-NNN-obs` and suppresses interventions: no reflex, no planner dispatch, no action logging as interventions. Display still happens.
 
-## The run directory
+## Run directory
 
 ```
 runtime/<run_id>/
-  snapshots/    day-<date>.json      full SmartRim mod state per day
-  alerts/       current.json         live alert set
-  advice.jsonl                      every advice record, with outcome updates
-  actions.jsonl                     every reflex/planner action and refusal
-  tasks.json                        the planner board
+  snapshots/    day-<date>.json
+  alerts/       current.json
+  advice.jsonl
+  actions.jsonl
+  tasks.json
   quests.json, timelapse/, debriefs/, candidates/
-  meta.json, end.json               allocation and the run's final marker
+  meta.json, end.json
 ```
-
-`end.json` records the run length, urgent count, auto-pauses, reflex snapshot
-count and the arm — the fields the evaluation protocol diffs.
 
 ## Concurrency and locks
 
-One monitor per machine, enforced by a PID lock (`runtime/control/monitor.pid`,
-with stale-PID detection on both Windows and Unix). The registrar also records
-reflex locks, a one-in-game-day reflex pause, and the last human action (which
-defers reflexes for 60 seconds). `drain_background()` lets tests and shutdown
-wait for in-flight LLM work.
+One monitor per machine enforced by PID lock. Reflex lock, reflex pause, and last-human-action defer are tracked. `active.json` publishes the active run.
+
+## v0.5.0 planned additions
+
+- **Snapshot-diff detector**: emit early-warning candidates before hard alerts.
+- **Advice lifecycle events**: candidate/active/verify/rated with stable `advice_id`.
+- **Resolution detection**: detect likely improvement and trigger player fact-check prompt.
+- **Player-safe task projection**: planner pushes must not overwrite player-accepted tasks.
 
 ## What the loop deliberately does not do
 
-- It never calls the game directly — only through `ModClient` → registry.
-- It never blocks on a provider.
-- It never writes to `memory/` (lessons are written by the debrief/outcome
-  paths, not the loop).
-- It never guesses a run id: `RUN_ID` is allocated at startup and published in
-  `runtime/control/active.json`, and everything else resolves it from there.
+- Never calls the game directly outside the mod client/registry boundaries.
+- Never blocks reflex/snapshot on LLM providers.
+- Never writes durable lessons during play; play captures evidence, debrief synthesizes lessons.
+- Never guesses run IDs: monitor allocates and publishes `active.json`.

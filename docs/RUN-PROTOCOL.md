@@ -23,8 +23,8 @@ Day counting: the run starts on the 1st day (`daysPassed` = 0). Ten full days mu
 2. Start the run's monitor with a fresh run id. Evaluation runs alternate adviser on, then off.
 
    ```powershell
-   .\start-monitor.ps1                     # adviser on: pauses and logs advice
-   .\start-monitor.ps1 -ObserveOnly        # adviser off: snapshots only, no pause, no advice
+   smartrim monitor start                 # adviser on: pauses and logs advice
+   smartrim monitor start --observe-only        # adviser off: snapshots only, no pause, no advice
    ```
 
    Leave `RUN_ID` unset. The monitor allocates the next `run-NNN-adv` or

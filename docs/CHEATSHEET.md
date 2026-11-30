@@ -27,7 +27,7 @@ pip install -e ".[dashboard]"
 ## 2. Start Ollama & Models (Local LLM)
 ```bash
 # Start Ollama server
-.\start-ollama.ps1  # Windows
+smartrim ollama start
 
 # Verify models available
 ollama list
@@ -47,16 +47,16 @@ ollama list
 ## 4. Run the SmartRim Monitor (During Game Session)
 ```bash
 # Start monitor with adviser ON (default) - Windows
-.\start-monitor.ps1
+smartrim monitor start
 
 # Start monitor with adviser ON - Linux/macOS
-./start-monitor.sh
+smartrim monitor start
 
 # Start monitor in OBSERVE-ONLY mode (no pauses/advice) - Windows
-.\start-monitor.ps1 -ObserveOnly
+smartrim monitor start --observe-only
 
 # Start monitor in OBSERVE-ONLY mode - Linux/macOS
-./start-monitor.sh --observe-only
+smartrim monitor start --observe-only
 ```
 
 ### Monitor Controls (CLI)
@@ -84,10 +84,10 @@ python -m smartrim.say_daily --slot evening
 ## 5. Dashboard (Optional Monitoring)
 ```bash
 # Start dashboard - Windows
-.\start-dashboard.ps1
+smartrim dashboard
 
 # Start dashboard - Linux/macOS
-./start-dashboard.sh
+smartrim dashboard
 
 # Direct launch (opens on the Command Center view)
 streamlit run src/smartrim/dashboard.py

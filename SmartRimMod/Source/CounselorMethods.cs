@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using RimWorld;
 using Verse;
@@ -9,11 +10,23 @@ namespace SmartRimMod
     public static class CounselorMethods
     {
         private const int MaxMessageLength = 4000;
+        private const int MaxHistoryEntries = 100;
         private static readonly object _stateLock = new object();
+        private static string _latestAdviceId = "";
         private static string _latestAdvice = "";
         private static string _latestAdviceSource = "counselor";
         private static long _latestAdviceTick;
+        private static readonly List<AdviceEntry> _adviceHistory = new List<AdviceEntry>();
         private static readonly Dictionary<string, string> _feedback = new Dictionary<string, string>();
+
+        public class AdviceEntry
+        {
+            public string AdviceId { get; set; } = "";
+            public string Message { get; set; } = "";
+            public string Source { get; set; } = "counselor";
+            public long Tick { get; set; }
+            public DateTime Timestamp { get; set; }
+        }
 
         public static void Register()
         {
@@ -21,6 +34,7 @@ namespace SmartRimMod
             RpcRegistry.Register("counselor.mode.set", SetMode);
             RpcRegistry.Register("counselor.advice.push", PushAdvice);
             RpcRegistry.Register("counselor.advice.get", GetAdvice);
+            RpcRegistry.Register("counselor.advice.history", GetAdviceHistory);
             RpcRegistry.Register("counselor.feedback", RecordFeedback);
             RpcRegistry.Register("counselor.feedback.get", GetFeedback);
         }
@@ -73,23 +87,39 @@ namespace SmartRimMod
         {
             string? message = @params?["message"]?.ToString();
             string source = @params?["source"]?.ToString() ?? "counselor";
+            string adviceId = @params?["adviceId"]?.ToString() ?? @params?["advice_id"]?.ToString() ?? "";
             if (string.IsNullOrWhiteSpace(message))
                 return RpcRegistry.ErrorResponse("Missing 'message' parameter");
-            if (message.Length > MaxMessageLength || source.Length > 128)
-                return RpcRegistry.ErrorResponse("Advice message or source is too long");
+            if (message.Length > MaxMessageLength || source.Length > 128 || adviceId.Length > 128)
+                return RpcRegistry.ErrorResponse("Advice message, source, or adviceId is too long");
             try
             {
                 var result = MainThreadQueue.Run(() =>
                 {
                     long tick = @params?["tick"]?.Value<long>() ?? Find.TickManager.TicksGame;
+                    if (string.IsNullOrWhiteSpace(adviceId))
+                        adviceId = $"adv-mod-{tick}-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+                    var entry = new AdviceEntry
+                    {
+                        AdviceId = adviceId,
+                        Message = message,
+                        Source = source,
+                        Tick = tick,
+                        Timestamp = DateTime.Now
+                    };
                     lock (_stateLock)
                     {
+                        _latestAdviceId = adviceId;
                         _latestAdvice = message;
                         _latestAdviceSource = source;
                         _latestAdviceTick = tick;
+                        _adviceHistory.Add(entry);
+                        while (_adviceHistory.Count > MaxHistoryEntries)
+                            _adviceHistory.RemoveAt(0);
                     }
                     Find.WindowStack?.WindowOfType<MainTabWindow_SmartRim>()?.SetAdvice(message);
-                    return RpcRegistry.SuccessResponse(new JObject { ["pushed"] = true });
+                    Find.WindowStack?.WindowOfType<Window_CounselorAdvice>()?.NotifyNewAdvice();
+                    return RpcRegistry.SuccessResponse(new JObject { ["pushed"] = true, ["adviceId"] = adviceId });
                 }, 10000);
                 return (JObject)result;
             }
@@ -105,6 +135,7 @@ namespace SmartRimMod
             {
                 return RpcRegistry.SuccessResponse(new JObject
                 {
+                    ["adviceId"] = _latestAdviceId,
                     ["message"] = _latestAdvice,
                     ["source"] = _latestAdviceSource,
                     ["tick"] = _latestAdviceTick
@@ -112,9 +143,39 @@ namespace SmartRimMod
             }
         }
 
+        private static JObject GetAdviceHistory(JObject @params)
+        {
+            int limit = @params?["limit"]?.Value<int>() ?? 50;
+            limit = Math.Max(1, Math.Min(limit, MaxHistoryEntries));
+            lock (_stateLock)
+            {
+                var items = _adviceHistory
+                    .Skip(Math.Max(0, _adviceHistory.Count - limit))
+                    .Select(e => new JObject
+                    {
+                        ["adviceId"] = e.AdviceId,
+                        ["message"] = e.Message,
+                        ["source"] = e.Source,
+                        ["tick"] = e.Tick,
+                        ["timestamp"] = e.Timestamp.ToString("o")
+                    })
+                    .ToArray();
+                return RpcRegistry.SuccessResponse(new JObject
+                {
+                    ["entries"] = new JArray(items),
+                    ["total"] = _adviceHistory.Count
+                });
+            }
+        }
+
         internal static string LatestAdviceForUi()
         {
             lock (_stateLock) return _latestAdvice;
+        }
+
+        internal static List<AdviceEntry> AdviceHistoryForUi()
+        {
+            lock (_stateLock) return _adviceHistory.ToList();
         }
 
         private static JObject RecordFeedback(JObject @params)
