@@ -56,8 +56,10 @@ def _seed_advice(run_dir, records):
 
 def _record(rid, **over):
     rec = {"advice_id": f"adv-{rid}", "run_id": rid, "trigger": "reflex",
+           "timestamp": "2026-11-05T12:00:00", "snapshot_day": "day-1",
            "severity": "urgent", "status": "expired", "situation": "Enemy downed",
-           "reflex_name": "game_alert", "event_cause": None, "auto_paused": True}
+           "actions": [], "reflex_name": "game_alert", "event_cause": None,
+           "auto_paused": True}
     rec.update(over)
     return rec
 

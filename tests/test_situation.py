@@ -3,8 +3,6 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 
-SIDECAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sidecar")
-
 from smartrim import situation
 from smartrim.situation import (
     build_resources,
@@ -209,6 +207,9 @@ class TestGameAlertKeywords(unittest.TestCase):
     def test_enemy_downed_maps_to_raid(self):
         self.assertIn("raid_incoming", self._threats("Enemy downed"))
 
+    def test_unarmed_combatant_uses_the_persisted_lesson_vocabulary(self):
+        self.assertIn("combatant_unarmed", self._threats("Combatant unarmed"))
+
     def test_unrelated_alert_stays_generic(self):
         self.assertEqual(self._threats("Need batteries"), {"other_game_alert"})
 
@@ -298,6 +299,23 @@ class TestRankActions(unittest.TestCase):
         actions, _ = situation.rank_actions([], sit, self.lessons, limit=5)
         self.assertIsInstance(actions, list)
 
+    def test_rank_actions_preserves_lesson_id_for_planner_lineage(self):
+        lesson = {
+            "id": "L-0123", "title": "Research electricity", "status": "active",
+            "recommendation": "Research electricity", "rationale": "Power machines",
+            "confidence": 0.5, "times_helped": 0, "times_failed": 0,
+            "trigger": {"phases": ["early_survival"],
+                        "threats": ["low_food"], "resources": []},
+        }
+        sit = {"phase": "early_survival", "difficulty": "any",
+               "storyteller": "any", "biome": "any",
+               "threats": ["low_food"], "resources": []}
+        alerts = [{"type": "warning", "category": "food_low",
+                   "message": "Food stock low"}]
+        actions, linked = situation.rank_actions(alerts, sit, [lesson], limit=5)
+        self.assertEqual(actions[0]["lesson_id"], "L-0123")
+        self.assertEqual(linked, ["L-0123"])
+
 
 class TestEnemyAlertParsing(unittest.TestCase):
     """Regression: RimWorld's 'Enemies' alert (Crucior on the map, 05:50 run-011) was invisible."""
@@ -306,6 +324,91 @@ class TestEnemyAlertParsing(unittest.TestCase):
         alerts = [{"type": "urgent", "category": "game_alert", "message": "Enemies"}]
         self.assertIn("raid_incoming", situation.build_threats(alerts))
         self.assertEqual(situation.classify_phase({"days_passed": 5}, alerts), "crisis")
+
+
+class TestPowerHasNets(unittest.TestCase):
+    """A powered colony must not look unpowered.
+
+    list_power_grids answers with a ``nets`` array; the survey's normalized
+    section carries the same fact as a count. Reading ``grids``/``powerGrids``
+    (neither of which the server sends) made ``no_power`` permanently true, so
+    run-016/run-017 fired ensure_power 27 and 10 times on grids that were live.
+    """
+
+    def _gaps(self, power):
+        return [g["category"] for g in situation.infra_gaps({"power": power})]
+
+    def test_raw_payload_with_nets_is_not_a_gap(self):
+        self.assertNotIn("no_power", self._gaps({"loaded": True, "nets": [
+            {"id": 1, "gainWatts": 720}]}))
+
+    def test_survey_count_is_not_a_gap(self):
+        self.assertNotIn("no_power", self._gaps({"available": True, "nets": 8,
+                                                 "gain_watts": 720}))
+
+    def test_zero_nets_is_a_gap(self):
+        self.assertIn("no_power", self._gaps({"nets": []}))
+        self.assertIn("no_power", self._gaps({"nets": 0}))
+
+    def test_grids_key_still_tolerated(self):
+        self.assertNotIn("no_power", self._gaps({"grids": [{"id": 4}]}))
+
+    def test_unreadable_power_is_a_gap(self):
+        self.assertIn("no_power", self._gaps(None))
+        self.assertIn("no_power", self._gaps({"error": "transport"}))
+
+
+class TestUnreadableSectionsAreNotGaps(unittest.TestCase):
+    """A failed read is not an absence.
+
+    At the main menu the tools answer ``{"ok": false, "message": "No colony is
+    currently loaded."}`` (verified live against SmartRim on 1.6.4850). The gap
+    predicates read that as "no beds / no walls / no stockpile / no power" and
+    fired all four at once every poll; ``counselor.game_state()`` now records
+    which reads succeeded as ``sections_ok``.
+    """
+
+    def _gaps(self, gs):
+        return [g["category"] for g in situation.infra_gaps(gs)]
+
+    def test_a_failed_read_is_not_a_gap(self):
+        main_menu = {
+            "beds": [], "walls": [], "zones": [],
+            "power": {"ok": False,
+                      "message": "No colony is currently loaded."},
+            "sections_ok": {"beds": False, "walls": False,
+                            "zones": False, "power": False,
+                            "resources": False},
+        }
+        self.assertEqual(self._gaps(main_menu), [])
+
+    def test_only_the_failed_section_is_excused(self):
+        gs = {
+            "beds": [], "walls": [], "zones": [], "power": {"nets": []},
+            "sections_ok": {"beds": True, "walls": True,
+                            "zones": True, "power": False,
+                            "resources": False},
+        }
+        self.assertEqual(self._gaps(gs),
+                         ["no_beds", "no_walls", "no_stockpile"])
+
+    def test_a_real_absence_still_reports(self):
+        gs = {"beds": [], "walls": [], "zones": [], "power": {"nets": []},
+              "sections_ok": {"beds": True, "walls": True,
+                              "zones": True, "power": True,
+                              "resources": True}}
+        self.assertEqual(set(self._gaps(gs)),
+                         {"no_beds", "no_walls", "no_stockpile", "no_power",
+                          "no_wood"})
+
+    def test_section_readable_defaults_to_true_without_the_signal(self):
+        # Hand-built states (tests, other callers) keep the old behaviour.
+        self.assertTrue(situation.section_readable({}, "power"))
+        self.assertTrue(situation.section_readable(
+            {"power": {"nets": []}}, "power"))
+        self.assertFalse(situation.section_readable(
+            {"sections_ok": {"power": False}}, "power"))
+        self.assertFalse(situation.section_readable(None, "power"))
 
 
 if __name__ == "__main__":

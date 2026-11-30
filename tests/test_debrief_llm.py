@@ -2,8 +2,6 @@ import os
 import tempfile
 import unittest
 
-SIDECAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sidecar")
-
 from smartrim import debrief_llm
 
 

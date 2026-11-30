@@ -12,12 +12,6 @@ except ImportError:
     _requests = None
 
 try:
-    from smartrim.advice_log import read_advice
-except ImportError:
-    def read_advice(run_id=None, status=None):
-        return []
-
-try:
     from smartrim import config
 except ImportError:
     config = None
@@ -30,7 +24,8 @@ MONTH_ORDER = {
 
 
 def _day_key(snap):
-    day = str(snap.get("day", ""))
+    conditions = snap.get("conditions") or {}
+    day = str(conditions.get("date") or snap.get("day", ""))
     m = re.search(r"(\d+)", day)
     num = int(m.group(1)) if m else 0
     mm = re.search(r"of\s+(\w+)", day)
@@ -41,32 +36,112 @@ def _day_key(snap):
     return (year, month_idx, num)
 
 
-def generate_debrief(snapshots_dir, debriefs_dir, run_name=None):
-    pattern = os.path.join(snapshots_dir, "day-*.json")
-    files = sorted(glob.glob(pattern))
+def read_run_advice(run_id):
+    """Read this run's own ledger, never advice_log's active/global override."""
+    if not run_id or config is None:
+        return []
+    run_id = config.validate_run_id(run_id)
+    path = config.advice_file(run_id)
+    if not path or not os.path.isfile(path):
+        return []
+    records = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict) and rec.get("run_id") in (None, run_id):
+                    records.append(rec)
+    except OSError:
+        return []
+    return records
 
-    if not files:
-        print("No snapshots found")
-        return None
+
+def _load_snapshots(snapshots_dir, final_path=None, *, verbose=False):
+    """Load daily stills plus exactly one final ``end-day-*`` snapshot.
+
+    The monitor writes the final still under a separate ``end-day-*`` prefix.
+    Loading only ``day-*`` dropped it; mixing its synthetic label into date
+    sorting could put it before the real timeline. Keep it separate and append
+    the selected final state last.
+    """
+    realpath = config._normalized_realpath if config is not None else os.path.realpath
+    root = realpath(snapshots_dir)
+    paths = sorted(
+        glob.glob(os.path.join(snapshots_dir, "day-*.json"))
+        + glob.glob(os.path.join(snapshots_dir, "end-day-*.json"))
+    )
+    daily = [p for p in paths if not os.path.basename(p).startswith("end-day-")]
+    finals = [p for p in paths if os.path.basename(p).startswith("end-day-")]
+
+    selected_final = None
+    if final_path and os.path.isfile(final_path):
+        candidate = realpath(final_path)
+        try:
+            common = os.path.commonpath((root, os.path.dirname(candidate)))
+            same_dir = os.path.normcase(common) == os.path.normcase(root)
+        except ValueError:
+            same_dir = False
+        if same_dir and os.path.basename(candidate).startswith("end-day-"):
+            selected_final = final_path
+    if selected_final is None and finals:
+        def final_key(path):
+            match = re.search(r"end-day-(\d+)", os.path.basename(path))
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0
+            return (int(match.group(1)) if match else -1, mtime, path)
+
+        selected_final = max(finals, key=final_key)
 
     snapshots = []
-    for f in files:
+    for path in daily:
         try:
-            with open(f, encoding="utf-8") as fh:
-                snapshots.append(json.load(fh))
-        except (json.JSONDecodeError, OSError) as e:
-            print(f"Skipping {f}: {e}")
+            with open(path, encoding="utf-8") as fh:
+                snap = json.load(fh)
+            if not isinstance(snap, dict):
+                raise ValueError("snapshot is not an object")
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            if verbose:
+                print(f"Skipping {path}: {exc}")
+            continue
+        snap["_file"] = os.path.basename(path)
+        snapshots.append(snap)
+    snapshots.sort(key=_day_key)
+
+    if selected_final:
+        try:
+            with open(selected_final, encoding="utf-8") as fh:
+                final = json.load(fh)
+            if not isinstance(final, dict):
+                raise ValueError("snapshot is not an object")
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            if verbose:
+                print(f"Skipping {selected_final}: {exc}")
+        else:
+            final["_file"] = os.path.basename(selected_final)
+            snapshots.append(final)
+    return snapshots
+
+
+def generate_debrief(snapshots_dir, debriefs_dir, run_name=None):
+    if run_name and config is not None:
+        run_name = config.validate_run_id(run_name)
+    snapshots = _load_snapshots(snapshots_dir, verbose=True)
 
     if not snapshots:
         print("No valid snapshots found")
         return None
 
-    snapshots.sort(key=_day_key)
-
     run_name = run_name or f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
 
     # Read advice records for this run
-    advice_records = read_advice(run_id=run_name) if run_name else []
+    advice_records = read_run_advice(run_name) if run_name else []
 
     lines = []
     lines.append(f"# Debrief: {run_name}")
@@ -177,9 +252,31 @@ def archive_runtime_artifacts(run_name):
         print(f"No runtime data for run {run_name}")
         return None
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    dest = os.path.join(config.RUNTIME_DIR, "archive", f"{run_name}-{stamp}")
+    dest = config._contained_run_path("archive", f"{run_name}-{stamp}")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     shutil.move(src, dest)
+
+    # Markers written before the move contain absolute live paths. Repoint them
+    # at the archived artifacts so evaluate/debrief tooling does not silently
+    # fall back to a different run (or to no snapshots at all).
+    marker_path = os.path.join(dest, "end.json")
+    if os.path.isfile(marker_path):
+        try:
+            with open(marker_path, encoding="utf-8") as fh:
+                marker = json.load(fh)
+            if isinstance(marker, dict):
+                from smartrim import runmarker
+
+                derived = runmarker.derive_end_state(dest)
+                marker["snapshots_dir"] = os.path.abspath(os.path.join(dest, "snapshots"))
+                marker["final_snapshot"] = derived["final_snapshot"]
+                from smartrim.action_controls import atomic_write_json
+                from smartrim.schema_validation import validate_end
+
+                validate_end(marker)
+                atomic_write_json(marker_path, marker)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            print(f"warning: archived {run_name}, but could not repoint end.json: {exc}")
     print(f"Archived runtime artifacts to {dest}")
     return dest
 
@@ -204,24 +301,38 @@ if __name__ == "__main__":
         if not run_name:
             print("No active run. Pass a run id: python -m smartrim.debrief add-lessons <run-id>")
             raise SystemExit(1)
+        try:
+            if run_name.startswith("-"):
+                raise ValueError("run id may not start with '-'")
+            config.validate_run_id(run_name)
+        except ValueError:
+            print(f"Invalid run id: {run_name!r}")
+            raise SystemExit(2) from None
         archive_runtime_artifacts(run_name)
         raise SystemExit(0)
 
     run_name = _args[0] if _args else config.resolve_run_id()
-    if run_name and (run_name.startswith("-") or "/" in run_name or "\\" in run_name):
-        print(f"Invalid run id: {run_name!r}\n\n{_usage}")
-        raise SystemExit(2)
     if not run_name:
         print("No active run. Pass a run id: python -m smartrim.debrief <run-id>")
         raise SystemExit(1)
+    try:
+        if run_name.startswith("-"):
+            raise ValueError("run id may not start with '-'")
+        config.validate_run_id(run_name)
+    except ValueError:
+        print(f"Invalid run id: {run_name!r}\n\n{_usage}")
+        raise SystemExit(2) from None
 
     snap_dir = config.snapshots_dir(run_name)
-    if not snap_dir or not glob.glob(os.path.join(snap_dir, "day-*.json")):
+    has_snapshots = snap_dir and (
+        glob.glob(os.path.join(snap_dir, "day-*.json"))
+        or glob.glob(os.path.join(snap_dir, "end-day-*.json"))
+    )
+    if not has_snapshots:
         print(f"No snapshots for run {run_name}")
         raise SystemExit(1)
     debrief_dir = config.debriefs_dir(run_name, create=True)
     generate_debrief(snap_dir, debrief_dir, run_name)
-    from smartrim.advice_log import read_advice
     from smartrim.debrief_bundle import build_bundle
     rid = run_name
-    print("bundle:", build_bundle(snap_dir, debrief_dir, rid, read_advice(run_id=rid)))
+    print("bundle:", build_bundle(snap_dir, debrief_dir, rid, read_run_advice(rid)))

@@ -1,6 +1,6 @@
 # say_daily.py — Daily In-Game Status + Advice Message
 
-Builds and displays daily status message via MCP `say` command.
+Builds and displays the daily status message through the SmartRim mod UI.
 
 ## Main Function
 ```python

@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -178,19 +179,46 @@ def test_pipeline_rerun_is_idempotent(tmp_path, seeded_run):
         assert len([line for line in fh if line.strip()]) == 1
 
 
-def test_pipeline_dry_run_writes_nothing(tmp_path, seeded_run):
+def test_pipeline_dry_run_writes_nothing(tmp_path, seeded_run, monkeypatch):
     lessons_file = _seed_lessons(tmp_path)
     cand_dir = config.candidates_dir(RUN_ID, create=True)
     path = _write_candidates(cand_dir, [_candidate(0)])
     before = open(path, encoding="utf-8").read()
+    before_files = sorted(str(p.relative_to(seeded_run)) for p in Path(seeded_run).rglob("*"))
 
-    report = pipeline.run_pipeline(RUN_ID, use_llm=False, dry_run=True,
+    def forbidden(*args, **kwargs):
+        raise AssertionError("dry-run must not generate artifacts or call an LLM")
+
+    monkeypatch.setattr(pipeline, "generate_debrief", forbidden)
+    monkeypatch.setattr(pipeline, "build_bundle", forbidden)
+    monkeypatch.setattr(pipeline, "resolve_model", forbidden)
+    monkeypatch.setattr(pipeline, "analyze_debrief", forbidden)
+    report = pipeline.run_pipeline(RUN_ID, use_llm=True, dry_run=True,
                                    lessons_file=lessons_file,
                                    render_path=str(tmp_path / "lessons-learned.md"))
     assert len(report["promoted"]) == 1  # reported...
     with open(lessons_file, encoding="utf-8") as fh:
         assert fh.read() == ""            # ...but not written
     assert open(path, encoding="utf-8").read() == before  # candidates untouched
+    assert sorted(str(p.relative_to(seeded_run)) for p in Path(seeded_run).rglob("*")) == before_files
+    assert not os.path.exists(os.path.join(seeded_run, "debriefs"))
+    assert not os.path.exists(str(tmp_path / "lessons-learned.md"))
+
+
+def test_pipeline_dry_run_without_candidates_still_writes_nothing(tmp_path, seeded_run, monkeypatch):
+    lessons_file = _seed_lessons(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("dry-run must not generate artifacts or call an LLM")
+
+    monkeypatch.setattr(pipeline, "generate_debrief", forbidden)
+    monkeypatch.setattr(pipeline, "build_bundle", forbidden)
+    monkeypatch.setattr(pipeline, "analyze_debrief", forbidden)
+    report = pipeline.run_pipeline(RUN_ID, dry_run=True, lessons_file=lessons_file)
+
+    assert report["error"] == "no candidates"
+    assert not os.path.exists(os.path.join(seeded_run, "debriefs"))
+    assert not os.path.exists(os.path.join(seeded_run, "candidates"))
 
 
 def test_pipeline_full_llm_path_with_stubbed_model(tmp_path, seeded_run, monkeypatch):

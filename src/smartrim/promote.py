@@ -127,54 +127,69 @@ def load_existing_lessons(lessons_file=None):
 
 
 def append_lessons_to_store(promoted, lessons_file=None):
-    """Append via the SQLite store (keeps the FTS index in sync), raw JSONL on failure."""
-    from smartrim.lesson_store import DEFAULT_SQLITE_PATH, SqliteLessonStore
+    """Append missing lesson IDs, then refresh SQLite; JSONL is authoritative.
 
+    Both the normal path and the index-failure fallback use the same idempotent
+    JSONL append. If a failure happens after the source write, retrying cannot
+    duplicate any lesson ID from the partially completed batch.
+    """
+    from smartrim.lesson_store import (
+        DEFAULT_SQLITE_PATH,
+        JsonlLessonStore,
+        SqliteLessonStore,
+    )
+
+    promoted = list(promoted)
     lessons_file = lessons_file or LESSONS_FILE
     db_path = (
         os.path.splitext(lessons_file)[0] + ".sqlite"
         if os.path.join(config.BASE_DIR, "memory", "lessons.jsonl") != lessons_file
         else DEFAULT_SQLITE_PATH
     )
+    jsonl_store = JsonlLessonStore(lessons_file)
     try:
+        jsonl_store.append_missing(promoted)
         store = SqliteLessonStore(db_path=db_path, jsonl_path=lessons_file)
         try:
-            for lesson in promoted:
-                store.append(lesson)
+            store.reindex(verbose=False)
         finally:
             store.close()
         return True
     except Exception:
-        with open(lessons_file, "a", encoding="utf-8") as fh:
-            for lesson in promoted:
-                fh.write(json.dumps(lesson, default=str) + "\n")
+        # The atomic append either completed or did not happen. Checking IDs
+        # under the JSONL lock makes this safe after a partial SQLite sync.
+        jsonl_store.append_missing(promoted)
         return False
 
 
 def annotate_candidates_file(path, promoted_map):
-    """Rewrite a candidates file, tagging promoted lines with ``promoted_as``."""
+    """Atomically rewrite candidates, tagging promoted lines with ``promoted_as``."""
     if not promoted_map:
         return
-    out = []
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            stripped = line.rstrip("\n")
-            body = stripped.strip()
-            if not body or body.startswith("#"):
-                out.append(stripped)
-                continue
-            try:
-                rec = json.loads(body)
-            except json.JSONDecodeError:
-                out.append(stripped)
-                continue
-            new_id = promoted_map.get(rec.get("id"))
-            if new_id:
-                rec["promoted_as"] = new_id
-                rec["status"] = "promoted"
-            out.append(json.dumps(rec, default=str))
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(out) + "\n")
+    from smartrim.lesson_store import _atomic_write_text, _locked_path
+
+    # Serialize the read-modify-write so two promoters cannot lose each other's
+    # annotations, and publish only a complete old or new candidate file.
+    with _locked_path(path):
+        out = []
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                stripped = line.rstrip("\n")
+                body = stripped.strip()
+                if not body or body.startswith("#"):
+                    out.append(stripped)
+                    continue
+                try:
+                    rec = json.loads(body)
+                except json.JSONDecodeError:
+                    out.append(stripped)
+                    continue
+                new_id = promoted_map.get(rec.get("id"))
+                if new_id:
+                    rec["promoted_as"] = new_id
+                    rec["status"] = "promoted"
+                out.append(json.dumps(rec, default=str))
+        _atomic_write_text(path, "\n".join(out) + "\n")
 
 
 def promote_rule_based(candidates, existing_lessons, *, lessons_file=None,

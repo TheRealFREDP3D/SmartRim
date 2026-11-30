@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <MainButtonDef>
+    <defName>MainButton_SmartRim</defName>
+    <label>SmartRim</label>
+    <description>SmartRim Counselor</description>
+    <tabWindowClass>SmartRimMod.MainTabWindow_SmartRim</tabWindowClass>
+    <iconPath>UI/Icons/SmartRim</iconPath>
+    <order>9000</order>
+    <buttonVisible>true</buttonVisible>
+    <validWithoutMap>false</validWithoutMap>
+    <workerClass>MainButtonWorker_ToggleTab</workerClass>
+  </MainButtonDef>
+</Defs>

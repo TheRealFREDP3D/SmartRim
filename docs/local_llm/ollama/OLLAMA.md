@@ -56,8 +56,8 @@ Benchmarked all installed chat models on a fixed RimWorld colony-review prompt (
 ## Usage
 
 ```powershell
-.\start-ollama.ps1     # apply env + start server
-.\stop-ollama.ps1      # stop server
+smartrim ollama start     # apply env + start server
+smartrim ollama stop      # stop server
 ```
 
 From Python sidecar:

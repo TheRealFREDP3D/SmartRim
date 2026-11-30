@@ -1,21 +1,124 @@
 import contextlib
+import ntpath
 import os
 import re
 
+_RUN_NUMBER_RE = re.compile(r"^run-(\d+)(?:-|$)")
+
+
+def _run_number(name) -> int | None:
+    """Canonical run number at the start of a live or archived directory name."""
+    match = _RUN_NUMBER_RE.match(str(name))
+    return int(match.group(1)) if match else None
+
+
+def _validate_path_component(value, label: str) -> str:
+    """Return one safe path component, rejecting traversal on every platform."""
+    try:
+        text = os.fspath(value)
+    except TypeError as exc:
+        raise ValueError(f"{label} must be a path component") from exc
+    if not isinstance(text, str) or not text:
+        raise ValueError(f"{label} must be a non-empty path component")
+    if (
+        text != text.strip()
+        or "\x00" in text
+        or "/" in text
+        or "\\" in text
+        or os.path.isabs(text)
+        or ntpath.isabs(text)
+        or ntpath.splitdrive(text)[0]
+        or text.rstrip(" .") in ("", ".", "..")
+    ):
+        raise ValueError(f"invalid {label}: {value!r}")
+    return text
+
+
+def validate_run_id(run_id) -> str:
+    """Validate a run id without requiring the canonical ``run-NNN-arm`` shape."""
+    rid = _validate_path_component(run_id, "run id")
+    if rid == globals().get("UNSET_RUN_ID", "current-run"):
+        raise ValueError("the current-run sentinel is not a concrete run id")
+    if rid.startswith("-"):
+        raise ValueError("run id may not start with '-'")
+    return rid
+
+
+def normalize_arm(arm=None, *, observe_only=None, run_id=None) -> str:
+    """Normalize marker/id arm labels to the evaluator's on/off/reflex set."""
+    aliases = {
+        "on": "on", "adv": "on", "advice": "on", "adviser": "on", "advisor": "on",
+        "off": "off", "obs": "off", "observe": "off", "observation": "off",
+        "observe-only": "off", "observe_only": "off",
+        "reflex": "reflex",
+    }
+    normalized = aliases.get(str(arm or "").strip().lower())
+    if normalized:
+        return normalized
+    if isinstance(observe_only, str):
+        lowered = observe_only.strip().lower()
+        if lowered in ("1", "true", "yes", "on"):
+            observe_only = True
+        elif lowered in ("0", "false", "no", "off"):
+            observe_only = False
+    if observe_only is True:
+        return "off"
+    if observe_only is False:
+        return "on"
+    if run_id:
+        match = re.search(r"(?:^|-)(adv|obs)(?:-|$)", str(run_id).lower())
+        if match:
+            return "on" if match.group(1) == "adv" else "off"
+    return "unknown"
+
+
+def _normalized_realpath(path) -> str:
+    """realpath without Windows' optional extended-length ``\\\\?\\`` prefix."""
+    real = os.path.realpath(path)
+    if os.name == "nt" and real.startswith("\\\\?\\"):
+        real = real[4:]
+        if real.startswith("UNC\\"):
+            real = "\\\\" + real[4:]
+    return real
+
+
+def _contained_run_path(*parts: str) -> str:
+    """Join a path under RUNTIME_DIR and reject lexical or symlink escapes."""
+    root = _normalized_realpath(RUNTIME_DIR)
+    path = os.path.abspath(os.path.join(RUNTIME_DIR, *parts))
+    try:
+        contained = os.path.commonpath((root, _normalized_realpath(path)))
+    except ValueError as exc:
+        raise ValueError(f"run path escapes runtime directory: {path!r}") from exc
+    if os.path.normcase(contained) != os.path.normcase(root):
+        raise ValueError(f"run path escapes runtime directory: {path!r}")
+    return path
+
 
 def allocate_run_id(arm="adv"):
-    """Next run id, based on run directories already present."""
+    """Next run id, based on run directories already present.
+
+    Every place a run can live counts, not just ``runtime/``: archiving a run
+    *moves* it into ``runtime/archive/``, so scanning only the live tree
+    reissued the newest number and put a second colony's artifacts under an id
+    that already belonged to a finished run. Found live: run-017 completed and
+    was archived, then a fresh colony was allocated ``run-017-adv`` again -
+    two colonies sharing one id, which ``evaluate compare`` cannot tell apart.
+    """
+    arm = _validate_path_component(arm, "arm")
+    roots = (RUNTIME_DIR,
+             os.path.join(RUNTIME_DIR, "archive"),
+             os.path.join(BASE_DIR, "memory", "runs"))
     nums = []
-    roots = (RUNTIME_DIR, os.path.join(BASE_DIR, "memory", "runs"))
     for root in roots:
         try:
             names = os.listdir(root)
         except OSError:
             continue
         for name in names:
-            m = re.search(r"run-(\d+)", name)
-            if m:
-                nums.append(int(m.group(1)))
+            number = _run_number(name)
+            if number is not None:
+                nums.append(number)
     n = (max(nums) + 1) if nums else 1
     return f"run-{n:03d}-{arm}"
 
@@ -25,11 +128,34 @@ try:
 except ImportError:
     pass
 
-MCP_URL: str = os.getenv("MCP_URL", "http://localhost:8787/")
-POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
-MCP_DELAY: float = float(os.getenv("MCP_DELAY", "0.15"))
+MOD_URL: str = os.getenv("MOD_URL", "http://localhost:8788/")
+MOD_TOKEN_FILE: str = os.getenv(
+    "SMARTRIM_MOD_TOKEN_FILE",
+    os.path.join(os.path.expanduser("~"), ".smartrim", "mod-token.txt"),
+)
 
-BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def load_mod_token() -> str:
+    configured = os.getenv("SMARTRIM_MOD_TOKEN", "").strip()
+    if configured:
+        return configured
+    try:
+        with open(MOD_TOKEN_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
+MOD_TOKEN: str = load_mod_token()
+POLL_INTERVAL: int = int(os.getenv("POLL_INTERVAL", "30"))
+MOD_DELAY: float = float(os.getenv("MOD_DELAY", "0.15"))
+
+# Editable/source installs keep durable data next to the checkout. Wheel installs
+# deliberately do not copy mutable lesson/wiki/capability stores into site-packages:
+# point SMARTRIM_DATA_DIR at a writable checkout/data directory instead.
+_SOURCE_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_configured_data_dir = os.getenv("SMARTRIM_DATA_DIR", "").strip()
+BASE_DIR: str = os.path.abspath(_configured_data_dir) if _configured_data_dir else _SOURCE_BASE_DIR
 
 # ---------- Storage layout ----------
 # memory/  = durable knowledge (committed): lessons, wiki cache, docs, rubrics.
@@ -42,6 +168,7 @@ MONITOR_PID_FILE: str = os.path.join(CONTROL_DIR, "monitor.pid")
 MONITOR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.log")
 MONITOR_ERR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.err.log")
 MONITOR_STARTUP_LOCK: str = os.path.join(CONTROL_DIR, "monitor.startup.lock")
+MONITOR_LOCK_FILE: str = os.path.join(CONTROL_DIR, "monitor.lock")
 REFLEX_LOCK_FILE: str = os.path.join(CONTROL_DIR, "reflex.lock")
 REFLEX_PAUSE_FILE: str = os.path.join(CONTROL_DIR, "reflex_pause.json")
 HUMAN_ACTION_FILE: str = os.path.join(CONTROL_DIR, "last_human_action.json")
@@ -52,7 +179,19 @@ LESSONS_FILE: str = os.path.join(BASE_DIR, "memory", "lessons.jsonl")
 LESSONS_DB: str = os.path.join(BASE_DIR, "memory", "lessons.sqlite")
 WIKI_DIR: str = os.path.join(BASE_DIR, "memory", "wiki")
 WIKI_FACTS_FILE: str = os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
-REFLEX_ACTIONS_FILE: str = os.path.join(BASE_DIR, "memory", "reflex_actions.yaml")
+# Declarative capability store (committed): the reflex whitelist and, later,
+# recipes and proposed capabilities.
+CAPABILITIES_DIR: str = os.path.join(BASE_DIR, "memory", "capabilities")
+REFLEX_ACTIONS_FILE: str = os.path.join(CAPABILITIES_DIR, "reflex.yaml")
+RECIPES_DIR: str = os.path.join(CAPABILITIES_DIR, "recipes")
+# Proposed capabilities wait here (dry-run by construction) until a human
+# promotes them; rejected ones are kept with their reason.
+CAPABILITY_PENDING_DIR: str = os.path.join(CAPABILITIES_DIR, "pending")
+CAPABILITY_REJECTED_DIR: str = os.path.join(CAPABILITIES_DIR, "rejected")
+# Tool-policy overlay for the explicit supported-tool catalog (committed).
+CAPABILITY_POLICY_FILE: str = os.path.join(BASE_DIR, "memory", "capability_policy.yaml")
+# Derived catalog cache (runtime/, disposable): offline fallback for the registry.
+CATALOG_CACHE_FILE: str = os.path.join(CONTROL_DIR, "catalog.json")
 
 HEALTH_THRESHOLD: int = int(os.getenv("HEALTH_THRESHOLD", "50"))
 # Wiki base values for a normal colonist: minor break 35%, major 20%, extreme 5% (Mental_break page).
@@ -60,7 +199,6 @@ HEALTH_THRESHOLD: int = int(os.getenv("HEALTH_THRESHOLD", "50"))
 MOOD_MINOR_THRESHOLD: int = int(os.getenv("MOOD_MINOR_THRESHOLD", "35"))
 MOOD_MAJOR_THRESHOLD: int = int(os.getenv("MOOD_MAJOR_THRESHOLD", "20"))
 MOOD_EXTREME_THRESHOLD: int = int(os.getenv("MOOD_EXTREME_THRESHOLD", "5"))
-MOOD_THRESHOLD: int = MOOD_MINOR_THRESHOLD
 
 # (Threshold names standardized: MOOD_*_THRESHOLD / HEALTH_THRESHOLD)
 
@@ -85,6 +223,7 @@ NVIDIA_MODEL: str = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b
 LLM_MODEL_DAILY: str = os.getenv("LLM_MODEL_DAILY", "llama3.2:1b-instruct-q4_K_M")
 LLM_MODEL_DEBRIEF: str = os.getenv("LLM_MODEL_DEBRIEF", "gemma4-e2b-rimworld")
 LLM_MODEL_CHAT: str = os.getenv("LLM_MODEL_CHAT", "qwen3-rimworld")
+LLM_MODEL_REFLEXION: str = os.getenv("LLM_MODEL_REFLEXION", "qwen3-rimworld")
 
 # Run identity for advice logging.
 # UNSET_RUN_ID is a sentinel meaning "the monitor has not allocated a run yet".
@@ -96,6 +235,22 @@ RUN_ID: str = os.getenv("RUN_ID", UNSET_RUN_ID)
 SAY_DAILY_HOURS: list[int] = [int(h.strip()) for h in os.getenv("SAY_DAILY_HOURS", "6,18").split(",") if h.strip().isdigit()]
 # Use local LLM (Ollama) for daily advice instead of rule-based heuristics
 SAY_DAILY_USE_LLM: bool = os.getenv("SAY_DAILY_USE_LLM", "0") == "1"
+# Verbose in-game "thinking": say the situation + ranked actions every poll.
+SAY_THOUGHTS: bool = os.getenv("SAY_THOUGHTS", "0") == "1"
+# Planner task board (Phase 4). When on, the monitor keeps a deduped, auto-resolving
+# task board (runtime/<run>/tasks.json), reflects on it every PLANNER_EVERY_POLLS
+# polls, and says the resulting plan. Subsumes SAY_THOUGHTS (the plan replaces the
+# raw thinking line). Dispatch still obeys REFLEX_DRY_RUN / REFLEX_KILL.
+TASK_BOARD: bool = os.getenv("TASK_BOARD", "0") == "1"
+PLANNER_EVERY_POLLS: int = int(os.getenv("PLANNER_EVERY_POLLS", "6"))
+
+# Counselor LLM mode (Phase 6). Offloads colony assessment to an LLM.
+# COUNSELOR_MODE: "off" | "counselor" | "direct_control"
+#   "off" - disabled (default)
+#   "counselor" - LLM provides recommendations only (advisory, shown via say)
+#   "direct_control" - LLM proposes actions for the SmartRim dispatcher
+COUNSELOR_MODE: str = os.getenv("COUNSELOR_MODE", "off").lower()
+COUNSELOR_EVERY_POLLS: int = int(os.getenv("COUNSELOR_EVERY_POLLS", "10"))
 
 # Fixed run length for comparable runs (see RUN-PROTOCOL.md).
 # Definition: the 1st day is Day 1, then 10 full days must complete after it.
@@ -113,20 +268,21 @@ RUN_DAYS: int = int(os.getenv("RUN_DAYS", "11"))
 
 
 def run_dir(run_id) -> str:
-    """Absolute path of a run's directory: runtime/<run_id>."""
-    return os.path.join(RUNTIME_DIR, str(run_id))
+    """Absolute, runtime-contained path of a run's directory."""
+    return _contained_run_path(validate_run_id(run_id))
 
 
 def run_subdir(name: str, run_id=None, create: bool = False) -> str | None:
     """A subdirectory inside a run. Returns None when no run id is known.
 
     Only creates the directory when ``create`` is True; reads must not have
-    side effects.
+    side effects. Both the run id and subdirectory must be single safe path
+    components, and symlinks may not redirect the result outside runtime/.
     """
     rid = run_id or resolve_run_id()
     if not rid:
         return None
-    path = os.path.join(run_dir(rid), name)
+    path = _contained_run_path(validate_run_id(rid), _validate_path_component(name, "subdirectory"))
     if create:
         os.makedirs(path, exist_ok=True)
     return path
@@ -137,7 +293,7 @@ def run_file(name: str, run_id=None, create: bool = False) -> str | None:
     rid = run_id or resolve_run_id()
     if not rid:
         return None
-    path = os.path.join(run_dir(rid), name)
+    path = _contained_run_path(validate_run_id(rid), _validate_path_component(name, "file name"))
     if create:
         os.makedirs(os.path.dirname(path), exist_ok=True)
     return path
@@ -202,23 +358,30 @@ def _pid_alive(pid) -> bool:
         return False
 
 
-def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False) -> None:
+def write_active_run(run_id, pid=None, arm=None, observe_only: bool = False,
+                     reflex_kill=None, reflex_dry_run=None) -> None:
     """Record the run the monitor is writing. Read by every other process."""
     if not run_id or run_id == UNSET_RUN_ID:
         return
-    import json
+    run_id = validate_run_id(run_id)
     from datetime import datetime
 
     os.makedirs(CONTROL_DIR, exist_ok=True)
     payload = {
-        "run_id": str(run_id),
+        "run_id": run_id,
         "pid": int(pid) if pid is not None else os.getpid(),
         "arm": arm,
         "observe_only": bool(observe_only),
+        "reflex_kill": str(reflex_kill if reflex_kill is not None else os.getenv("REFLEX_KILL", "1")),
+        "reflex_dry_run": str(reflex_dry_run if reflex_dry_run is not None else os.getenv("REFLEX_DRY_RUN", "1")),
         "started_at": datetime.now().isoformat(),
     }
-    with open(ACTIVE_RUN_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    # Watchdogs and launchers use this record to preserve safety mode. Publish
+    # it atomically so a crash cannot replace a valid armed/observe-only record
+    # with an empty or half-written file.
+    from smartrim.action_controls import atomic_write_json
+
+    atomic_write_json(ACTIVE_RUN_FILE, payload)
 
 
 def read_active_run() -> dict | None:
@@ -252,7 +415,10 @@ def _dir_has_run_data(path: str) -> bool:
         except OSError:
             continue
         if marker:
-            if any(n.startswith(marker) and n.endswith(".json") for n in entries):
+            if any(
+                n.startswith((marker, "end-day-")) and n.endswith(".json")
+                for n in entries
+            ):
                 return True
         elif any(n.lower().endswith(".png") for n in entries):
             return True
@@ -272,17 +438,24 @@ def latest_run_id() -> str | None:
         return None
     candidates: list[tuple[int, float, str]] = []
     for name in names:
-        if name in ("control", "archive") or name == UNSET_RUN_ID:
+        if (
+            name in ("control", "archive")
+            or name == UNSET_RUN_ID
+            or name.startswith(UNSET_RUN_ID + "-")
+        ):
             continue
-        path = os.path.join(RUNTIME_DIR, name)
+        try:
+            path = _contained_run_path(name)
+        except ValueError:
+            continue
         if not os.path.isdir(path) or not _dir_has_run_data(path):
             continue
         try:
             mtime = os.path.getmtime(path)
         except OSError:
             continue
-        match = re.match(r"run-(\d+)", name)
-        candidates.append((int(match.group(1)) if match else -1, mtime, name))
+        number = _run_number(name)
+        candidates.append((number if number is not None else -1, mtime, name))
     if not candidates:
         return None
     highest = max(c[0] for c in candidates)
@@ -299,7 +472,10 @@ def _live_run_from_active() -> str | None:
     if pid is not None and not _pid_alive(pid):
         return None
     rid = str(data.get("run_id") or "").strip()
-    return rid if rid and rid != UNSET_RUN_ID else None
+    try:
+        return validate_run_id(rid) if rid and rid != UNSET_RUN_ID else None
+    except ValueError:
+        return None
 
 
 def resolve_run_id() -> str | None:
@@ -311,10 +487,10 @@ def resolve_run_id() -> str | None:
     """
     env_id = os.getenv("RUN_ID", "").strip()
     if env_id and env_id != UNSET_RUN_ID:
-        return env_id
+        return validate_run_id(env_id)
     cfg_id = str(globals().get("RUN_ID") or "").strip()
     if cfg_id and cfg_id != UNSET_RUN_ID:
-        return cfg_id
+        return validate_run_id(cfg_id)
     active = _live_run_from_active()
     if active:
         return active

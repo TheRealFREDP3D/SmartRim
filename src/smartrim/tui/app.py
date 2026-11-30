@@ -106,23 +106,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-def main() -> int:
-    app = SmartRimApp()
-    app.run()
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
-def main() -> int:
-    app = SmartRimApp()
-    app.run()
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

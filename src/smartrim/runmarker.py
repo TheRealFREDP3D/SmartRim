@@ -96,11 +96,24 @@ def _snapshot_day_key(path):
 
 
 def _latest_day_snapshot(snapshots_dir):
-    files = glob.glob(os.path.join(snapshots_dir, "day-*.json"))
+    files = (
+        glob.glob(os.path.join(snapshots_dir, "day-*.json"))
+        + glob.glob(os.path.join(snapshots_dir, "end-day-*.json"))
+    )
     if not files:
-        return None, None
-    files.sort(key=_snapshot_day_key)
-    latest = files[-1]
+        return None, None, None
+    finals = [p for p in files if os.path.basename(p).startswith("end-day-")]
+    candidates = finals or files
+
+    def sort_key(path):
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            mtime = 0
+        return (_snapshot_day_key(path), 1 if path in finals else 0, mtime, path)
+
+    candidates.sort(key=sort_key)
+    latest = candidates[-1]
     dp = _snapshot_day_key(latest)
     return _load_json(latest), (dp if dp >= 0 else None), latest
 
@@ -157,7 +170,13 @@ def derive_end_state(run_dir) -> dict:
     advice_file = os.path.join(run_dir, "advice.jsonl")
     if os.path.isfile(advice_file):
         out["urgent_alerts"] = _count_jsonl_matching(advice_file, lambda r: r.get("severity") == "urgent")
-        out["auto_pauses"] = _count_jsonl_matching(advice_file, lambda r: r.get("auto_paused") is True)
+        meta = _run_meta(run_dir)
+        arm = config.normalize_arm(meta.get("arm"), observe_only=meta.get("observe_only"),
+                                   run_id=os.path.basename(run_dir))
+        if arm not in ("off", "reflex"):
+            out["auto_pauses"] = _count_jsonl_matching(
+                advice_file, lambda r: r.get("auto_paused") is True,
+            )
     return out
 
 
@@ -171,7 +190,11 @@ def has_run_data(run_dir) -> bool:
     if not os.path.isdir(run_dir):
         return False
     snaps = os.path.join(run_dir, "snapshots")
-    if glob.glob(os.path.join(snaps, "day-*.json")) or glob.glob(os.path.join(snaps, "reflex-*.json")):
+    if (
+        glob.glob(os.path.join(snaps, "day-*.json"))
+        or glob.glob(os.path.join(snaps, "end-day-*.json"))
+        or glob.glob(os.path.join(snaps, "reflex-*.json"))
+    ):
         return True
     for name in ("advice.jsonl", "actions.jsonl", "end.json"):
         if os.path.isfile(os.path.join(run_dir, name)):
@@ -186,18 +209,23 @@ def find_unfinished_runs(exclude=None) -> list[str]:
         names = os.listdir(config.RUNTIME_DIR)
     except OSError:
         return []
+    active = config._live_run_from_active()
+    excluded = {exclude, active}
     out = []
     for name in names:
-        if not re.match(r"^run-\d+", name):
+        if not re.match(r"^run-\d+(?:-|$)", name):
             continue
-        if name == exclude:
+        if name in excluded:
             continue
-        run_dir = os.path.join(config.RUNTIME_DIR, name)
+        try:
+            run_dir = config.run_dir(name)
+        except ValueError:
+            continue
         if os.path.isfile(os.path.join(run_dir, "end.json")):
             continue
         if has_run_data(run_dir):
             out.append(name)
-    return sorted(out)
+    return sorted(out, key=lambda name: (config._run_number(name), name))
 
 
 def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
@@ -213,6 +241,7 @@ def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
             f"close_run is for inconclusive closes only; got {stop_reason!r}. "
             f"Definitive endings ({sorted(DEFINITIVE_STOP_REASONS)}) are written by the monitor."
         )
+    run_id = config.validate_run_id(run_id)
     run_dir = config.run_dir(run_id)
     if not has_run_data(run_dir):
         raise FileNotFoundError(f"no run artifacts found for {run_id!r} at {run_dir}")
@@ -222,10 +251,18 @@ def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
 
     derived = derive_end_state(run_dir)
     meta = _run_meta(run_dir)
+    arm = config.normalize_arm(meta.get("arm"), observe_only=meta.get("observe_only"),
+                               run_id=run_id)
     marker = {
         "run_id": run_id,
-        "arm": meta.get("arm"),
+        "arm": arm if arm != "unknown" else None,
         "observe_only": meta.get("observe_only"),
+        # The map the run actually played on. The monitor already captures it
+        # for live closes; without this an abandoned-run marker lost it and
+        # produced biome: null on every biome-scoped lesson match.
+        "biome": meta.get("biome"),
+        "map_name": meta.get("map_name"),
+        "biome_source": meta.get("biome_source"),
         "stop_reason": stop_reason,
         "stop_reason_detail": note,
         "inconclusive": True,
@@ -249,8 +286,12 @@ def close_run(run_id, *, stop_reason, note=None, overwrite=False) -> str:
     errors = validate_marker(marker)
     if errors:  # defensive: never write a marker the evaluator cannot parse
         raise ValueError(f"refusing to write invalid marker for {run_id!r}: {errors}")
-    with open(marker_path, "w", encoding="utf-8") as fh:
-        json.dump(marker, fh, indent=2)
+    from smartrim.schema_validation import validate_end
+
+    validate_end(marker)
+    from smartrim.action_controls import atomic_write_json
+
+    atomic_write_json(marker_path, marker)
     return marker_path
 
 

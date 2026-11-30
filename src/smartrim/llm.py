@@ -182,6 +182,7 @@ _TASK_MODEL_ENV = {
     "daily_advice": "LLM_MODEL_DAILY",
     "debrief": "LLM_MODEL_DEBRIEF",
     "chat": "LLM_MODEL_CHAT",
+    "reflexion": "LLM_MODEL_REFLEXION",
 }
 
 
@@ -262,12 +263,15 @@ MODEL_REGISTRY: dict[str, ModelForTask] = {
     "daily_advice": ModelForTask("daily_advice", "ollama", "llama3.2:1b-instruct-q4_K_M", 4096, 0.4),
     "debrief": ModelForTask("debrief", "ollama", "gemma4-e2b-rimworld", 16384, 0.3),
     "chat": ModelForTask("chat", "ollama", "qwen3-rimworld", 8192, 0.5),
+    "reflexion": ModelForTask("reflexion", "ollama", "qwen3-rimworld", 8192, 0.3),
 }
 
 # Allow env overrides for model names.
 MODEL_REGISTRY["daily_advice"].model = os.getenv("LLM_MODEL_DAILY", MODEL_REGISTRY["daily_advice"].model)
 MODEL_REGISTRY["debrief"].model = os.getenv("LLM_MODEL_DEBRIEF", MODEL_REGISTRY["debrief"].model)
 MODEL_REGISTRY["chat"].model = os.getenv("LLM_MODEL_CHAT", MODEL_REGISTRY["chat"].model)
+MODEL_REGISTRY["reflexion"].model = os.getenv(
+    "LLM_MODEL_REFLEXION", MODEL_REGISTRY["reflexion"].model)
 
 
 if __name__ == "__main__":

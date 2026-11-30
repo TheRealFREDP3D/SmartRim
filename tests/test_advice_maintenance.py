@@ -25,6 +25,8 @@ def _seed(path, **overrides):
         "advice_id": "adv-x",
         "run_id": "run-test",
         "timestamp": datetime.now().isoformat(),
+        "snapshot_day": "day-1",
+        "actions": [],
         "trigger": "reflex",
         "severity": "urgent",
         "status": "open",

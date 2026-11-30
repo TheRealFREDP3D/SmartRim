@@ -1,10 +1,10 @@
 """Daily in-game status message via the say command.
 
 Can be run standalone:
-    python sidecar/say_daily.py            # auto-detect slot from current hour
-    python sidecar/say_daily.py --slot morning
-    python sidecar/say_daily.py --slot evening
-    python sidecar/say_daily.py --hour 6
+    python -m smartrim.say_daily.py            # auto-detect slot from current hour
+    python -m smartrim.say_daily.py --slot morning
+    python -m smartrim.say_daily.py --slot evening
+    python -m smartrim.say_daily.py --hour 6
 
 Or imported by the monitor for automatic twice-daily display.
 """
@@ -17,21 +17,105 @@ import urllib.error
 # Allow running from repo root or sidecar dir
 
 try:
-    from smartrim.config import MCP_DELAY, MCP_URL
+    from smartrim.config import MOD_DELAY, MOD_URL
 except ImportError:
-    MCP_URL = os.getenv("MCP_URL", "http://localhost:8787/")
-    MCP_DELAY = 0.15
+    MOD_URL = os.getenv("MOD_URL", "http://127.0.0.1:8788/")
+    MOD_DELAY = 0.15
 
-URL = os.getenv("MCP_URL", MCP_URL)
+URL = os.getenv("MOD_URL", MOD_URL)
 
-# Reuse the shared MCP client (requests is a hard dependency).
-from smartrim.mcp_client import McpClient
+# Reuse the shared SmartRim client (requests is a hard dependency).
+from smartrim.game_client import SmartRimClient
 
-_client = McpClient(URL, delay=MCP_DELAY)
+_client = SmartRimClient(URL, delay=MOD_DELAY)
 
 
 def call(name, args=None):
     return _client.call_tool(name, args)
+
+
+def advice_rows(
+    slot="auto",
+    use_llm=False,
+    conditions=None,
+    status=None,
+    alerts=None,
+    research=None,
+    resources=None,
+    colonists_param=None,
+):
+    """The advice lines as rows: ``[{rank, action, category}]``.
+
+    One builder for both consumers. ``build_message`` renders them and the
+    monitor hands the same rows to the task board, so an advice line that reaches
+    the player also reaches a colonist: ``tasks.advice_action`` attaches the
+    capability that performs it, and a line with no capability stays a note for
+    the operator instead of a plan nobody runs.
+    """
+    cond = conditions if isinstance(conditions, dict) else {}
+    alert_list = []
+    payload = alerts if isinstance(alerts, dict) else {}
+    for a in payload.get("activeAlerts", []) or []:
+        if isinstance(a, dict):
+            alert_list.append(str(a.get("label") or a.get("message") or ""))
+        else:
+            alert_list.append(str(a))
+
+    colonists = colonists_param if isinstance(colonists_param, list) else []
+    h = cond.get("hour", 0)
+    slot = "morning" if (isinstance(h, int) and h < 12) else "evening"
+
+    rows = []
+    if use_llm:
+        text = build_llm_advice(status or {}, payload, research or {},
+                                resources or {}, cond)
+        for piece in str(text or "").split("|"):
+            line = piece.strip()
+            if line:
+                rows.append({"rank": len(rows) + 1, "action": line,
+                             "category": "advice"})
+
+    if not rows:
+        if slot == "morning":
+            rows.append({"rank": 1,
+                         "action": "Assign work, harvest food, build beds",
+                         "category": "advice"})
+        else:
+            rows.append({"rank": 1,
+                         "action": "Check defenses, ensure beds assigned, review alerts",
+                         "category": "advice"})
+        low_labels = [a.lower() for a in alert_list]
+        if any("food" in a or "meal" in a for a in low_labels):
+            # Two different jobs (a crop, and a bill to cook it) - one line
+            # would let one capability shadow the other.
+            rows.append({"rank": len(rows) + 1,
+                         "action": "FOOD: grow a food crop",
+                         "category": "food"})
+            rows.append({"rank": len(rows) + 1,
+                         "action": "COOKING: add a cooking bill",
+                         "category": "cooking"})
+        if any("defens" in a or "raid" in a for a in low_labels):
+            rows.append({"rank": len(rows) + 1,
+                         "action": "DEFENSE: build a wall choke line",
+                         "category": "walls"})
+        if any("bed" in a for a in low_labels):
+            rows.append({"rank": len(rows) + 1,
+                         "action": "BEDS: assign colonists to beds",
+                         "category": "beds"})
+        if any("batter" in a for a in low_labels):
+            rows.append({"rank": len(rows) + 1,
+                         "action": "POWER: build a generator (batteries need research)",
+                         "category": "power"})
+        low_mood = [c for c in colonists
+                    if isinstance(c, dict) and (c.get("mood") or 100) < 35]
+        if low_mood:
+            rows.append({
+                "rank": len(rows) + 1,
+                "action": f"MOOD: {', '.join(str(c.get('name')) for c in low_mood)} "
+                          "below 35% - check needs, food, rest",
+                "category": "mood",
+            })
+    return rows
 
 
 def build_llm_advice(status, alerts, research, resources, conditions):
@@ -136,66 +220,58 @@ def build_message(
         f"{cur.get('label', 'NONE')} ({cur.get('progressPercent', 0)}%)" if cur else "NONE"
     )
 
-    res_str = ", ".join(
-        f"{r.get('label')}:{r.get('count')}"
-        for r in (resources.get("resources", []) if isinstance(resources, dict) else [])
-    )
+    # Only show non-zero resources, prioritized by relevance
+    priority_defs = {
+        # Food
+        "packaged survival meal", "simple meal", "fine meal", "lavish meal", "pemmican", "kibble", "nutrient paste meal",
+        # Medicine
+        "medicine", "herbal medicine", "glitterworld medicine",
+        # Materials
+        "steel", "plasteel", "wood", "component", "advanced component",
+        "gold", "silver", "uranium", "neutroamine",
+        # Textiles
+        "cloth", "devilstrand", "hyperweave", "synthread",
+        # Leather
+        "thrumbofur", "megaspider leather", "heavy fur", "lightleather", "plainleather", "patchleather",
+        # Food raw
+        "rice", "corn", "potatoes", "berries", "hay",
+        # Meat
+        "meat", "pork", "beef", "chicken meat", "muffalo meat",
+    }
+    res_list = (resources.get("resources", []) if isinstance(resources, dict) else [])
+    shown = []
+    for r in res_list:
+        if not isinstance(r, dict):
+            continue
+        count = r.get("count", 0)
+        if count <= 0:
+            continue
+        label = (r.get("label") or "").lower()
+        # Show if in priority list or if it's a notable item
+        if any(p in label for p in priority_defs) or count > 50:
+            shown.append(f"{r.get('label')}:{count}")
+    # Limit to top 30 to keep message short
+    res_str = ", ".join(shown[:30])
 
     # Determine slot label
     if slot == "auto":
         h = hour if isinstance(hour, int) else 0
         slot = "morning" if h < 12 else "evening"
 
-    # Advice: LLM or rule-based
-    if use_llm:
-        llm_advice = build_llm_advice(status, alerts, research, resources, cond)
-        if llm_advice:
-            advice_str = llm_advice
-        else:
-            use_llm = False  # fall back to rules
+    # Advice: one builder, two consumers (this message and the task board).
+    rows = advice_rows(
+        slot,
+        use_llm=use_llm,
+        conditions=cond,
+        status=status,
+        alerts=alerts,
+        research=research,
+        resources=resources,
+        colonists_param=colonists,
+    )
+    advice_lines = [row["action"] for row in rows]
 
-    if not use_llm:
-        advice_lines = []
-        if slot == "morning":
-            advice_lines.append(
-                "Morning priorities: check mood/health, assign work, harvest/grow food, build/repair."
-            )
-        else:
-            advice_lines.append(
-                "Evening priorities: check defenses, ensure beds assigned, review alerts, plan tomorrow."
-            )
-
-        low_labels = [a.lower() for a in alert_list]
-        if any("food" in a or "low food" in a for a in low_labels):
-            advice_lines.append(
-                "FOOD: Check ground items — resource readout misses unstockpiled food."
-            )
-        if any("defens" in a or "raid" in a for a in low_labels):
-            advice_lines.append("DEFENSE: Build sandbags, draft fighters, focus-fire raiders.")
-        if any("bed" in a for a in low_labels):
-            advice_lines.append(
-                "BEDS: Assign colonists to beds; sleeping on ground = mood penalty."
-            )
-        if any("batter" in a for a in low_labels):
-            advice_lines.append("POWER: Build batteries to store solar/wind energy.")
-        if any("pen" in a for a in low_labels):
-            advice_lines.append("PEN: Enclose animal pen with fence/wall to stop roamers.")
-        if any("medical" in a for a in low_labels):
-            advice_lines.append("MEDICAL: Tend wounded, check medicine stock.")
-
-        low_mood = [c for c in colonists if (c.get("mood") or 100) < 35]
-        if low_mood:
-            advice_lines.append(
-                f"MOOD: {', '.join(c.get('name') for c in low_mood)} below 35% — check needs, food, rest, recreation."
-            )
-
-        hurt = [c for c in colonists if (c.get("health") or 100) < 100]
-        if hurt:
-            advice_lines.append(
-                f"HEALTH: {', '.join(c.get('name') for c in hurt)} injured — tend wounds."
-            )
-
-        advice_str = " | ".join(advice_lines)
+    advice_str = " | ".join(advice_lines)
 
     message = (
         f"=== {slot.upper()} STATUS (Day {day_str}, Hour {hour}) ===\n"

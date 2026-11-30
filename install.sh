@@ -1,50 +1,54 @@
 #!/bin/bash
 # SmartRim Sidecar — Installer
 
-set -e
+set -euo pipefail
+
+repoRoot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+cd -- "$repoRoot"
 
 echo "=== SmartRim Installer ==="
 
-# Prefer the project venv if present
-if [ -f ".venv/bin/python" ]; then
-    pythonExe=".venv/bin/python"
-elif [ -f ".venv/Scripts/python.exe" ]; then
-    pythonExe=".venv/Scripts/python.exe"
+# Always resolve the venv and install target relative to this script, not the caller's cwd.
+if [ -f "$repoRoot/.venv/bin/python" ]; then
+    pythonExe="$repoRoot/.venv/bin/python"
+elif [ -f "$repoRoot/.venv/Scripts/python.exe" ]; then
+    pythonExe="$repoRoot/.venv/Scripts/python.exe"
 else
-    # Create a venv if none exists
     echo "No project venv found. Creating one..."
-    python3 -m venv .venv 2>/dev/null || python -m venv .venv 2>/dev/null || {
-        echo "ERROR: Failed to create venv. Install Python 3.11+ from python.org"
+    pythonCmd=$(command -v python3 || command -v python || true)
+    if [ -z "$pythonCmd" ]; then
+        echo "ERROR: Python not found. Install Python 3.11+ from python.org" >&2
         exit 1
-    }
-    if [ -f ".venv/bin/python" ]; then
-        pythonExe=".venv/bin/python"
-    elif [ -f ".venv/Scripts/python.exe" ]; then
-        pythonExe=".venv/Scripts/python.exe"
+    fi
+    "$pythonCmd" -m venv "$repoRoot/.venv"
+    if [ -f "$repoRoot/.venv/bin/python" ]; then
+        pythonExe="$repoRoot/.venv/bin/python"
+    elif [ -f "$repoRoot/.venv/Scripts/python.exe" ]; then
+        pythonExe="$repoRoot/.venv/Scripts/python.exe"
     else
-        echo "ERROR: Failed to locate Python in created venv"
+        echo "ERROR: Failed to locate Python in created venv" >&2
         exit 1
     fi
     echo "Created virtual environment at .venv"
 fi
 
-version=$($pythonExe --version 2>&1)
+if ! "$pythonExe" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"; then
+    echo "ERROR: Python 3.11+ is required" >&2
+    exit 1
+fi
+version=$("$pythonExe" --version 2>&1)
 echo "Found: $version"
 
-# Install dependencies
 echo ""
 echo "Installing dependencies..."
-$pythonExe -m pip install -e ".[dev]"
+"$pythonExe" -m pip install -e ".[dev]" "$@"
 
-# Ensure directories exist
-dirs=("runtime/control")
-for dir in "${dirs[@]}"; do
-    if [ ! -d "$dir" ]; then
-        mkdir -p "$dir"
-        echo "Created: $dir"
-    fi
-done
+controlDir="$repoRoot/runtime/control"
+if [ ! -d "$controlDir" ]; then
+    mkdir -p "$controlDir"
+    echo "Created: runtime/control"
+fi
 
 echo ""
 echo "=== Install complete ==="
-echo "Run ./start-monitor.sh to start the reflex monitor"
+echo "Run smartrim monitor start to start the reflex monitor"

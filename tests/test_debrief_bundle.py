@@ -123,6 +123,91 @@ class TestDebriefBundle(unittest.TestCase):
         self.assertIn("new alerts: Low food", text)
         self.assertIn("health 100% -> 70%", text)
         self.assertIn("2nd of Aprimay, 5500: Fire!", text)
+        self.assertEqual(text.count("B DOWNED"), 1)  # still down on day two is not a new event
+
+    def test_final_end_day_snapshot_is_last_and_drives_outcome(self):
+        snaps = os.path.join(self.tmp, "final")
+        os.makedirs(snaps)
+        first = valid_snapshot("1st of Aprimay, 5500", mood=30)
+        daily = valid_snapshot("2nd of Aprimay, 5500", mood=18)
+        daily["conditions"]["hour"] = 6
+        final = valid_snapshot("2nd of Aprimay, 5500", mood=5)
+        final["day"] = "end-day-11"
+        final["conditions"]["hour"] = 9
+        final["summary"] = {"colonist_count": 2, "min_mood": 5, "food_days": 1.5}
+        json.dump(first, open(os.path.join(snaps, "day-1.json"), "w"))
+        json.dump(daily, open(os.path.join(snaps, "day-z.json"), "w"))
+        json.dump(final, open(os.path.join(snaps, "end-day-11.json"), "w"))
+
+        bundle, _ = build_bundle(snaps, self.debs, "t-final", advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("lowest end-of-day mood 5%", text)
+        self.assertIn("mood 5%", text)
+        timeline = text.split("## 5. Colony timeline")[1].split("## 6.")[0]
+        self.assertLess(timeline.index("mood 18%"), timeline.index("mood 5%"))
+        self.assertIn("snapshots used: 3", text)
+
+    def test_bundle_accepts_a_run_with_only_a_final_snapshot(self):
+        snaps = os.path.join(self.tmp, "final-only")
+        os.makedirs(snaps)
+        final = valid_snapshot("11th of Aprimay, 5500", mood=25)
+        final["day"] = "end-day-11"
+        final["summary"] = {"colonist_count": 2, "min_mood": 25}
+        json.dump(final, open(os.path.join(snaps, "end-day-11.json"), "w"))
+
+        bundle, _ = build_bundle(snaps, self.debs, "t-final-only", advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("snapshots used: 1", text)
+        self.assertIn("lowest end-of-day mood 25%", text)
+
+    def test_food_units_count_ready_to_eat_meals_not_raw_ingredients(self):
+        snap = valid_snapshot("1st of Aprimay, 5500")
+        snap["resources"]["resources"] = [
+            {"defName": "MealSimple", "label": "simple meal", "count": 30},
+            {"defName": "RawRice", "label": "rice", "count": 100},
+            {"defName": "Meat", "label": "meat", "count": 50},
+            {"defName": "Pemmican", "count": 3},
+            {"defName": "NutrientPaste", "count": 2},
+        ]
+        self.assertEqual(db._food_units(snap), 35)
+
+        snaps = os.path.join(self.tmp, "food-transition")
+        os.makedirs(snaps)
+        first = valid_snapshot("1st of Aprimay, 5500")
+        first["resources"]["resources"] = snap["resources"]["resources"]
+        second = valid_snapshot("2nd of Aprimay, 5500")
+        second["resources"]["resources"] = [
+            {"defName": "MealSimple", "count": 5},
+            {"defName": "RawRice", "count": 0},
+        ]
+        json.dump(first, open(os.path.join(snaps, "day-1.json"), "w"))
+        json.dump(second, open(os.path.join(snaps, "day-2.json"), "w"))
+        bundle, _ = build_bundle(snaps, self.debs, "t-food", advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("food stock fell 35 -> 5 meals", text)
+        self.assertNotIn("135 ->", text)
+
+    def test_omitted_advice_reads_the_requested_runs_ledger(self):
+        from smartrim import advice_log, config
+
+        requested = config.run_dir("run-requested")
+        other = config.run_dir("run-other")
+        os.makedirs(requested)
+        os.makedirs(other)
+        with open(os.path.join(requested, "advice.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"advice_id": "adv-requested", "run_id": "run-requested",
+                                 "situation": "requested situation"}) + "\n")
+        with open(os.path.join(other, "advice.jsonl"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"advice_id": "adv-other", "run_id": "run-other",
+                                 "situation": "other situation"}) + "\n")
+
+        with mock.patch.object(advice_log, "ADVICE_FILE", os.path.join(other, "advice.jsonl")):
+            bundle, _ = build_bundle(self.snaps, self.debs, "run-requested")
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("adv-requested", text)
+        self.assertIn("requested situation", text)
+        self.assertNotIn("adv-other", text)
+        self.assertNotIn("other situation", text)
 
 
 class TestWikiFactsLoading(unittest.TestCase):

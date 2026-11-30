@@ -1,0 +1,95 @@
+version: 1
+id: ensure-stockpile
+description: Build an indoor stockpile room (walls + a door) and designate the stockpile inside it.
+policy: allow
+guard_failure: stockpile zone already present
+noop: stockpile zone already present
+tools: [list_zones, list_colonists, list_things, list_architect, designate, build, do_thing_action]
+guards:
+  - count(colonists()) > 0
+  - count(zones(kind="stockpile")) == 0
+steps:
+  # A stockpile pulling from forbidden cargo stays empty: colonists never haul
+  # a forbidden stack, so flip each forbidden item to Allow first (per-item
+  # toggles only - the server has no map-wide unforbid tool).
+  - for_each: unmanaged_items(forbidden=true, limit=500)
+    as: it
+    on_error: continue
+    do:
+      - call: do_thing_action
+        args:
+          id: "${it.id}"
+          label: Allow
+  # Items left outdoors deteriorate, so storage is a real ROOM - a wall ring
+  # with a door - and the stockpile is designated inside it. free_rect picks
+  # clear ground at least 7 cells from the colony centre (never walling the
+  # colonists in) and returns the room's south-west corner.
+  - set: spot = free_rect(width=9, height=7, radius=20, min_distance=7)
+  - if: spot == null
+    then:
+      - fail: no clear ground for an indoor stockpile room
+  - set: x0 = spot.x
+  - set: z0 = spot.z
+  - set: x1 = spot.x + 8
+  - set: z1 = spot.z + 6
+  - set: dx = spot.x + 4
+  # South wall, split around the door cell.
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z0}"
+      maxX: "${dx - 1}"
+      maxZ: "${z0}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${dx + 1}"
+      minZ: "${z0}"
+      maxX: "${x1}"
+      maxZ: "${z0}"
+      fill: filled
+      stuff: WoodLog
+  # North wall and both sides (the corners already belong to the south wall).
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z1}"
+      maxX: "${x1}"
+      maxZ: "${z1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z0 + 1}"
+      maxX: "${x0}"
+      maxZ: "${z1 - 1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${x1}"
+      minZ: "${z0 + 1}"
+      maxX: "${x1}"
+      maxZ: "${z1 - 1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Door
+      x: "${dx}"
+      z: "${z0}"
+      stuff: WoodLog
+  - call: designate
+    args:
+      designator: Designator_ZoneAddStockpile_Resources
+      minX: "${x0 + 1}"
+      minZ: "${z0 + 1}"
+      maxX: "${x1 - 1}"
+      maxZ: "${z1 - 1}"

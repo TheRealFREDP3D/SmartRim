@@ -13,8 +13,8 @@ def analyze_debrief(bundle_text, model=None, temperature=0.3, system=None, task=
 2. Extract JSON from ```json fence
 3. Validate Section A (lesson candidates) with Pydantic schema
 4. On schema failure: retry once with error prompt (max 3 attempts)
-5. Write analysis to `runtime/<run>/debriefs/{run_id}-llm.md`
-6. Write candidate lessons to `runtime/<run>/candidates/{run_id}-lessons.jsonl`
+5. Write analysis to `runtime/<run>/debriefs/<run>-llm.md`
+6. Write candidate lessons to `runtime/<run>/candidates/<run>-<YYYYmmdd-HHMMSS>.jsonl`
 
 ## Schemas (Pydantic)
 
@@ -49,15 +49,20 @@ confidence: float  # 0.3-0.7
 ## CLI
 ```bash
 python -m smartrim.debrief_llm --run run-005
-python -m smartrim.debrief_llm path/to/bundle.md --model gemma4-e2b-rimworld
+python -m smartrim.debrief_llm --run run-005 --model gemma4-e2b-rimworld --provider ollama
 ```
+`main()` takes `--run` (a run id, resolved to a bundle with `find_bundle`). The
+positional-bundle form is not supported. `pipeline.run_pipeline()` calls
+`analyze_debrief()` directly rather than going through the CLI.
 
 ## Output Files
-- `runtime/<run>/debriefs/{run_id}-llm.md` — full analysis
-- `runtime/<run>/candidates/{run_id}-lessons.jsonl` — validated LessonCandidate objects
+- `runtime/<run>/debriefs/<run>-llm.md` — full analysis
+- `runtime/<run>/candidates/<run>-<YYYYmmdd-HHMMSS>.jsonl` — validated LessonCandidate objects
+- `runtime/<run>/debriefs/<run>.<provider>.<model>.response.md` — the raw model answer (written by `eval_models` / `ab_debrief`)
 
 ## Notes
-- 435 lines
+- 523 lines
 - Uses `smartrim.llm.generate()` with `num_ctx=16384`
 - `BUNDLE_MAX_CHARS = 65000`
 - `SCHEMA_RETRY_ATTEMPTS = 3`
+- `find_bundle(run_id)` locates the bundle in the run's debriefs dir, then `candidates/`

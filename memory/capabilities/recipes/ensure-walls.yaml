@@ -1,0 +1,37 @@
+version: 1
+id: ensure-walls
+description: Place a straight cover line (with a gap - never an enclosure) when the colony has no defense at all.
+policy: allow
+guard_failure: wall segments already present
+noop: wall segments already present
+tools: [list_things, list_zones, list_colonists, build]
+guards:
+  # Sum the per-def counts: 'Wall' alone misses sandbags and modded barriers.
+  - sum(things_summary(category="building", label~"(?i)^(wall|sandbag|barrier)"), key="count") == 0
+steps:
+  - set: c = center()
+  - if: c == null
+    then:
+      - fail: cannot locate the colony centre (no colonists, zones or beds)
+  # A LINE, never a perimeter: the old recipe drew a 13x13 outline, which is a
+  # walled room (with no door) around the beds - exactly what the operator
+  # forbade. Walls stay permitted; ENCLOSING the colony does not. The gap in the
+  # middle keeps the line passable whatever happens.
+  - call: build
+    args:
+      def: Wall
+      minX: "${c.x - 4}"
+      minZ: "${c.z + 5}"
+      maxX: "${c.x - 3}"
+      maxZ: "${c.z + 6}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${c.x + 2}"
+      minZ: "${c.z + 5}"
+      maxX: "${c.x + 4}"
+      maxZ: "${c.z + 6}"
+      fill: filled
+      stuff: WoodLog

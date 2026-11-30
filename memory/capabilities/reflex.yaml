@@ -1,0 +1,176 @@
+version: 1
+# Reflex whitelist: the actions the sidecar may take without asking.
+#
+# `tools:` declares which game tools an action is allowed to reach for. The
+# registry checks that declaration against memory/capability_policy.yaml before
+# the action runs: a forbidden tool skips the action outright, and a tool that
+# is only dry-run in policy demotes the action to a dry run even when the
+# action itself says dry_run: false.
+reflex_actions:
+  - id: draft-and-focus-fire
+    alert_match:
+      label_contains: ["raid", "enem", "attack", "hostile"]
+    action_type: draft_and_focus_fire
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [draft, order_pawn]
+    preconditions:
+      - has_raid_alert
+      - has_shooter_above_5
+      - none_drafted
+  - id: designate-firefighting
+    alert_match:
+      label_contains: ["fire"]
+    action_type: designate_firefighting
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [designate]
+    preconditions:
+      - has_fire_alert
+  - id: assign-beds-to-unassigned
+    alert_match:
+      category: "idle_colonist"
+    action_type: assign_beds
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [assign_building]
+    preconditions:
+      - has_unassigned_colonist
+  - id: ensure-beds
+    alert_match:
+      category: "no_beds"
+    action_type: ensure_beds
+    # One situation, two signals (the synthesized gap and the game's alert):
+    # share the cooldown so only the first one builds.
+    cooldown_key: beds
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [build]
+    preconditions:
+      - has_no_beds
+  # The game's own bed alert is a different category from the synthesized
+  # no_beds gap, so the ESCALATING case (the colony has some beds but not one
+  # per colonist) used to go unanswered - the recipe now counts real beds and
+  # builds the actual deficit.
+  - id: ensure-beds-when-short
+    alert_match:
+      label_contains: ["need colonist beds"]
+    action_type: ensure_beds
+    cooldown_key: beds
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [build, list_things, list_colonists, list_zones, do_thing_action]
+  - id: ensure-walls
+    alert_match:
+      category: "no_walls"
+    action_type: ensure_walls
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [build]
+    preconditions:
+      - has_no_walls
+  - id: ensure-stockpile
+    alert_match:
+      category: "no_stockpile"
+    action_type: ensure_stockpile
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    # The recipe builds an indoor ROOM (walls + door) and designates the
+    # stockpile inside; the freezer shares the same write set.
+    tools: [designate, build, list_things, list_colonists, list_architect,
+            list_power_grids, do_thing_action, rename_zone,
+            set_stockpile_filter, set_stockpile_priority]
+    preconditions:
+      - has_no_stockpile
+  # An idle colony is the signal that production never started: no crops sown,
+  # no bills, no research. The game raises "N colonists idle" at the START of
+  # that spiral, while the food reflex's starvation labels only arrive when the
+  # colony is already starving - so route the early signal to the food reflex
+  # (idempotent: with a food zone present it only tops up the cooking bill).
+  - id: idle-ensure-food-supply
+    alert_match:
+      label_contains: ["idle"]
+    action_type: ensure_food_supply
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [designate, set_growing_zone, add_bill]
+  # Idle colonists are usually a work-priority problem, not a food problem:
+  # Crashlanded randomises the work tab, and in schedule mode ("Anything") a pawn
+  # with Construction at 0 never touches a blueprint. This sets the baseline the
+  # pawn's own skills support, so the idle alert becomes work rather than a
+  # growing zone nobody plants.
+  - id: ensure-work-types
+    alert_match:
+      label_contains: ["idle"]
+    action_type: ensure_work_types
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [list_colonists, get_pawn, set_work_priority]
+  - id: ensure-power
+    alert_match:
+      category: "no_power"
+    action_type: ensure_power
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    # The recipe places a fueled generator: power generation needs no research
+    # (only the battery is a research unlock).
+    tools: [list_colonists, list_power_grids, list_architect, list_things,
+            build, do_thing_action]
+    preconditions:
+      - has_no_power
+  # The game's own "Combatant unarmed" alert: arm the fighter from a weapon the
+  # colony already owns. The old plan said "arm the combatant" every poll while
+  # the pawn stayed empty-handed, because no reflex action matched the alert and
+  # the planner dispatched manage_gear with a made-up item ("weapon").
+  - id: equip-unarmed-combatant
+    alert_match:
+      label_contains: ["unarmed"]
+    action_type: equip_weapon
+    cooldown_key: weapons
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [list_things, get_pawn, manage_gear]
+    preconditions:
+      - has_unarmed_combatant
+  - id: rescue-downed
+    alert_match:
+      label_contains: ["downed", "incapacitated"]
+    action_type: rescue_downed
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [order_pawn]
+    preconditions:
+      - has_downed_colonist
+  - id: prioritize-treatment
+    alert_match:
+      label_contains: ["wounded", "bleeding"]
+    action_type: prioritize_treatment
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [set_work_priority]
+    preconditions:
+      - has_wounded_colonist
+  - id: ensure-food-supply
+    alert_match:
+      label_contains: ["food stock low", "starving", "starvation", "food shortage"]
+    action_type: ensure_food_supply
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    # Farming + a cooking bill, then food STORAGE: a walled freezer room with a
+    # powered cooler and a food stockpile. It is one action because it is one
+    # problem ("the colony has no food that keeps") - two whitelist entries on
+    # the same alert said the same thing twice on every poll.
+    tools: [designate, set_growing_zone, add_bill, list_zones, list_colonists,
+            list_things, list_architect, list_power_grids, build, rename_zone,
+            set_stockpile_filter, set_stockpile_priority]
+    preconditions:
+      - has_food_alert
+  - id: set-research-project
+    alert_match:
+      label_contains: ["need research project", "no research project"]
+    action_type: set_research_project
+    dry_run: false
+    kill_switch_env: REFLEX_KILL
+    tools: [set_research]
+    preconditions:
+      - has_research_idle_alert

@@ -1,32 +1,33 @@
-# RimWorld Knowledge Base
+# SmartRim Memory (v0.5.0 reset)
 
-This directory maintains a growing knowledge base from web research and gameplay experimentation.
+This directory holds durable knowledge and capability artifacts. The learning/memory loop is being rebuilt around verified evidence.
 
-## Structure
+## Principles
 
-| File | Content |
-|------|---------|
-| `beginner-guide.md` | Core beginner strategy, day-by-day plans, checklists |
-| `mechanics.md` | Game mechanics deep-dives (wealth, mood, combat, etc.) |
-| `colonist-management.md` | Work priorities, scheduling, gear, mood tips |
-| `base-design.md` | Base layout, killbox, freezer, room design patterns |
-| `combat.md` | Raid handling, weapon tiers, defensive strategies |
-| `research-tree.md` | Tech tree priorities, key unlocks, research order |
-| `wiki/Power_generation.md` | Source-verified power generation formulas and placement rules (1.6.4850) |
-| `dlc/royalty/` | Royalty DLC notes |
-| `dlc/ideology/` | Ideology DLC notes |
-| `dlc/biotech/` | Biotech DLC notes |
-| `dlc/anomaly/` | Anomaly DLC notes |
-| `lessons-learned.md` | Mistakes we made and what we learned from them |
-| `session-logs/` | Per-session detailed logs of decisions and outcomes |
+- **Play captures facts.** Advice candidates, player decisions, active tasks, resolution detections, ratings, and snapshot diffs are recorded as evidence.
+- **Debrief writes lessons.** Lessons are synthesized from run evidence during debrief/bundle analysis, not from single live guesses.
+- **Promotion activates memory.** Candidate lessons remain reviewable until promoted into `lessons.jsonl`.
 
-## Conventions
+## Active paths
 
-- Each file uses headers for easy navigation
-- Append new findings at the end of relevant sections
-- Date-stamp entries when adding new information
-- Cross-reference between files with `see [filename](#section)`
+| Path | Role | Git |
+|---|---|---|
+| `lessons.jsonl` | Durable lesson store (source of truth). **Currently empty** after v0.5.0 reset. | tracked |
+| `wiki/*.md` | Cleaned reference knowledge for the LLM. | tracked |
+| `wiki/raw/` | Raw wiki scrapes; derived cache. | ignored |
+| `capability_policy.yaml` | Capability policy overlay. | tracked |
+| `capabilities/` | Recipes, reflex config, pending/rejected proposals. | tracked |
+| `blueprints/` | Blueprint artifacts. | tracked |
+| `archive/pre-v0.5.0-2026-11-27/` | Archived pre-reset memory/lessons/docs. | tracked/mixed |
 
-## Run data (gitignored)
-- `runtime/<run>/snapshots/` and `runtime/<run>/debriefs/` are gitignored (runtime data).
-- Archive a completed run by copying its snapshots + debrief into `memory/session-logs/` or a dated folder before starting the next colony, so the survival baseline is preserved.
+## Derived / ignored
+
+- `lessons.sqlite` — derived FTS5 index; rebuild when needed.
+- `lessons.jsonl.lock` — cross-process lock.
+- `lessons-learned.md` — rendered view; regenerate from lessons.
+
+## Reset note
+
+Pre-v0.5.0 memory was archived on 2026-11-27 to `memory/archive/pre-v0.5.0-2026-11-27/` (84 lessons: 53 active, 27 needs_review, 4 retired, plus legacy docs/artifacts). The reset is intentional: the new system will learn from verified in-game fact-check evidence captured during play and synthesized at debrief.
+
+See `ROADMAP_TO_v0.5.0.md` for the learning/memory roadmap.

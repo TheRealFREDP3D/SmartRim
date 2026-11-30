@@ -36,24 +36,32 @@ def _read_lessons():
     return out
 
 
-def _write_lessons(lessons):
-    try:
-        from smartrim.lesson_store import DEFAULT_SQLITE_PATH, SqliteLessonStore
+def _write_lessons_unlocked(lessons):
+    """Write the authoritative JSONL, then best-effort refresh SQLite."""
+    from smartrim.lesson_store import DEFAULT_SQLITE_PATH, JsonlLessonStore, SqliteLessonStore
 
-        db_path = (
-            os.path.splitext(LESSONS_FILE)[0] + ".sqlite"
-            if os.path.join(BASE_DIR, "memory", "lessons.jsonl") != LESSONS_FILE
-            else DEFAULT_SQLITE_PATH
-        )
+    JsonlLessonStore(LESSONS_FILE)._save_all_unlocked(lessons)
+    db_path = (
+        os.path.splitext(LESSONS_FILE)[0] + ".sqlite"
+        if os.path.join(BASE_DIR, "memory", "lessons.jsonl") != LESSONS_FILE
+        else DEFAULT_SQLITE_PATH
+    )
+    try:
         store = SqliteLessonStore(db_path=db_path, jsonl_path=LESSONS_FILE)
         try:
-            store.save_all(lessons)
+            store.reindex(verbose=False)
         finally:
             store.close()
     except Exception:
-        with open(LESSONS_FILE, "w", encoding="utf-8") as f:
-            f.writelines(json.dumps(lesson, default=str) + "\n" for lesson in lessons)
+        # JSONL is already durable and authoritative; retrieval can rebuild.
+        pass
 
+
+def _write_lessons(lessons):
+    from smartrim.lesson_store import JsonlLessonStore
+
+    with JsonlLessonStore(LESSONS_FILE).locked():
+        _write_lessons_unlocked(lessons)
 
 def _close_advice(advice, snapshot_summary):
     """Return (new_status, outcome_note) for an open advice record."""
@@ -122,7 +130,86 @@ def _days_passed(snapshot_summary) -> int | None:
         return None
 
 
+def _apply_verdict_counters(record, verdict, run_id=None):
+    """Move one record's counters and confidence for a decided verdict.
+
+    The single place that math lives, and deliberately record-shaped rather than
+    lesson-shaped: ``close_outcomes`` (advice verdicts),
+    ``tasks.close_board_outcomes`` (board verdicts) and
+    ``blueprints.apply_blueprint_verdict`` (layout outcome) all come through
+    here, so a confidence means the same thing whichever layer earned it.
+    """
+    if verdict == "helped":
+        record["times_helped"] = record.get("times_helped", 0) + 1
+        record["confidence"] = round(min(1.0, record.get("confidence", 0.3) + 0.1), 2)
+    elif verdict == "failed":
+        record["times_failed"] = record.get("times_failed", 0) + 1
+        record["confidence"] = round(max(0.0, record.get("confidence", 0.3) - 0.15), 2)
+        if record.get("times_failed", 0) >= 3 and record.get(
+            "times_failed", 0
+        ) > record.get("times_helped", 0):
+            record["status"] = "needs_review"
+    else:
+        return
+    record["times_applied"] = record.get("times_applied", 0) + 1
+    record["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+    if run_id:
+        runs = record.get("source_runs") or []
+        if run_id not in runs:
+            runs.append(run_id)
+            record["source_runs"] = runs
+
+
+def apply_verdict(linked_lessons, verdict, run_id=None, application_id=None) -> bool:
+    from smartrim.lesson_store import JsonlLessonStore
+
+    with JsonlLessonStore(LESSONS_FILE).locked():
+        return _apply_verdict_unlocked(linked_lessons, verdict, run_id, application_id)
+
+
+def _apply_verdict_unlocked(linked_lessons, verdict, run_id=None, application_id=None) -> bool:
+    """Apply one judged verdict to the lessons it came from.
+
+    Only ``helped``/``failed`` move counters; inconclusive verdicts ("expired",
+    "resolved without a sidecar action") are recorded on the advice or task
+    record and never touch a lesson, so ``times_applied`` counts judged advice
+    rather than retrieval frequency. Returns True when a lesson changed.
+    """
+    if verdict not in ("helped", "failed"):
+        return False
+    lessons = _read_lessons()
+    lesson_map = {lesson["id"]: lesson for lesson in lessons}
+    changed = False
+    for lid in linked_lessons or []:
+        lesson = lesson_map.get(lid)
+        if not lesson:
+            continue
+        applied_ids = lesson.get("_verdict_ids")
+        if not isinstance(applied_ids, list):
+            applied_ids = []
+        if application_id and application_id in applied_ids:
+            continue
+        _apply_verdict_counters(lesson, verdict, run_id)
+        if application_id:
+            applied_ids.append(application_id)
+            lesson["_verdict_ids"] = applied_ids
+        changed = True
+    if changed:
+        _write_lessons_unlocked(list(lesson_map.values()))
+    return changed
+
+
 def close_outcomes(snapshot_summary, run_id=None):
+    from smartrim import advice_log
+    from smartrim.lesson_store import JsonlLessonStore
+
+    # Lock order is always advice -> lessons. The advice transaction publishes
+    # only after the idempotent lesson commit succeeds.
+    with advice_log.transaction() as records, JsonlLessonStore(LESSONS_FILE).locked():
+        return _close_outcomes_unlocked(snapshot_summary, run_id, records)
+
+
+def _close_outcomes_unlocked(snapshot_summary, run_id=None, records=None):
     """Close open advice records and update lesson confidence. Idempotent.
 
     Order matters: records are judged (helped/failed/expired) *first* at each
@@ -134,7 +221,7 @@ def close_outcomes(snapshot_summary, run_id=None):
     """
     days_passed = _days_passed(snapshot_summary)
 
-    records = _read_advice()
+    records = records if records is not None else _read_advice()
     lessons = _read_lessons()
     lesson_map = {lesson["id"]: lesson for lesson in lessons}
 
@@ -160,35 +247,22 @@ def close_outcomes(snapshot_summary, run_id=None):
             continue
 
         # A lesson is applied as soon as a verdict is recorded. Record that
-        # touch so lineage is complete.
+        # touch so lineage is complete, and move the counters through the one
+        # helper every layer shares.
         effective_run_id = run_id or rec.get("run_id")
+        application_id = f"advice:{rec.get('advice_id')}:{new_status}"
         for lid in rec.get("linked_lessons") or []:
             lesson = lesson_map.get(lid)
             if not lesson:
                 continue
-            source_runs = lesson.get("source_runs") or []
-            if effective_run_id and effective_run_id not in source_runs:
-                source_runs.append(effective_run_id)
-                lesson["source_runs"] = source_runs
-                lessons_changed = True
-
-        # Update linked lessons
-        for lid in rec.get("linked_lessons") or []:
-            lesson = lesson_map.get(lid)
-            if not lesson:
+            applied_ids = lesson.get("_verdict_ids")
+            if not isinstance(applied_ids, list):
+                applied_ids = []
+            if application_id in applied_ids:
                 continue
-            if new_status == "helped":
-                lesson["times_helped"] = lesson.get("times_helped", 0) + 1
-                lesson["confidence"] = round(min(1.0, lesson.get("confidence", 0.3) + 0.1), 2)
-            elif new_status == "failed":
-                lesson["times_failed"] = lesson.get("times_failed", 0) + 1
-                lesson["confidence"] = round(max(0.0, lesson.get("confidence", 0.3) - 0.15), 2)
-                if lesson.get("times_failed", 0) >= 3 and lesson.get(
-                    "times_failed", 0
-                ) > lesson.get("times_helped", 0):
-                    lesson["status"] = "needs_review"
-            lesson["times_applied"] = lesson.get("times_applied", 0) + 1
-            lesson["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+            _apply_verdict_counters(lesson, new_status, effective_run_id)
+            applied_ids.append(application_id)
+            lesson["_verdict_ids"] = applied_ids
             lessons_changed = True
 
     # Judge everything decidable first; only then age out the undecidable —
@@ -199,6 +273,8 @@ def close_outcomes(snapshot_summary, run_id=None):
     now = datetime.now()
     wall, game = expiry_thresholds()
     for rec in records:
+        if run_id and rec.get("run_id") != run_id:
+            continue
         if not expiry_matches(rec, now=now, wall_days=wall, game_days=game,
                               current_days_passed=days_passed):
             continue
@@ -209,10 +285,8 @@ def close_outcomes(snapshot_summary, run_id=None):
             rec["outcome_note"] = f"auto-expired: no outcome recorded within {wall:g} day(s)"
         changed = True
 
-    if changed:
-        _write_advice(records)
     if lessons_changed:
-        _write_lessons(list(lesson_map.values()))
+        _write_lessons_unlocked(list(lesson_map.values()))
 
     return changed
 

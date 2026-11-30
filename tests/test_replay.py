@@ -1,10 +1,11 @@
-"""Tests for the Layer 2 replay harness (sidecar/replay.py)."""
+"""Tests for the Layer 2 replay harness (smartrim/replay.py)."""
 
 import json
 import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from smartrim.replay import run_replay
 
@@ -87,8 +88,13 @@ class TestReplay(unittest.TestCase):
             c["drafted"] = True
         s2 = _snap("11th of Septober, 5500", 10, drafted, [])
         self._write_run("run-ok", [s1, s2])
-        rc = run_replay("run-ok", self.root)
+        report = {}
+        rc = run_replay("run-ok", self.root, report=report)
         self.assertEqual(rc, 0)
+        self.assertTrue(any(row["action"] == "draft_and_focus_fire" and row["executed"]
+                            for row in report["evaluated"]))
+        draft_calls = [names for name, names in report["counselor_calls"] if name == "draft"]
+        self.assertTrue(any(set(names) == {c["name"] for c in colonists} for names in draft_calls))
 
     def test_replay_flags_missing_delta(self):
         colonists = [
@@ -124,8 +130,40 @@ class TestReplay(unittest.TestCase):
             c["drafted"] = True
         s2 = _snap("11th of Septober, 5500", 10, drafted, [])
         self._write_run("run-inc", [s1, sreflex, s2])
-        rc = run_replay("run-inc", self.root)
+        report = {}
+        rc = run_replay("run-inc", self.root, report=report)
         self.assertEqual(rc, 0)
+        self.assertTrue(any(row["action"] == "draft_and_focus_fire" and row["executed"]
+                            for row in report["evaluated"]))
+        self.assertTrue(any(name == "draft" for name, _payload in report["counselor_calls"]))
+
+    def test_recipe_backed_replay_never_constructs_a_real_client(self):
+        from smartrim import counselor
+
+        colonists = [{"id": "p1", "name": "A", "health": 100, "drafted": False}]
+        alert = {"label": "Food stock low", "category": "food_low"}
+        self._write_run("run-safe", [
+            _snap("10th of Septober, 5500", 9, colonists, [alert]),
+            _snap("11th of Septober, 5500", 10, colonists, []),
+        ])
+        # Replay must override even a safely disarmed caller environment, then
+        # restore it. Removing PYTEST_CURRENT_TEST proves production behavior is
+        # safe without the old test-only escape hatch.
+        self.env.set(REFLEX_KILL="1", REFLEX_DRY_RUN="1", REFLEX_PAUSE="1")
+        old_test = os.environ.pop("PYTEST_CURRENT_TEST", None)
+        try:
+            with patch("smartrim.game_client.SmartRimClient") as client_cls, \
+                    patch.object(counselor._client, "call_tool") as hidden_call:
+                rc = run_replay("run-safe", self.root)
+                client_cls.assert_not_called()
+                hidden_call.assert_not_called()
+        finally:
+            if old_test is not None:
+                os.environ["PYTEST_CURRENT_TEST"] = old_test
+        self.assertEqual(rc, 0)
+        self.assertEqual(os.environ["REFLEX_KILL"], "1")
+        self.assertEqual(os.environ["REFLEX_DRY_RUN"], "1")
+        self.assertEqual(os.environ["REFLEX_PAUSE"], "1")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,31 @@
+# Capability policy overlay for the explicit SmartRimClient tool catalog.
+#
+# The catalog is versioned in src/smartrim/game_client.py and is never listed
+# here. This file only says what the sidecar MAY DO with supported capabilities.
+# Unknown tools are rejected before policy evaluation and never fall back to
+# another game transport.
+#
+# Effective policy per tool (see smartrim/registry.py):
+#   read    — read-only naming convention (get_/list_/read_/inspect_/search_/
+#             find_) for tools present in the supported catalog: always allowed.
+#   allow   — supported write tools that may execute live (listed below).
+#   dry-run — the default for every other supported write: the intent is recorded,
+#             the game is not touched. Promote a tool by moving it into `allow`.
+#   forbid  — never callable from the sidecar, whatever else says otherwise.
+
+allow:
+  - say
+  - set_speed
+  # The current mod surface exposes no other sidecar writes. Build, pawn orders,
+  # designations, bills, zones, gear, research changes, and similar operations
+  # remain unsupported and fail closed until the adapter and mod implement them.
+
+forbid:
+  # Session-level operations stay human-controlled. These names are retained as
+  # defense in depth if a future supported catalog ever includes them.
+  - save_game
+  - load_game
+  - return_to_title
+  - main_menu
+  # Can abandon a colony (destructive even with confirm=true).
+  - world_object_action

@@ -1,7 +1,7 @@
 """Import smoke test: every module in src/smartrim must import cleanly.
 
 Catches collapsed/corrupted modules (e.g. counselor.main_menu) and missing
-dependencies early, without needing RimWorld or the MCP server.
+dependencies early, without needing RimWorld or the SmartRim mod.
 """
 
 import importlib
@@ -27,7 +27,7 @@ def _module_names():
 def test_all_modules_import():
     for name in _module_names():
         mod = importlib.import_module(f"smartrim.{name}")
-        assert mod is not None
+        assert mod.__name__ == f"smartrim.{name}"
 
 
 def test_optional_modules_skipped_when_deps_missing(monkeypatch):

@@ -35,7 +35,7 @@ class Lesson:
     rationale: str
     source: list[str]
     confidence: float      # 0.0-1.0
-    status: str            # "active" | "deprecated"
+    status: str            # "active" | "needs_review" | "retired" (schemas/lesson.schema.json)
     tags: list[str]
     times_applied: int = 0
     times_helped: int = 0
@@ -46,21 +46,43 @@ class Lesson:
 
 ## Factory
 ```python
-def get_store(backend: str = "sqlite", **kwargs) -> LessonStore:
-    # backend: "jsonl" or "sqlite"
+def get_store(use_sqlite: bool = True) -> LessonStore:
+    # use_sqlite=True -> SqliteLessonStore; False -> JsonlLessonStore
 ```
 
 ## Helpers
-- `_normalize_list(val)` — normalize list/singleton to list (shared with situation.py)
-- `_ci_contains(allowed, value)` — case-insensitive membership for trigger fields
+- `_normalize_list(val)` - normalize list/singleton to list (shared with situation.py)
+- `_ci_contains(allowed, value)` - case-insensitive membership for trigger fields
+
+## Editing (`update_lesson`)
+```python
+EDITABLE_LESSON_FIELDS = (title, recommendation, rationale, status, tags,
+                          confidence, phases, threats, resources,
+                          difficulty, storyteller)
+
+update_lesson(lesson_id, changes, path=None, actor="dashboard", note="")
+    -> (ok, detail)
+```
+The single writer path for a **UI edit** of `memory/lessons.jsonl`:
+
+- loads through `JsonlLessonStore`, merges the changed fields (the trigger slices
+  merge into `lesson.trigger`, tags/confidence are coerced, `last_updated`
+  moves);
+- validates the merged record with `situation.validate_lesson` **before**
+  writing, so a schema violation leaves the file untouched;
+- refuses anything outside `EDITABLE_LESSON_FIELDS` — the id, the outcome
+  counters (`times_*`) and `source_runs` belong to the learning loop, so an edit
+  cannot rewrite history or reset a track record;
+- appends a row to `runtime/control/memory-edits.jsonl` with the actor, the
+  changed fields and an optional note, because this file is git-reviewed.
 
 ## Sync
 ```python
-def sync_sqlite(jsonl_path=DEFAULT_JSONL_PATH, sqlite_path=DEFAULT_SQLITE_PATH, verbose=True):
+def sync_sqlite(db_path=DEFAULT_SQLITE_PATH, jsonl_path=DEFAULT_JSONL_PATH, verbose=False):
     # Rebuild SQLite from JSONL
 ```
 
 ## Notes
 - JSONL is source of truth; SQLite is derived index
 - Mutable defaults in dataclass use `None` and normalized in `__post_init__`
-- 608 lines
+- 718 lines

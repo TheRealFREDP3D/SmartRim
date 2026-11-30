@@ -3,6 +3,7 @@ import glob
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -10,27 +11,34 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from smartrim import config
+from smartrim import action_controls, config
+from smartrim import registry as capability_registry
 from smartrim.config import (
+    COUNSELOR_EVERY_POLLS,
+    COUNSELOR_MODE,
     HEALTH_THRESHOLD,
-    MCP_DELAY,
-    MCP_URL,
+    MOD_DELAY,
+    MOD_URL,
     MOOD_EXTREME_THRESHOLD,
     MOOD_MAJOR_THRESHOLD,
     MOOD_MINOR_THRESHOLD,
+    PLANNER_EVERY_POLLS,
     POLL_INTERVAL,
     RUN_DAYS,
     RUN_ID,
     SAY_DAILY_HOURS,
     SAY_DAILY_USE_LLM,
+    SAY_THOUGHTS,
+    TASK_BOARD,
     UNSET_RUN_ID,
     URGENT_KEYWORDS,
     allocate_run_id,
     clear_active_run,
     write_active_run,
 )
+from smartrim.file_lock import FileLock
+from smartrim.game_client import SmartRimClient, SmartRimError
 from smartrim.logging_config import get_logger, setup_logging
-from smartrim.mcp_client import McpClient, McpError
 
 logger = get_logger(__name__)
 
@@ -38,6 +46,16 @@ try:
     from smartrim import situation as _situation
 except ImportError:
     _situation = None
+
+try:
+    from smartrim import tasks as _tasks
+except ImportError:  # pragma: no cover - tasks is part of the package
+    _tasks = None
+
+try:
+    from smartrim import survey as _survey
+except ImportError:  # pragma: no cover - survey is part of the package
+    _survey = None
 
 try:
     from smartrim import quests as _quests
@@ -55,6 +73,11 @@ except ImportError:  # pragma: no cover
     _counselor = None
 
 try:
+    from smartrim import counselor_llm as _counselor_llm
+except ImportError:  # pragma: no cover
+    _counselor_llm = None
+
+try:
     from smartrim.reflex_actor import ReflexActor, close_action_outcomes
     _REFLEX_ACTOR = ReflexActor(RUN_ID)
 except ImportError:  # pragma: no cover
@@ -63,6 +86,9 @@ except ImportError:  # pragma: no cover
 
 # Reflex master kill switch: REFLEX_KILL=1 (default) disables all reflex actions.
 REFLEX_ENABLED = os.getenv("REFLEX_KILL", "1") != "1"
+
+_counselor_future: Any | None = None
+_counselor_last_poll = 0
 
 # A reflex snapshot is taken when a new urgent alert appears, so incidents that start and
 # end between two daily snapshots (a raid, a fire) still leave evidence for the debrief.
@@ -117,7 +143,30 @@ def _is_urgent_label(label):
 
 
 
-def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
+def _ready_to_eat_food(res_map) -> int:
+    """Ready-to-eat meals only.
+
+    Raw ingredients (rice, corn, potatoes, berries, meat, ...) are measured in
+    harvest units, not meals, and must not be mixed into the meal count (see
+    run-005 starvation-with-full-pantry). normalize_snapshot documented that
+    rule while run_reflex_checks still used the raw-unit heuristic, so a colony
+    with 100 rice and 0 cooked meals reported plenty of food to one half of the
+    monitor and starvation to the other.
+    """
+    food = 0
+    for k, v in res_map.items():
+        kl = str(k).lower()
+        if (("meal" in kl) or ("pemmican" in kl) or ("kibble" in kl)
+                or ("survival" in kl and "pack" in kl)
+                or ("paste" in kl and "nutrient" in kl)):
+            try:
+                food += int(v)
+            except (TypeError, ValueError):
+                continue
+    return food
+
+
+def run_reflex_checks(client: SmartRimClient) -> list[dict[str, Any]]:
     alerts: list[dict[str, Any]] = []
     timestamp = datetime.now().isoformat()
 
@@ -204,14 +253,10 @@ def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
                     med = sum(v for k, v in res_map.items() if "medicine" in str(k).lower())
                     if med < 5:
                         alerts.append({"type": "warning", "category": "medicine_low", "message": f"Medicine stock low ({med})", "timestamp": timestamp})
-                    food = 0
-                    for k, v in res_map.items():
-                        kl = str(k).lower()
-                        if "meal" in kl or "rice" in kl or "corn" in kl or "potato" in kl or "berry" in kl or "meat" in kl or "bread" in kl:
-                            food += v
+                    food = _ready_to_eat_food(res_map)
                     if food < 20:
-                        alerts.append({"type": "warning", "category": "food_low", "message": f"Food stock low ({food} units)", "timestamp": timestamp})
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
+                        alerts.append({"type": "warning", "category": "food_low", "message": f"Food stock low ({food} meals)", "timestamp": timestamp})
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
 
         colonist_count = status.get("colonistCount", 0)
@@ -231,10 +276,10 @@ def run_reflex_checks(client: McpClient) -> list[dict[str, Any]]:
                         job = str(colonist.get("job", "")).lower()
                         if "sleep" in job or "rest" in job:
                             alerts.append({"type": "urgent", "category": "sleeping_during_threat", "message": f"{colonist.get('name')} is sleeping during a threat", "timestamp": timestamp})
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
 
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
         alerts.append({"type": "error", "category": "system", "message": f"Reflex check failed: {e!s}", "timestamp": timestamp})
 
     return alerts
@@ -328,7 +373,7 @@ def snapshot_dir_for(run_id, root=None):
     return config.snapshots_dir(run_id) or ""
 
 
-def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None, prefix: str = "day", quest_registry_path: str | None = None,
+def write_snapshot(client: SmartRimClient, day_label: str, run_id: str | None = None, prefix: str = "day", quest_registry_path: str | None = None,
                    filename_stem=None):
     run_id = RUN_ID if run_id is None else run_id
     status = client.call_tool("get_status")
@@ -359,10 +404,13 @@ def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None,
     if _quests is not None:
         try:
             snapshot["quests"] = _quests.update(client, day_label=str(effective_day), path=quest_registry_path)
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
             logger.debug("quest update failed: %s", e)
             snapshot["quests"] = []
     normalize_snapshot(snapshot)
+    from smartrim.schema_validation import validate_snapshot
+
+    validate_snapshot(snapshot)
 
     safe = str(effective_day).replace("/", "-").replace("\\", "-")
     dest = snapshot_dir_for(run_id)
@@ -377,8 +425,7 @@ def write_snapshot(client: McpClient, day_label: str, run_id: str | None = None,
         while os.path.exists(path):
             path = os.path.join(dest, f"{stem}-{suffix}.json")
             suffix += 1
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(snapshot, f, indent=2, default=str)
+    action_controls.atomic_write_json(path, snapshot)
     return path
 
 
@@ -388,7 +435,7 @@ def reflex_snapshot_name(now=None):
     return f"reflex-{now.strftime('%Y%m%d-%H%M%S')}"
 
 
-def write_reflex_snapshot(client: McpClient, run_id: str | None = None, limit: int = REFLEX_SNAPSHOT_LIMIT, quest_registry_path: str | None = None) -> str | None:
+def write_reflex_snapshot(client: SmartRimClient, run_id: str | None = None, limit: int = REFLEX_SNAPSHOT_LIMIT, quest_registry_path: str | None = None) -> str | None:
     """Snapshot at the moment an urgent alert fires. Returns the path, or None when capped."""
     run_id = RUN_ID if run_id is None else run_id
     dest = snapshot_dir_for(run_id)
@@ -418,71 +465,51 @@ def configure_observe_only(argv=None):
 PID_FILE = config.MONITOR_PID_FILE
 
 
-def _pid_alive(pid):
-    """Check if a process with the given PID is alive. Windows-safe."""
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return False
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        try:
-            import ctypes
-            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            STILL_ACTIVE = 259
-            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-            if not handle:
-                return False
-            try:
-                code = ctypes.c_ulong()
-                if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                    return False
-                return code.value == STILL_ACTIVE
-            finally:
-                ctypes.windll.kernel32.CloseHandle(handle)
-        except (OSError, AttributeError, ValueError, TypeError):
-            # If we cannot safely query, assume not alive to avoid blocking
-            return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+_MONITOR_LOCKS: dict[str, FileLock] = {}
 
 
 def _acquire_lock(path=None) -> bool:
-    path = path or config.MONITOR_PID_FILE
-    if os.path.exists(path):
+    default_lock = path is None
+    path = str(path or config.MONITOR_LOCK_FILE)
+    if path in _MONITOR_LOCKS:
+        return False
+    lock = FileLock(path)
+    if not lock.acquire():
+        return False
+    _MONITOR_LOCKS[path] = lock
+    if default_lock:
         try:
-            with open(path) as f:
-                old_pid = int(f.read().strip())
-            # If the PID is our own, the launcher wrote it before we started
-            if old_pid == os.getpid():
-                logger.info(f"PID file contains our PID ({old_pid}), continuing.")
-            elif _pid_alive(old_pid):
-                logger.warning(f"Monitor already running (PID {old_pid}). Exiting.")
-                return False
-        except (ValueError, OSError):
-            pass
-    import contextlib
-    with contextlib.suppress(Exception):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(str(os.getpid()))
+            action_controls.atomic_write_text(config.MONITOR_PID_FILE, f"{os.getpid()}\n")
+        except OSError:
+            _MONITOR_LOCKS.pop(path, None)
+            lock.release()
+            logger.exception("Could not write monitor PID record")
+            return False
+    logger.info("Monitor lock acquired (PID %s, %s)", os.getpid(), path)
     return True
 
 
 def _release_lock(path=None):
-    path = path or config.MONITOR_PID_FILE
+    default_lock = path is None
+    path = str(path or config.MONITOR_LOCK_FILE)
+    lock = _MONITOR_LOCKS.pop(path, None)
+    if lock is None:
+        return
     try:
-        if os.path.exists(path):
-            with open(path) as f:
-                pid = int(f.read().strip())
-            if pid == os.getpid():
-                os.remove(path)
-    except (ValueError, OSError):
-        pass
+        if default_lock:
+            # Remove our record before another process can acquire the lock;
+            # releasing first would let a new monitor write and then have its
+            # PID deleted by this exiting process.
+            try:
+                with open(config.MONITOR_PID_FILE, encoding="ascii") as f:
+                    recorded_pid = int(f.read().strip())
+            except (OSError, ValueError):
+                recorded_pid = None
+            if recorded_pid == os.getpid():
+                with contextlib.suppress(OSError):
+                    os.remove(config.MONITOR_PID_FILE)
+    finally:
+        lock.release()
 
 
 def run_length_reached(days_passed: int, run_days: int | None = None) -> bool:
@@ -490,19 +517,23 @@ def run_length_reached(days_passed: int, run_days: int | None = None) -> bool:
     return days_passed is not None and days_passed >= run_days
 
 
-def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only: bool = False,
+def write_run_end(client: SmartRimClient, run_id: str, days_passed: int, observe_only: bool = False,
                   urgent_alerts: int = 0, auto_pauses=0, stop_reason="run_length",
                   reflex_snapshots=0, arm=None):
     # Protocol stop. Adviser-on runs pause so the window closes; observe-only runs
     # never pause (observe only, no intervention), even at the end of the run.
     if not observe_only:
         import contextlib
-        with contextlib.suppress(Exception):
+        with contextlib.suppress(Exception), capability_registry.action_context("monitor"):
             client.call_tool("set_speed", {"action": "pause"})
     if arm is None:
         arm = "off" if observe_only else "on"
     final_day = f"end-day-{days_passed}"
-    path = write_snapshot(client, final_day, run_id=run_id)
+    # The label names the *file*, not the in-game day: write_snapshot keeps the
+    # game's own date in the `day` field, and this used to be silently thrown
+    # away, so the run's final snapshot was indistinguishable from any other.
+    path = write_snapshot(client, final_day, run_id=run_id,
+                          filename_stem=final_day)
     status = {}
     if path:
         try:
@@ -528,6 +559,9 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
         "reflex_snapshots": reflex_snapshots,
         "difficulty": status.get("difficulty"),
         "storyteller": status.get("storyteller"),
+        "biome": _run_meta_field(run_id, "biome"),
+        "map_name": _run_meta_field(run_id, "map_name"),
+        "biome_source": "monitor" if _run_meta_field(run_id, "biome") else None,
         "ended_at": datetime.now().isoformat(),
         "snapshots_dir": snapshot_dir_for(run_id),
         "final_snapshot": path,
@@ -536,8 +570,10 @@ def write_run_end(client: McpClient, run_id: str, days_passed: int, observe_only
                                  storyteller=status.get("storyteller"),
                                  difficulty=status.get("difficulty"),
                                  run_days=RUN_DAYS)
-    with open(marker, "w", encoding="utf-8") as f:
-        json.dump(marker_dict, f, indent=2)
+    from smartrim.schema_validation import validate_end
+
+    validate_end(marker_dict)
+    action_controls.atomic_write_json(marker, marker_dict)
     return marker
 
 
@@ -555,7 +591,7 @@ def _advice_context(client, status_now, conditions, alerts):
             "resources": client.call_tool("get_resources"),
             "alerts": client.call_tool("get_alerts"),
         }).get("summary") or {}
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
         logger.debug("advice context snapshot failed: %s", e)
         snap_summary = {}
     if _situation is not None:
@@ -568,6 +604,54 @@ def _advice_context(client, status_now, conditions, alerts):
         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
             logger.error(f"situation/lessons error: {e}")
     return snap_summary, situation, actions, linked
+
+
+def _say_thoughts(client, status_now, conditions, alerts, day_label):
+    """Display the sidecar's reasoning + ranked actions via the in-game say.
+
+    Read-only and observational: never pauses. The player sees what the monitor
+    is thinking and what it would do, every poll, when SAY_THOUGHTS=1.
+    """
+    if OBSERVE_ONLY:
+        return None
+    snap_summary, situation, actions, linked = _advice_context(
+        client, status_now, conditions, alerts)
+    days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
+    colonists = snap_summary.get("colonist_count", "?")
+    min_mood = snap_summary.get("min_mood")
+    min_health = snap_summary.get("min_health")
+    food_days = snap_summary.get("food_days")
+    med = snap_summary.get("medicine_count", "?")
+    alert_msgs = [a.get("message", "") for a in (alerts or [])]
+    alert_str = "; ".join(alert_msgs) if alert_msgs else "none"
+    lines = [
+        (
+            f"SmartRim thinking (Day {day_label or '?'}, {days_now} days): "
+            f"{colonists} colonists, min mood {min_mood}%, min health {min_health}%, "
+            f"food {food_days} days, medicine {med}."
+        ),
+        f"Alerts: {alert_str}",
+    ]
+    if situation:
+        lines.append(f"Situation: {situation}")
+    if actions:
+        # A recommended line with no capability behind it is a note for the
+        # operator, not something a colonist can start - those stay out of
+        # "Recommended:" so it never promises work the colony cannot do.
+        doable = [a for a in actions if _tasks.advice_action(a.get("action"))]
+        if doable:
+            ranked = "; ".join(
+                f"{a.get('rank', i+1)}. {a.get('action', '')}"
+                for i, a in enumerate(doable[:3])
+            )
+            lines.append(f"Recommended: {ranked}")
+        else:
+            lines.append("Recommended: none (nothing the colony can do)")
+    else:
+        lines.append("Recommended: none")
+    if linked:
+        lines.append(f"Lessons: {', '.join(linked)}")
+    _say_visible(client, " | ".join(lines))
 
 
 OBSERVE_ONLY = os.getenv("OBSERVE_ONLY", "0") == "1"
@@ -597,65 +681,233 @@ def _background_pool():
 
 
 def submit_background(fn, *args, **kwargs):
-    """Queue slow, non-critical work (LLM advice) without blocking the poll loop."""
+    """Queue slow, non-critical work (LLM advice) without blocking the poll loop.
+
+    The future resolves to the worker's return value, so a caller can collect a
+    result later (the planner's reflect turn is exactly that).
+    """
 
     def run():
         try:
-            fn(*args, **kwargs)
+            return fn(*args, **kwargs)
         except Exception as e:
             # A background task must never kill the monitor.
             logger.error("background %s failed: %s", getattr(fn, "__name__", fn), e)
+            return None
 
     future = _background_pool().submit(run)
+
+    def forget(done):
+        with _BACKGROUND_LOCK:
+            if done in _BACKGROUND_FUTURES:
+                _BACKGROUND_FUTURES.remove(done)
+
     with _BACKGROUND_LOCK:
         _BACKGROUND_FUTURES.append(future)
+    future.add_done_callback(forget)
     return future
 
 
 def drain_background(timeout: float = 10.0) -> None:
-    """Wait for queued background work to finish (tests, shutdown)."""
+    """Wait for queued background work without losing timed-out futures."""
     with _BACKGROUND_LOCK:
-        pending = list(_BACKGROUND_FUTURES)
-        _BACKGROUND_FUTURES.clear()
+        pending = [future for future in _BACKGROUND_FUTURES if not future.done()]
     for future in pending:
-        with contextlib.suppress(Exception):
+        try:
             future.result(timeout=timeout)
+        except Exception:
+            future.cancel()
+    with _BACKGROUND_LOCK:
+        _BACKGROUND_FUTURES[:] = [future for future in _BACKGROUND_FUTURES if not future.done()]
+
+
+def shutdown_background(*, wait: bool = False) -> None:
+    """Cancel queued work and release the executor.
+
+    Production shutdown stays non-blocking; tests can request ``wait=True`` so
+    no worker survives fixture teardown and its path/registry patches.
+    """
+    global _BACKGROUND
+    with _BACKGROUND_LOCK:
+        pool = _BACKGROUND
+        pending = list(_BACKGROUND_FUTURES)
+        _BACKGROUND = None
+    for future in pending:
+        future.cancel()
+    if pool is not None:
+        pool.shutdown(wait=wait, cancel_futures=True)
 
 
 def _run_arm():
     """Arm recorded on the run-end marker: reflex when reflex actions are opted in."""
     if OBSERVE_ONLY:
         return "off"
-    return "reflex" if REFLEX_ENABLED else "on"
+    live_reflex = REFLEX_ENABLED and os.getenv("REFLEX_DRY_RUN", "1") == "0"
+    return "reflex" if live_reflex else "on"
 
 
-def _say_visible(client: McpClient, text: str) -> dict[str, Any]:
-    """Send an in-game 'say' message, ensuring it actually renders.
+def _submit_proposals(state: "PollResult", gaps) -> None:
+    """Queue a capability proposal for every gap the board cannot act on."""
+    if _capability_store is None:
+        return
+    if getattr(state, "proposed_evidence", None) is None:
+        state.proposed_evidence = set()
+    pending = _capability_store.list_proposals()
+    proposed = {p.evidence for p in pending} | \
+        set(getattr(state, "proposed_evidence", ()) or ())
+    for gap in gaps or []:
+        if gap.get("action"):
+            continue                      # a capability already covers it
+        evidence = str(gap.get("evidence") or "")
+        if not evidence or evidence in proposed:
+            continue
+        state.proposed_evidence.add(evidence)
+        submit_background(_propose_capability, gap)
 
-    The RimMolt 'say' command only displays while the game is unpaused, so when
-    the colony is paused we briefly unpause, show the message, and restore the
-    previous pause state afterwards.
+
+def _propose_capability(gap) -> None:
+    """Ask the LLM for one recipe and park it in capabilities/pending/."""
+    ok, detail, _path = _capability_store.propose(
+        gap,
+        registry=capability_registry.get_default(),
+        # False (not None) means "no LLM": None would build the configured one
+        # here, which is not what a test or an offline deploy wants.
+        generate=_tasks._default_generate() or False,
+    )
+    if ok:
+        logger.info("Capability proposed: %s", detail)
+    else:
+        logger.debug("No capability proposed for %s: %s",
+                     gap.get("evidence"), detail)
+
+
+def _counselor_enabled(observe_only):
+    """Counselor turns are adviser behavior and never run in observe-only mode."""
+    return COUNSELOR_MODE in ("counselor", "direct_control") and adviser_acts(observe_only)
+
+
+def _run_counselor_llm(client: SmartRimClient, status_now, conditions, alerts, day_label):
+    """Run the counselor LLM in the background. Returns the response."""
+    if _counselor_llm is None:
+        return None
+    try:
+        game_state = _counselor.game_state() if _counselor is not None else {}
+        if COUNSELOR_MODE == "direct_control":
+            return _counselor_llm.direct_control_mode(game_state)
+        else:
+            return _counselor_llm.counselor_mode(game_state)
+    except Exception as e:
+        logger.error(f"counselor LLM error: {e}")
+        return None
+
+
+def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
+    """Apply the finished counselor LLM turn: say recommendations or execute actions."""
+    try:
+        response = future.result()
+        if response is None:
+            return
+        if OBSERVE_ONLY:
+            logger.info("Counselor result suppressed in observe-only mode")
+            return
+
+        # Say the reasoning and recommendations in-game
+        msg = f"Counselor ({COUNSELOR_MODE}): {response.reasoning}"
+        if response.warnings:
+            msg += " | Warnings: " + "; ".join(response.warnings)
+        if response.recommendations:
+            if COUNSELOR_MODE == "direct_control":
+                actions_str = "; ".join(f"{r.get('tool', '?')}" for r in response.recommendations[:3])
+                msg += f" | Applying: {actions_str}"
+                # Execute through the same registry and safety gates as every
+                # other autonomous write path.
+                results = _counselor_llm.execute_direct_actions(
+                    response.recommendations,
+                    client=client,
+                    registry=capability_registry.get_default(),
+                    observe_only=OBSERVE_ONLY,
+                    current_day=day_label,
+                )
+                for r in results:
+                    status = "OK" if r["success"] else "FAILED"
+                    logger.info(f"Counselor action {status}: {r['tool']} -> {r['result']}")
+            else:
+                actions_str = "; ".join(f"{r.get('action', '?')}" for r in response.recommendations[:3])
+                msg += f" | Advice: {actions_str}"
+
+        # Log to advice log and push with a stable shared advice_id
+        from smartrim import advice_log
+        days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
+        advice_id = advice_log.new_advice_id()
+        _say_visible(client, msg, source="counselor", advice_id=advice_id)
+        advice_log.log_advice(
+            run_id=RUN_ID,
+            snapshot_day=day_label or "unknown",
+            days_passed=days_now,
+            trigger="counselor",
+            severity="info",
+            situation=response.reasoning,
+            actions=[{"rank": i+1, "action": r.get("action", r.get("tool", "")), "rationale": r.get("rationale", "")}
+                     for i, r in enumerate(response.recommendations)],
+            linked_lessons=[],
+            auto_paused=False,
+            advice_id=advice_id,
+        )
+    except Exception as e:
+        logger.error(f"counselor apply failed: {e}")
+
+
+def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
+                 advice_id: str | None = None) -> dict[str, Any]:
+    """Send an in-game message without changing player-controlled game speed.
+
+    Observe-only mode emits no advice at all. Adviser mode may call ``say``, but
+    never unpauses or restores a stale pause state.
+    Also pushes to counselor.advice.push so the independent Advice Window gets it.
+    Every pushed advice gets a stable advice_id for end-to-end traceability.
     """
-    was_paused = False
-    try:
-        st = client.call_tool("get_status")
-        if isinstance(st, dict):
-            was_paused = bool(st.get("paused"))
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-        was_paused = False
-    if was_paused:
-        with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-            client.call_tool("set_speed", {"action": "unpause"})
-    try:
-        return client.call_tool("say", {"text": text})
-    finally:
-        if was_paused:
-            with contextlib.suppress(McpError, OSError, ValueError, TypeError, KeyError, AttributeError):
-                client.call_tool("set_speed", {"action": "pause"})
+    if OBSERVE_ONLY:
+        return {"shown": False, "reason": "observe_only"}
+    if not advice_id:
+        from smartrim import advice_log
+        advice_id = advice_log.new_advice_id()
+    with capability_registry.action_context("monitor"):
+        result = client.call_tool("say", {"text": text})
+    # Also push to advice history for the continuous advice window
+    with contextlib.suppress(Exception):
+        client.push_advice(text, source=source, advice_id=advice_id)  # best-effort
+    if isinstance(result, dict):
+        result["advice_id"] = advice_id
+    return result
 
 
-def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
+# Advice rows from the last daily status that was actually shown in game. The
+# say runs off the poll loop (a slow LLM would block it), so it appends here and
+# the next planner turn drains the buffer - one writer for the board either way.
+_ADVICE_ROWS: list[dict] = []
+
+
+def _record_advice_rows(rows) -> int:
+    """Keep the advice rows the player can see, for the planner to act on."""
+    if not rows:
+        return 0
+    _ADVICE_ROWS.append({"rows": [dict(row) for row in rows]})
+    return len(rows)
+
+
+def _drain_advice_rows() -> list[dict]:
+    """Take the pending advice rows (the board owns them after this)."""
+    rows: list[dict] = []
+    for entry in _ADVICE_ROWS:
+        rows.extend(entry.get("rows") or [])
+    _ADVICE_ROWS.clear()
+    return rows
+
+
+def _say_daily_message(client: SmartRimClient, conditions: dict[str, Any], slot: str | None = None) -> bool:
     """Display a daily status + advice message via the in-game say command."""
+    if OBSERVE_ONLY:
+        return False
     if _say_daily is None:
         return False
     try:
@@ -664,7 +916,7 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
             slot = "morning" if (isinstance(hour, int) and hour < 12) else "evening"
         use_llm = bool(globals().get("SAY_DAILY_USE_LLM", SAY_DAILY_USE_LLM))
         # Fetch supporting data from the provided client (may be a test double)
-        # instead of the module-level MCP client, so this works without a live server.
+        # instead of the module-level SmartRim client, so this works without a live server.
         status = client.call_tool("get_status")
         alerts = client.call_tool("get_alerts")
         research = client.call_tool("get_research")
@@ -683,13 +935,238 @@ def _say_daily_message(client: McpClient, conditions: dict[str, Any], slot: str 
         result = _say_visible(client, message)
         if isinstance(result, dict) and result.get("shown"):
             logger.info(f"Daily say ({slot}, hour {hour}): displayed {result.get('chars', 0)} chars")
+            # Every line the player just read is also work the board must be able
+            # to carry out: keep the rows so the planner turn can attach the
+            # capability that performs them ("advice shown, nothing happens" is
+            # the whole reason this wiring exists).
+            _record_advice_rows(
+                _say_daily.advice_rows(
+                    slot,
+                    use_llm=use_llm,
+                    conditions=conditions,
+                    status=status,
+                    alerts=alerts,
+                    research=research,
+                    resources=resources,
+                    colonists_param=colonists.get("colonists", [])
+                    if isinstance(colonists, dict) else [],
+                )
+            )
             return True
         else:
             logger.warning(f"Daily say ({slot}): not shown: {result}")
             return False
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
         logger.error(f"Daily say error: {e}")
         return False
+
+
+# --- Phase 4 planner: the task board ----------------------------------------
+#
+# Two halves, deliberately split:
+#
+# * ``reflect`` (the LLM turn) runs **off** the poll loop through
+#   ``submit_background`` — a slow provider must never delay the reflex. It only
+#   computes; it never touches the board.
+# * applying the result runs **in** the loop on the next poll, so the main loop
+#   stays the single writer to ``tasks.json``.
+#
+# The Phase 5 tail of the loop hangs off the same split: a gap the board cannot
+# fix (no recipe, no tool) is turned into a *proposal* off the loop, parked in
+# ``memory/capabilities/pending/`` for a human. Proposing never runs anything.
+
+try:
+    from smartrim import capability_store as _capability_store
+except ImportError:  # pragma: no cover - ships with the package
+    _capability_store = None
+
+
+def _planner_run_id():
+    """The run the planner's artifacts belong to (never the sentinel).
+
+    ``None`` when no run is known: falling back to RUN_ID yields the
+    "current-run" sentinel, which advice_log then tries to open as a path.
+    """
+    return config.resolve_run_id()
+
+
+def _planner_alert_signature(alerts):
+    return tuple(sorted(
+        (str(alert.get("type") or ""), str(alert.get("category") or ""),
+         re.sub(r"\d+(?:\.\d+)?", "#", str(alert.get("message") or "").lower()))
+        for alert in (alerts or []) if isinstance(alert, dict)
+    ))
+
+
+def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_label):
+    """Everything ``reflect`` needs, gathered in the loop (the cheap part).
+
+    Only what a consumer reads: ``reflect`` takes summary/alerts/lessons/board/
+    gaps/vocabulary, and ``_apply_planner`` re-reads vocabulary and gaps. The
+    ranked-advice list used to be computed here (a lesson-store query) and
+    dropped on the floor, along with ``day`` and ``survey``.
+    """
+    summary, _situation_now, _actions, _linked = _advice_context(
+        client, status_now, conditions, alerts)
+    game_state = _counselor.game_state() if _counselor is not None else {}
+    lessons = _situation.load_lessons() if _situation else []
+    vocabulary = _tasks.action_vocabulary(capability_registry.get_default())
+    signatures = _tasks.action_signatures(capability_registry.get_default())
+    build_defs = _tasks.build_defs(client)
+    projects = _tasks.research_projects(client)
+    gaps = _tasks.collect_gaps(summary, game_state, survey=_survey.latest_survey() if _survey is not None else None)
+    board = _tasks.load_board()
+    # The advice the player was just shown, drained into this turn: a displayed
+    # line the board cannot carry out is the one thing the project exists to fix.
+    advice = _drain_advice_rows()
+    return {
+        "summary": summary,
+        "alerts": alerts,
+        "lessons": lessons,
+        "board": board,
+        "gaps": gaps,
+        "advice": advice,
+        "vocabulary": vocabulary,
+        "signatures": signatures,
+        "build_defs": build_defs,
+        "research_projects": projects,
+        "alert_signature": _planner_alert_signature(alerts),
+        "gap_keys": _tasks.gap_keys(gaps),
+    }
+
+
+def _submit_planner(state: "PollResult") -> None:
+    """Queue a reflect turn if one is not already running."""
+    if _tasks is None or state.planner_future is not None:
+        return
+    pending = getattr(state, "planner_inputs", None)
+    if pending is None:
+        return
+    if pending.get("vocabulary") is None:
+        return
+    state.planner_future = submit_background(
+        _tasks.reflect,
+        pending["summary"],
+        pending["alerts"],
+        pending["lessons"],
+        pending["board"],
+        pending["gaps"],
+        pending["vocabulary"],
+        action_signatures=pending.get("signatures"),
+        build_defs=pending.get("build_defs"),
+        research_projects=pending.get("research_projects"),
+        advice=pending.get("advice"),
+    )
+
+
+def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_now,
+                   status_now=None, conditions=None, alerts=None) -> None:
+    """Apply a finished reflect turn: merge, auto-resolve, expire, dispatch, say."""
+    if _tasks is None or state.planner_future is None or not state.planner_future.done():
+        return
+    future = state.planner_future
+    state.planner_future = None
+    pending = getattr(state, "planner_inputs", None) or {}
+    try:
+        result = future.result()
+    except Exception as e:  # a dead LLM turn must not stop the loop
+        logger.error(f"planner turn failed: {e}")
+        return
+    if status_now is not None and alerts is not None and pending.get("gap_keys") is not None:
+        current_summary, _situation_now, _actions, _linked = _advice_context(
+            client, status_now, conditions or {}, alerts)
+        game_state = _counselor.game_state() if _counselor is not None else {}
+        current_gaps = _tasks.collect_gaps(
+            current_summary, game_state,
+            survey=_survey.latest_survey() if _survey is not None else None,
+        )
+        if (_tasks.gap_keys(current_gaps) != set(pending.get("gap_keys") or ()) or
+                _planner_alert_signature(alerts) != pending.get("alert_signature")):
+            logger.info("Planner result discarded: colony evidence changed during the LLM turn")
+            state.planner_inputs = None
+            return
+    vocabulary = pending.get("vocabulary") or set()
+    gaps = pending.get("gaps") or []
+    board, stats = _tasks.apply_plan(
+        _tasks.load_board(), result, day=day_label, days_passed=days_now,
+        known_actions=vocabulary, gaps=gaps,
+    )
+    _tasks.expire_stale(board, current_days_passed=days_now)
+    # The board's back half: a finished task feeds the advice log once, and a
+    # helped/failed verdict moves the lessons it was ranked from. Runs before
+    # dispatch so its outcome_logged flags are durable no matter what happens
+    # to the writes that follow.
+    logged = _tasks.close_board_outcomes(board, run_id=_planner_run_id(),
+                                        day=day_label)
+    for row in logged:
+        logger.info("Task outcome: %s -> %s (%s)", row["task_id"],
+                    row["verdict"], row["note"])
+    logger.info(
+        "Planner board: %s (source=%s, errors=%s)",
+        _tasks.board_summary(board), stats.get("source"),
+        len(stats.get("errors") or []),
+    )
+    # Dispatch is an intervention, so observe-only never does it; the gate below
+    # is the same kill-switch + dry-run pair the reflex layer uses.
+    try:
+        if adviser_acts(OBSERVE_ONLY):
+            _tasks.dispatch_plan(board, client=client,
+                                 registry=capability_registry.get_default(),
+                                 current_day=day_label)
+    except Exception as e:  # a failed write must not cost the board its state
+        logger.error("planner dispatch failed: %s", e)
+    finally:
+        # Saved *after* dispatch, never before: dispatch_plan mutates the board
+        # it is handed (task.executed, retry_count, status). A mutation that
+        # never reaches the file leaves the next poll to reload the
+        # pre-dispatch board, so task_verdict credits nobody and the retry cap
+        # resets every turn.
+        _tasks.save_board(board)
+        # Push task board to mod UI (best-effort)
+        try:
+            task_dicts = [t.to_dict() if hasattr(t, "to_dict") else t for t in _tasks.rank(board, limit=30)]
+            client.push_tasks(task_dicts, plan=_tasks.plan_text(board))
+        except Exception:
+            pass
+    # Phase 5: a gap with no action has no capability, so ask for one - off the
+    # loop, once per gap, and never for a gap we already have a proposal for.
+    if _capability_store is not None:
+        try:
+            _submit_proposals(state, gaps)
+        except (OSError, ValueError, TypeError, KeyError,
+                json.JSONDecodeError, RuntimeError) as e:
+            logger.debug(f"capability proposal error: {e}")
+    # Say the plan on a day-roll or when the top task changes — never per poll.
+    top = _tasks.top_task(board)
+    top_id = top.id if top is not None else None
+    day_rolled = day_label != state.last_plan_say_day
+    if top_id and (top_id != state.last_plan_top or day_rolled):
+        _say_visible(client, _tasks.plan_text(board))
+    state.last_plan_top = top_id
+    state.last_plan_say_day = day_label
+
+
+def _run_survey(client: SmartRimClient) -> dict | None:
+    """Collect and persist one colony survey. Never raises.
+
+    The survey belongs to observation, so it runs in every mode - including
+    observe-only, the arm that exists to watch rather than act. A survey reads
+    the game and writes only to ``runtime/``, which is not an intervention.
+    """
+    if _survey is None:
+        return None
+    try:
+        survey = _survey.build_survey(client)
+        if not survey.get("available"):
+            logger.info("Survey skipped: %s", survey.get("reason") or "no data")
+            return None
+        path = _survey.save_survey(survey)
+        logger.info("Survey written: %s (%s)", path, _survey.survey_summary(survey))
+        return survey
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError,
+            AttributeError, json.JSONDecodeError) as e:
+        logger.error("survey failed: %s", e)
+        return None
 
 
 def _log_scheduled(client, status_now, conditions, alerts, day_label):
@@ -720,13 +1197,14 @@ def _auto_event_cause(urgent):
         return None
 
 
-def _log_urgent(client, status_now, conditions, alerts, urgent, day_label):
+def _log_urgent(client, status_now, conditions, alerts, urgent, day_label, advice_id=None):
     from smartrim import advice_log
     situation = "; ".join(a.get("message", "") for a in urgent)
     # Do not re-log an identical urgent situation that is still open for this run
     # (monitor restarts used to duplicate advice records and auto-pause counts).
     try:
-        if advice_log.find_open_duplicate(RUN_ID, situation):
+        existing_id = advice_log.find_open_duplicate(RUN_ID, situation)
+        if existing_id:
             return None
     except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
         logger.debug("find_open_duplicate failed: %s", e)
@@ -747,8 +1225,9 @@ def _log_urgent(client, status_now, conditions, alerts, urgent, day_label):
         risks=[{"label": a.get("message", ""), "severity": "urgent"} for a in urgent],
         linked_lessons=linked,
         reflex_name=",".join(sorted({a.get("category", "") for a in urgent})),
-        auto_paused=True,
+        auto_paused=not REFLEX_ENABLED,
         event_cause=_auto_event_cause(urgent),
+        advice_id=advice_id,
     )
     return situation
 
@@ -767,10 +1246,28 @@ class PollResult:
     reflex_snapshots: int = 0
     run_ended: bool = False
     last_sig: Any | None = None
+    # Phase 4 planner: the in-flight reflect turn and the inputs it was built
+    # from. The board itself is read from disk when the result is applied, so
+    # this stays small enough to keep in memory between polls.
+    planner_future: Any | None = None
+    planner_inputs: Any | None = None
+    last_plan_top: str | None = None
+    last_plan_say_day: str | None = None
+    # Phase 5: gap evidence keys this process already asked for a capability
+    # proposal about (the pending/ directory is the durable half of that).
+    proposed_evidence: set | None = None
 
 
-def poll_once(client: McpClient, state: PollResult) -> PollResult:
+def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
     """Perform one monitoring iteration. Mutates and returns ``state``."""
+    global RUN_ID
+    if RUN_ID == UNSET_RUN_ID:
+        resolved = config.resolve_run_id()
+        if resolved:
+            RUN_ID = resolved
+            config.RUN_ID = resolved
+            if _REFLEX_ACTOR is not None:
+                _REFLEX_ACTOR.rebind_run(resolved)
     # Ensure runtime directories exist so alert/snapshot writes never fail
     # on a fresh checkout (everything under runtime/ is disposable).
     ensure_dirs()
@@ -782,7 +1279,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 alert_dir = config.alerts_dir(RUN_ID, create=True)
                 if alert_dir:
                     with open(os.path.join(alert_dir, "current.json"), "w") as f:
-                        json.dump([{"type": "urgent", "category": "system", "message": f"MCP unreachable for {state.consecutive_errors} polls", "timestamp": datetime.now().isoformat()}], f, indent=2)
+                        json.dump([{"type": "urgent", "category": "system", "message": f"SmartRim mod unreachable for {state.consecutive_errors} polls", "timestamp": datetime.now().isoformat()}], f, indent=2)
             return state
 
         state.consecutive_errors = 0
@@ -813,7 +1310,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                     submit_background(_say_daily_message, client, conditions, slot=slot)
                     state.last_say_day = current_day
                     state.last_say_hour = current_hour
-        except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
             logger.error(f"Daily say check error: {e}")
 
         if current_day is not None and (state.last_day is None or current_day != state.last_day) and state.snapshotted_day != current_day:
@@ -839,10 +1336,31 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
 
         state.poll_count += 1
         alerts = run_reflex_checks(client)
+
+        # Planner, half one: apply a reflect turn the background pool finished.
+        if TASK_BOARD and _tasks is not None:
+            try:
+                _apply_planner(client, state, current_day, days_now,
+                               status_now, conditions, alerts)
+            except (OSError, ValueError, TypeError, KeyError,
+                    json.JSONDecodeError, RuntimeError) as e:
+                logger.error(f"planner apply error: {e}")
+
         alert_dir = config.alerts_dir(RUN_ID, create=True)
         if alert_dir:
             with open(os.path.join(alert_dir, "current.json"), "w") as f:
                 json.dump(alerts, f, indent=2)
+
+        # Verbose in-game "thinking": say the situation + ranked actions every
+        # poll so the player sees the sidecar's reasoning and what it would do.
+        # Read-only (no pause), so it runs in every mode. Off by default, and
+        # superseded by the planner's board + plan say when TASK_BOARD is on.
+        if SAY_THOUGHTS and not (TASK_BOARD and _tasks is not None):
+            try:
+                _say_thoughts(client, status_now, conditions, alerts, current_day)
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"say_thoughts error: {e}")
 
         # Reflex first: act on this poll's alerts before the LLM-backed advice
         # work below, which can take minutes with a slow provider. Reflex acts
@@ -855,12 +1373,56 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 game_state = _counselor.game_state() if _counselor is not None else {}
                 _REFLEX_ACTOR.evaluate(alerts, situation, game_state,
                                        current_day=current_day)
-            except (McpError, OSError, ValueError, TypeError, KeyError,
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
                     AttributeError, json.JSONDecodeError) as e:
                 logger.error(f"reflex actor error: {e}")
 
         if day_rolled and adviser_acts(OBSERVE_ONLY):
             submit_background(_log_scheduled, client, status_now, conditions, alerts, current_day)
+        if day_rolled and _survey is not None:
+            # One survey per day: read-heavy, so off the loop; observation, so
+            # every mode - the day roll is when the base is most likely to have
+            # changed and when an operator most wants to see what it believes.
+            submit_background(_run_survey, client)
+
+        # Planner, half two: gather the inputs in the loop and queue the LLM turn
+        # off it. Cadence rather than every poll: the board is durable, so the
+        # value is in the refresh, not the frequency.
+        if TASK_BOARD and _tasks is not None:
+            try:
+                if state.planner_future is None and (
+                    state.poll_count % max(1, PLANNER_EVERY_POLLS) == 0
+                ):
+                    state.planner_inputs = _planner_inputs(
+                        client, status_now, conditions, alerts, current_day)
+                    _submit_planner(state)
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"planner submit error: {e}")
+
+        # Counselor LLM: run off the poll loop at configured cadence.
+        # Only runs when COUNSELOR_MODE is "counselor" or "direct_control".
+        if _counselor_enabled(OBSERVE_ONLY) and _counselor_llm is not None:
+            global _counselor_future, _counselor_last_poll
+            try:
+                if _counselor_future is None and (
+                    state.poll_count - _counselor_last_poll >= max(1, COUNSELOR_EVERY_POLLS)
+                ):
+                    _counselor_last_poll = state.poll_count
+                    _counselor_future = submit_background(_run_counselor_llm, client, status_now, conditions, alerts, current_day)
+            except (SmartRimError, OSError, ValueError, TypeError, KeyError,
+                    AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                logger.debug(f"counselor submit error: {e}")
+
+        # Apply finished counselor LLM turn
+        if _counselor_enabled(OBSERVE_ONLY) and _counselor_llm is not None and _counselor_future is not None:
+            try:
+                if _counselor_future.done():
+                    _apply_counselor_llm(client, _counselor_future, current_day, status_now)
+                    _counselor_future = None
+            except Exception as e:
+                logger.error(f"counselor apply error: {e}")
+                _counselor_future = None
 
         urgent = [a for a in alerts if a.get("type") == "urgent"]
         _sig = tuple(sorted((a.get("type"), a.get("category"), a.get("message")) for a in alerts))
@@ -871,6 +1433,8 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                 state.urgent_alerts += 1
                 logger.warning(f"{len(alerts)} alert(s) ({len(urgent)} urgent)")
                 # Display the urgent situation in-game via say (all modes).
+                from smartrim import advice_log as _advice_log
+                urgent_advice_id = _advice_log.new_advice_id()
                 try:
                     msg = "URGENT: " + "; ".join(a.get("message", "") for a in urgent)
                     if adviser_acts(OBSERVE_ONLY):
@@ -880,30 +1444,37 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
                                 msg += " | Advice: " + "; ".join(ac.get("action", "") for ac in actions)
                         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
                             pass
-                    _say_visible(client, msg)
-                except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                    _say_visible(client, msg, advice_id=urgent_advice_id)
+                except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                     logger.error(f"say urgent error: {e}")
                 if adviser_acts(OBSERVE_ONLY):
                     logged = True
                     try:
-                        logged = _log_urgent(client, status_now, conditions, alerts, urgent, current_day) is not None
-                    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
+                        logged = _log_urgent(client, status_now, conditions, alerts, urgent, current_day, advice_id=urgent_advice_id) is not None
+                    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                         logger.error(f"advice log error: {e}")
                     # With reflex enabled the sidecar handles the threat; pausing
                     # repeatedly would freeze the fight it is trying to win.
                     if not REFLEX_ENABLED:
                         try:
-                            client.call_tool("set_speed", {"action": "pause"})
-                            if logged:
+                            with capability_registry.action_context("monitor"):
+                                pause_result = client.call_tool("set_speed", {"action": "pause"})
+                            pause_ok = (
+                                isinstance(pause_result, dict)
+                                and not pause_result.get("error")
+                                and not pause_result.get("dry_run")
+                                and pause_result.get("ok", True) is not False
+                            )
+                            if logged and pause_ok:
                                 state.auto_pauses += 1
-                        except McpError as e:
+                        except SmartRimError as e:
                             logger.debug("set_speed pause failed: %s", e)
                 try:
                     rpath = write_reflex_snapshot(client)
                     if rpath:
                         state.reflex_snapshots += 1
                         logger.info(f"Reflex snapshot: {rpath}")
-                except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
+                except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError) as e:
                     logger.error(f"reflex snapshot error: {e}")
                 if any(a.get("category") == "colony_death" for a in alerts) and not state.run_ended:
                     marker = write_run_end(
@@ -919,7 +1490,7 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
             else:
                 logger.debug("No alerts.")
 
-    except (McpError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError, ImportError) as e:
+    except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError, ImportError) as e:
         state.consecutive_errors += 1
         logger.error(f"Error: {e}")
         if state.consecutive_errors >= 5:
@@ -931,53 +1502,129 @@ def poll_once(client: McpClient, state: PollResult) -> PollResult:
     return state
 
 
+def _run_meta_field(run_id: str, field: str):
+    """One field from the run's meta.json, or None when it was never written."""
+    path = config.run_file("meta.json", run_id)
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return meta.get(field) if isinstance(meta, dict) else None
+
+
+def _write_run_meta(client: SmartRimClient, run_id: str) -> str | None:
+    """Record the run's map at startup: biome, name and size.
+
+    Without this, ``summary.biome`` is ``None`` in every snapshot and biome-scoped
+    lessons can never match — and the debrief bundle reports ``biome: unknown``
+    for a run whose map it could have read in one call. Read-only, and written
+    atomically next to the run's other metadata.
+    """
+    info: dict[str, Any] = {}
+    with contextlib.suppress(SmartRimError, OSError, ValueError, TypeError, KeyError,
+                             AttributeError):
+        info = client.call_tool("get_map", {}) or {}
+    size = info.get("sizeX"), info.get("sizeZ")
+    payload = {
+        "run_id": run_id,
+        "created_by": "smartrim.monitor",
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "biome": info.get("biome"),
+        "map_name": info.get("name"),
+        "map_size": [size[0], size[1]] if all(size) else None,
+        # The schema lets an operator add a biome after the fact; the monitor
+        # stamping "monitor" here keeps the two from being confused, and lets a
+        # manual close_run marker carry the same provenance.
+        "biome_source": "monitor" if info.get("biome") else None,
+    }
+    path = config.run_file("meta.json", run_id, create=True)
+    if not path:
+        return None
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=1)
+    os.replace(tmp, path)
+    return path
+
+
 def main() -> None:
     global OBSERVE_ONLY, RUN_ID
     # Configure the root logger before anything else, otherwise every logger.info()
     # below is discarded (no handlers) and the monitor appears silent.
     setup_logging(logging.INFO)
     OBSERVE_ONLY = configure_observe_only()
-    if RUN_ID == UNSET_RUN_ID:
-        RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
-        import smartrim.config as _cfg
-        _cfg.RUN_ID = RUN_ID
-        # The actor is built at import time with the placeholder; give it the real id
-        # so the actions audit log and outcome closing agree on the same run.
-        if _REFLEX_ACTOR is not None:
-            _REFLEX_ACTOR.rebind_run(RUN_ID)
-    # Resolved reflex state, spelled out — a stale REFLEX_KILL/DRY_RUN in the
-    # launching shell silently overrides .env (dotenv never overrides real env).
-    logger.info("Reflex resolved from env: REFLEX_KILL=%s REFLEX_DRY_RUN=%s REFLEX_PAUSE=%s",
-                os.getenv("REFLEX_KILL", "1"), os.getenv("REFLEX_DRY_RUN", "1"), os.getenv("REFLEX_PAUSE", "1"))
+    # Exclude concurrent monitors before allocating a run id. Two processes that
+    # scan the runtime tree first can otherwise reserve the same run-NNN id.
     if not _acquire_lock():
         return
-    write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)
-    ensure_dirs()
-    # Any run left behind without an end.json was abandoned mid-run (game closed,
-    # save dropped, monitor stopped). Close it now as inconclusive so it is never
-    # mistaken for valid comparison data — but never the run we just allocated.
-    if os.getenv("AUTO_CLOSE_ABANDONED", "1") != "0":
-        try:
-            from smartrim import runmarker
-
-            runmarker.close_abandoned_runs(exclude=RUN_ID,
-                                           log=lambda msg: logger.info(msg))
-        except Exception as e:  # the sweep must never block the monitor
-            logger.error(f"abandoned-run closeout failed: {e}")
-    client = McpClient(MCP_URL, delay=MCP_DELAY)
-
-    logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
-                f"run={RUN_ID} observe_only={OBSERVE_ONLY}")
-    logger.info(f"Runtime: {config.run_dir(RUN_ID)}")
-
-    state = PollResult(last_sig=_load_last_sig())
     try:
+        if RUN_ID == UNSET_RUN_ID:
+            RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
+            import smartrim.config as _cfg
+            _cfg.RUN_ID = RUN_ID
+            # The actor is built at import time with the placeholder; give it the real id
+            # so the actions audit log and outcome closing agree on the same run.
+            if _REFLEX_ACTOR is not None:
+                _REFLEX_ACTOR.rebind_run(RUN_ID)
+        # Resolved reflex state, spelled out — a stale REFLEX_KILL/DRY_RUN in the
+        # launching shell silently overrides .env (dotenv never overrides real env).
+        logger.info("Reflex resolved from env: REFLEX_KILL=%s REFLEX_DRY_RUN=%s REFLEX_PAUSE=%s",
+                    os.getenv("REFLEX_KILL", "1"), os.getenv("REFLEX_DRY_RUN", "1"), os.getenv("REFLEX_PAUSE", "1"))
+        if TASK_BOARD and _tasks is None:  # pragma: no cover - defensive
+            logger.warning("TASK_BOARD is on but smartrim.tasks is unavailable; planner disabled")
+        else:
+            logger.info("Planner task board: TASK_BOARD=%s every %s poll(s)",
+                        TASK_BOARD, PLANNER_EVERY_POLLS)
+        if COUNSELOR_MODE != "off":
+            logger.info("Counselor LLM: mode=%s every %s poll(s)", COUNSELOR_MODE, COUNSELOR_EVERY_POLLS)
+        else:
+            logger.info("Counselor LLM: disabled")
+        write_active_run(RUN_ID, pid=os.getpid(), arm=_run_arm(), observe_only=OBSERVE_ONLY)
+        ensure_dirs()
+        # Any run left behind without an end.json was abandoned mid-run (game closed,
+        # save dropped, monitor stopped). Close it now as inconclusive so it is never
+        # mistaken for valid comparison data — but never the run we just allocated.
+        if os.getenv("AUTO_CLOSE_ABANDONED", "1") != "0":
+            try:
+                from smartrim import runmarker
+
+                runmarker.close_abandoned_runs(exclude=RUN_ID,
+                                               log=lambda msg: logger.info(msg))
+            except Exception as e:  # the sweep must never block the monitor
+                logger.error(f"abandoned-run closeout failed: {e}")
+        client = SmartRimClient(MOD_URL, delay=MOD_DELAY)
+        # Load the client's explicit supported-tool catalog once at startup.
+        # Read-only and harmless: it feeds validation and the write-policy gate.
+        try:
+            capability_registry.bootstrap(client)
+        except Exception as e:  # never block the monitor on catalog discovery
+            logger.warning(f"capability registry bootstrap failed: {e}")
+
+        # Record the map the run is playing on, so every snapshot's `summary.biome`
+        # is populated (biome-scoped lessons can match) and the end marker carries it.
+        # One read-only call; a failure degrades lesson scoping, never the run.
+        try:
+            meta = _write_run_meta(client, RUN_ID)
+            if meta:
+                logger.info(f"Run meta written: {meta}")
+        except (SmartRimError, OSError, ValueError, TypeError, KeyError,
+                AttributeError, json.JSONDecodeError) as e:
+            logger.debug(f"run meta not written: {e}")
+
+        logger.info(f"Reflex monitor started. Polling every {POLL_INTERVAL}s (PID {os.getpid()}) "
+                    f"run={RUN_ID} observe_only={OBSERVE_ONLY}")
+        logger.info(f"Runtime: {config.run_dir(RUN_ID)}")
+
+        state = PollResult(last_sig=_load_last_sig())
         while not state.run_ended:
             state = poll_once(client, state)
             # Optional timelapse capture at configured hours
             try:
                 from smartrim.timelapse import capture, should_capture_now
-                if should_capture_now():
+                if adviser_acts(OBSERVE_ONLY) and should_capture_now():
                     logger.info("Timelapse capture triggered")
                     capture_result = capture()
                     logger.info(f"Timelapse capture: {capture_result}")
@@ -985,6 +1632,7 @@ def main() -> None:
                 logger.debug(f"Timelapse capture failed: {e}")
             time.sleep(POLL_INTERVAL)
     finally:
+        shutdown_background()
         clear_active_run(pid=os.getpid())
         _release_lock()
 

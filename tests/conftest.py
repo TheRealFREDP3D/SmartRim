@@ -9,7 +9,26 @@ Tests may still override individual paths; this is only the default.
 
 import pytest
 
-from smartrim import advice_log, config, debrief_llm, monitor, outcomes, quests, timelapse
+from smartrim import (
+    advice_log,
+    config,
+    debrief_llm,
+    monitor,
+    outcomes,
+    quests,
+    reflex_actor,
+    registry,
+    tasks,
+    timelapse,
+)
+
+
+def _disabled_recipe_runner(recipe_id):
+    return {
+        "ok": False,
+        "executed": False,
+        "detail": f"recipe disabled by test isolation: {recipe_id}",
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -23,14 +42,16 @@ def isolate_runtime(tmp_path, monkeypatch):
         "CONTROL_DIR": control,
         "ACTIVE_RUN_FILE": control / "active.json",
         "MONITOR_PID_FILE": control / "monitor.pid",
+        "MONITOR_STARTUP_LOCK": control / "monitor.startup.lock",
+        "MONITOR_LOCK_FILE": control / "monitor.lock",
         "MONITOR_LOG_FILE": control / "monitor.log",
         "MONITOR_ERR_LOG_FILE": control / "monitor.err.log",
-        "MONITOR_STARTUP_LOCK": control / "monitor.startup.lock",
         "REFLEX_LOCK_FILE": control / "reflex.lock",
         "REFLEX_PAUSE_FILE": control / "reflex_pause.json",
         "HUMAN_ACTION_FILE": control / "last_human_action.json",
         "WATCHDOG_STOP_FILE": control / "monitor.watchdog.stop",
         "WATCHDOG_LOG_FILE": control / "monitor.watchdog.log",
+        "CATALOG_CACHE_FILE": control / "catalog.json",
     }
     for name, value in paths.items():
         monkeypatch.setattr(config, name, str(value))
@@ -50,11 +71,69 @@ def isolate_runtime(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(module, attr, None)
 
-    # Force run resolution to use the isolated runtime root.
+    # Deterministic, fail-closed behavior defaults. Tests that exercise an armed
+    # or adviser-on path must opt in explicitly instead of inheriting developer
+    # environment/import-time state.
     monkeypatch.delenv("RUN_ID", raising=False)
+    monkeypatch.setenv("REFLEX_KILL", "1")
+    monkeypatch.setenv("REFLEX_DRY_RUN", "1")
+    monkeypatch.setenv("REFLEX_PAUSE", "1")
     monkeypatch.setattr(config, "RUN_ID", config.UNSET_RUN_ID)
+    monkeypatch.setattr(monitor, "RUN_ID", config.UNSET_RUN_ID)
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", True)
+    monkeypatch.setattr(monitor, "REFLEX_ENABLED", False)
+    monkeypatch.setattr(monitor, "TASK_BOARD", False)
+    monkeypatch.setattr(monitor, "COUNSELOR_MODE", "off")
+    monkeypatch.setattr(monitor, "SAY_THOUGHTS", False)
+    monkeypatch.setattr(monitor, "SAY_DAILY_USE_LLM", False)
+    monkeypatch.setattr(monitor, "SAY_DAILY_HOURS", ())
+    monkeypatch.setattr(monitor, "RUN_DAYS", 11)
+    monkeypatch.setattr(monitor, "_counselor_future", None)
+    monkeypatch.setattr(monitor, "_counselor_last_poll", 0)
+    monkeypatch.setattr(monitor, "_ADVICE_ROWS", [])
+    monkeypatch.setattr(
+        monitor.run_reflex_checks, "_seen_colonists", False, raising=False
+    )
+
+    # Process-wide registry and planner vocabulary caches must not leak between
+    # tests or point at the real checkout's derived catalog.
+    monkeypatch.setattr(registry, "_DEFAULT", None)
+    monkeypatch.setattr(tasks, "_BUILD_DEF_CACHE", {"fetched_at": 0.0, "defs": {}})
+    monkeypatch.setattr(tasks, "_RESEARCH_CACHE", {"fetched_at": 0.0, "projects": {}})
+    monkeypatch.setattr(tasks, "_GEAR_CACHE", {"fetched_at": 0.0, "items": {}})
+    monkeypatch.setattr(reflex_actor, "ATTEMPT_COOLDOWN_SECONDS", 600)
+
+    # Never read the developer's real mod auth token during tests.
+    monkeypatch.setattr(config, "MOD_TOKEN_FILE", str(tmp_path / "missing-mod-token.txt"))
+    monkeypatch.setattr(config, "MOD_TOKEN", "")
+
+    # The monitor's global actor is constructed at import time, before this
+    # fixture. Patching the module factory alone does not replace its captured
+    # production runner, so install a fresh actor with explicit isolated paths.
+    safe_actor = reflex_actor.ReflexActor(
+        run_id=config.UNSET_RUN_ID,
+        actions_file=str(runtime / "actor-actions.jsonl"),
+        human_action_file=str(control / "last_human_action.json"),
+        lock_file=str(control / "reflex.lock"),
+        pause_file=str(control / "reflex_pause.json"),
+        recipe_runner=_disabled_recipe_runner,
+    )
+    monkeypatch.setattr(monitor, "_REFLEX_ACTOR", safe_actor)
+    # Actors constructed later by individual tests get the same no-op default.
+    monkeypatch.setattr(reflex_actor, "_default_recipe_runner", _disabled_recipe_runner)
 
     yield tmp_path
 
-    # Advice/say work runs off the poll loop; never let it outlive the test.
-    monitor.drain_background(timeout=5)
+    # No background worker may outlive the test and execute against restored
+    # production paths. Production shutdown remains non-blocking; tests wait.
+    try:
+        monitor.drain_background(timeout=5)
+        assert monitor._BACKGROUND_FUTURES == []
+    finally:
+        monitor.shutdown_background(wait=True)
+        safe_actor._release_lock()
+    leaked_locks = list(monitor._MONITOR_LOCKS.values())
+    for lock in leaked_locks:
+        lock.release()
+    monitor._MONITOR_LOCKS.clear()
+    assert leaked_locks == [], "a test left a monitor OS lock held"

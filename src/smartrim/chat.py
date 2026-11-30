@@ -1,8 +1,8 @@
 """Interactive colony chat using local LLM.
 
 Usage:
-    python sidecar/chat.py
-    python sidecar/chat.py --model gemma4-e2b-rimworld
+    python -m smartrim.chat.py
+    python -m smartrim.chat.py --model gemma4-e2b-rimworld
 
 Type questions about the colony. The LLM has access to current game state.
 Commands: quit/exit to leave, status to refresh colony state, say to display last answer in-game.

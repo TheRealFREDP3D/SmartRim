@@ -1,6 +1,6 @@
 """Situation classifier and lesson retrieval for Phase 2.
 
-Pure functions. No LLM. No MCP. Testable with fixtures.
+Pure functions. No LLM. No external transport. Testable with fixtures.
 """
 
 import json
@@ -43,6 +43,7 @@ _THREATS_ENUM = {
     "idle_colonists",
     "threat_response",
     "colony_death",
+    "combatant_unarmed",
     "other_game_alert",
     "any",
 }
@@ -104,6 +105,10 @@ GAME_ALERT_KEYWORDS = {
     "break risk": "mood_break_risk",
     "recreation": "mood_break_risk",
     "colonist beds": "mood_break_risk",
+    # The game's own "Combatant unarmed" alert used to fall through to
+    # other_game_alert, so no reflex action matched it and the colony kept a
+    # defenseless fighter while the plan said "arm the combatant" every poll.
+    "unarmed": "combatant_unarmed",
 }
 
 
@@ -220,11 +225,154 @@ def build_situation(snapshot_summary, alerts):
 SEVERITY_ORDER = {"critical": 0, "urgent": 1, "warning": 2, "info": 3}
 
 
+def power_has_nets(power) -> bool:
+    """True when a power payload reports at least one grid/battery.
+
+    ``list_power_grids`` keys its array as ``nets``; the survey's normalized
+    section carries the same fact as a *count*. Reading ``grids``/
+    ``powerGrids`` instead — the keys this helper used to look for — makes a
+    powered colony look unpowered, so the gap detectors below fired forever on
+    every colony with a working grid. Both shapes are accepted here so a raw
+    payload, a cached one, and a survey section all read the same.
+    """
+    if not isinstance(power, dict):
+        return False
+    nets = power.get("nets")
+    if nets is None:
+        nets = power.get("grids")
+    if nets is None:
+        nets = power.get("powerGrids")
+    if isinstance(nets, bool):
+        return False
+    if isinstance(nets, (int, float)):
+        return nets > 0
+    return bool(nets)
+
+
+# Wood the colony needs on hand before it stops designating trees. A single
+# WoodFiredGenerator is 40 and a wall ring is 70+, so the floor is deliberately
+# generous: with less than this the blueprints cannot be finished.
+WOOD_FLOOR = 60
+
+
+def wood_stock(game_state) -> int:
+    """WoodLog count from a game state, or 0 when the read is missing.
+
+    ``counselor.game_state()`` stores ``{"resources": {"WoodLog": 12, ...}}``;
+    an older shape (a list of ``{defName, count}`` rows) is still read, so a
+    caller passing the raw ``get_resources`` payload is not lied to.
+    """
+    if not isinstance(game_state, dict):
+        return 0
+    resources = game_state.get("resources")
+    if isinstance(resources, dict):
+        for key in ("WoodLog", "wood"):
+            value = resources.get(key, 0)
+            try:
+                return int(float(value))
+            except (TypeError, ValueError):
+                continue
+        return 0
+    if isinstance(resources, list):
+        for row in resources:
+            if not isinstance(row, dict):
+                continue
+            if "wood" in str(row.get("defName") or row.get("label") or "").lower():
+                try:
+                    return int(float(row.get("count") or 0))
+                except (TypeError, ValueError):
+                    return 0
+    return 0
+
+
+# Which game_state key each gap is judged from, so a failed read can be told
+# apart from a real absence.
+GAP_SECTIONS = {
+    "no_beds": "beds",
+    "no_walls": "walls",
+    "no_stockpile": "zones",
+    "no_power": "power",
+    "no_wood": "resources",
+}
+
+
+def section_readable(game_state, section: str) -> bool:
+    """True unless the read behind ``section`` demonstrably failed.
+
+    The tools answer ``{"ok": false, "message": "No colony is currently
+    loaded."}`` at the main menu and ``{"error": ...}`` when a call fails;
+    ``counselor.game_state()`` records that as ``sections_ok``. Reading the
+    failure as an empty answer made every gap fire at once on the main menu
+    (verified live), so a gap is only real when its read succeeded.
+
+    States built by hand (tests, older callers) carry no ``sections_ok``: they
+    keep the old behaviour of reporting the gap.
+    """
+    if not isinstance(game_state, dict):
+        return False
+    ok = game_state.get("sections_ok")
+    if not isinstance(ok, dict):
+        return True
+    return ok.get(section, True) is not False
+
+
+# Infrastructure gaps the game never warns about. One detector, two consumers:
+# the reflex actor turns these into alert-shaped stand-ins, and the task board
+# turns them into work items. Keeping the predicates here means a new gap can
+# never be visible to one layer and invisible to the other.
+INFRA_GAPS = (
+    ("no_beds", lambda gs: not (gs.get("beds") or []),
+     "No beds on map — build beds for colonists"),
+    ("no_walls", lambda gs: not (gs.get("walls") or []),
+     "No walls on map — build a choke line"),
+    ("no_stockpile",
+     lambda gs: not any(isinstance(z, dict) and z.get("kind") == "stockpile"
+                        for z in (gs.get("zones") or [])),
+     "No stockpile zone — designate one"),
+    ("no_power",
+     lambda gs: not power_has_nets(gs.get("power")),
+     "No power grid — place a generator"),
+    # A drop-pod start on a treeless tile, or a colony whose wood was all spent
+    # on walls, is a colony whose blueprints can never finish: the colonists idle
+    # because nothing can be built, so the fix is to chop the local trees.
+    ("no_wood",
+     # Only when the resource read succeeded: an unread section must not read as
+     # "no wood" - the same rule every other gap follows.
+     lambda gs: section_readable(gs, "resources")
+     and wood_stock(gs) < WOOD_FLOOR,
+     "No wood on the map - designate trees for chopping"),
+)
+
+
+def infra_gaps(game_state):
+    """Infrastructure gaps visible in a game state: ``[{category, message}]``.
+
+    Ignores anything that is not a mapping so callers can pass a half-built
+    state without special-casing it.
+    """
+    if not isinstance(game_state, dict):
+        return []
+    return [
+        {"category": category, "message": message}
+        for category, is_gap, message in INFRA_GAPS
+        if section_readable(game_state, GAP_SECTIONS.get(category, category))
+        and _safe_gap(is_gap, game_state)
+    ]
+
+
+def _safe_gap(predicate, game_state):
+    try:
+        return bool(predicate(game_state))
+    except (AttributeError, TypeError, KeyError, ValueError):
+        return False
+
+
 def rank_actions(alerts, situation, lessons_list, limit=5, store=None, use_semantic_search=True):
     """Rank actions from alerts + retrieved lessons. Deterministic.
 
-    Returns list of action dicts: {rank, action, rationale, estimated_time, auto_paused}.
-    Also returns the list of linked lesson ids.
+    Returns list of action dicts: {rank, action, rationale, estimated_time,
+    auto_paused, lesson_id}. Also returns the list of linked lesson ids. The
+    per-action id is what lets planner fallback tasks retain real lineage.
 
     Args:
         alerts: List of alert dicts
@@ -314,6 +462,9 @@ def rank_actions(alerts, situation, lessons_list, limit=5, store=None, use_seman
                 "rationale": c["rationale"],
                 "estimated_time": c["estimated_time"],
                 "auto_paused": False,
+                # Preserve provenance through deterministic planner fallback;
+                # dropping it here left every advice-derived task unlinked.
+                "lesson_id": c["lesson_id"],
             }
         )
 
@@ -671,8 +822,10 @@ def main(argv=None):
         from smartrim.lesson_store import SqliteLessonStore
 
         store = SqliteLessonStore()
-        store.reindex()
-        store.close()
+        try:
+            store.reindex()
+        finally:
+            store.close()
     elif cmd == "verify-facts":
         import yaml
 

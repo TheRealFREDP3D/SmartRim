@@ -6,12 +6,17 @@ observation to a retrievable row in `memory/lessons.jsonl`.
 Lessons are the only thing SmartRim must not lose. Everything else (snapshots,
 advice, debriefs, timelapse, the SQLite index) is derived or disposable.
 
+> **v0.5.0 status (Learning & Memory First):** SmartRim is rebuilding memory around verified evidence.
+> Phase 0 instrumentation is in place (lifecycle schema, stable `advice_id` end-to-end, terminology and
+> tasks.push overwrite audit). The lesson workflow below remains the durable path: play captures facts,
+> debrief synthesizes candidates, and human review/promotion activates memory.
+
 ---
 
 ## Where lessons live
 
 | Path | Role | Git |
-|---|---|---|
+| --- | --- | --- |
 | `memory/lessons.jsonl` | **Source of truth.** One JSON object per line, hand-editable | tracked |
 | `memory/lessons.sqlite` | Derived FTS5 query index; auto-rebuilt when the JSONL is newer | ignored |
 | `runtime/<run>/candidates/*.jsonl` | LLM-proposed lessons awaiting human review | ignored |
@@ -52,9 +57,10 @@ run end ──> debrief_bundle.build_bundle() ──> debrief_llm.analyze_debrie
 
 ### Step 1. Observe and classify
 
-`monitor.poll_once()` reads the game over MCP (`get_status`, `get_conditions`,
-`list_colonists`, `get_resources`, `get_alerts`, …) and
-`situation.build_situation()` reduces it to:
+`monitor.poll_once()` reads the game through `ModClient` and the SmartRim mod's
+JSON-RPC API on `localhost:8788` (`state.summary`, `state.pawns`, `state.quests`,
+`state.research`, and related methods), and `situation.build_situation()` reduces
+it to:
 
 ```json
 {
@@ -82,7 +88,7 @@ A lesson is considered **applied** the moment linked advice is issued.
 On each in-game day roll the monitor calls `outcomes.close_outcomes()`:
 
 | Outcome | Effect on the lesson |
-|---|---|
+| --- | --- |
 | `helped` | `times_helped + 1`, `confidence + 0.10` (cap 1.0) |
 | `failed` | `times_failed + 1`, `confidence - 0.15` (floor 0.0); after 3 failures with more failures than helps, `status = needs_review` |
 | either (helped or failed) | `times_applied + 1`, `last_updated = today`, run id appended to `source_runs` (expired verdicts count nothing) |
@@ -141,7 +147,7 @@ digest (transitions and urgent incidents), the advice log, and the task.
 
 Urgent advice is auto-tagged with a best-effort cause at log time
 (`event_cause`, e.g. `hostile_raid`, `fire_during_raid`, `food_exhaustion` —
-derived from the game's own alerts; see `smartrim/event_cause.py`). Scheduled,
+derived from the game's own alerts; see `src/smartrim/event_cause.py`). Scheduled,
 informational advice stays untagged. Auto-tags are never overwritten by
 re-tagging; override or refine one with:
 
@@ -165,7 +171,7 @@ python -m smartrim.debrief_llm --run <run-id>
 Each object is validated by the Pydantic `LessonCandidate` model:
 
 | Field | Rule |
-|---|---|
+| --- | --- |
 | `title` | short, specific |
 | `cause_chain` | list of short strings |
 | `trigger` | `phases`, `threats`, `resources`, `difficulty`, `storyteller`, `biome` |
@@ -267,7 +273,7 @@ Rules that matter:
 ## Lesson anatomy
 
 | Field | Notes |
-|---|---|
+| --- | --- |
 | `id` | `L-\d{4}`, unique, never reused |
 | `title` | human label |
 | `trigger` | retrieval filter; `phases`/`threats`/`resources` required |
@@ -284,7 +290,7 @@ Rules that matter:
 ### Trigger vocabulary
 
 | Field | Allowed values |
-|---|---|
+| --- | --- |
 | `phases` | `early_survival`, `stabilization`, `raid_prep`, `expansion`, `crisis` |
 | `threats` | `colonist_downed`, `mood_break_risk`, `colonist_injured`, `danger_high`, `raid_incoming`, `predator_near_worker`, `low_food`, `medical_untreated`, `idle_colonists`, `threat_response`, `colony_death`, `other_game_alert` |
 | `resources` | `food_under_5_days`, `food_under_2_days`, `no_medicine`, `medicine_under_5`, `low_wood`, `low_steel` |
@@ -301,7 +307,7 @@ Empty list or `"any"` means unscoped for that field. These enums live in
 ## Command cheat sheet
 
 | Goal | Command |
-|---|---|
+| --- | --- |
 | Validate all lessons | `python -m smartrim.situation validate` |
 | Rebuild SQLite index | `python -m smartrim.situation reindex` |
 | Render markdown | `python -m smartrim.situation render > memory/lessons-learned.md` |

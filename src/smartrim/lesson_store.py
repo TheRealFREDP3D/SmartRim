@@ -9,10 +9,17 @@ The JSONL file (memory/lessons.jsonl) remains the human-editable source.
 SQLite (memory/lessons.sqlite) is the query index, rebuilt via `python -m smartrim.situation reindex`.
 """
 
+import contextlib
 import json
 import os
+import tempfile
+import threading
+import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
+from datetime import datetime
+
+from smartrim.file_lock import FileLock
 
 try:
     from smartrim.config import BASE_DIR
@@ -21,6 +28,165 @@ except ImportError:
 
 DEFAULT_JSONL_PATH = os.path.join(BASE_DIR, "memory", "lessons.jsonl")
 DEFAULT_SQLITE_PATH = os.path.join(BASE_DIR, "memory", "lessons.sqlite")
+
+# A lock file must survive atomic replacement of its data file. Keep a thread
+# lock per canonical path as well as the OS lock: flock locks do not provide the
+# same re-entrancy guarantees as threading.RLock on every supported platform.
+_PATH_LOCKS: dict[str, threading.RLock] = {}
+_PATH_LOCKS_GUARD = threading.Lock()
+_FILE_LOCK_TIMEOUT = 30.0
+
+
+def _canonical_path(path) -> str:
+    return os.path.normcase(os.path.realpath(os.path.abspath(os.fspath(path))))
+
+
+def _thread_lock_for(path) -> threading.RLock:
+    key = _canonical_path(path)
+    with _PATH_LOCKS_GUARD:
+        return _PATH_LOCKS.setdefault(key, threading.RLock())
+
+
+@contextlib.contextmanager
+def _locked_path(path, *, timeout: float = _FILE_LOCK_TIMEOUT):
+    """Serialize a complete file transaction across threads and processes."""
+    key = _canonical_path(path)
+    with _thread_lock_for(path):
+        lock = FileLock(key + ".lock")
+        deadline = time.monotonic() + timeout
+        while not lock.acquire(write_pid=False):
+            if time.monotonic() >= deadline:
+                raise BlockingIOError(f"timed out waiting for file lock: {path}")
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            lock.release()
+
+
+def _atomic_write_text(path, content: str) -> None:
+    """Publish a complete text file with one same-directory replace."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=directory,
+            prefix=f".{os.path.basename(path)}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = fh.name
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        with contextlib.suppress(OSError):
+            os.chmod(tmp_path, os.stat(path).st_mode)
+        os.replace(tmp_path, path)
+        tmp_path = None
+        # fsync the directory where the platform supports it so the replace is
+        # durable as well as atomic. Some filesystems reject directory fsync.
+        if os.name != "nt":
+            with contextlib.suppress(OSError):
+                dir_fd = os.open(directory, os.O_RDONLY)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+    finally:
+        if tmp_path is not None:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+
+
+# What a UI may change on a lesson. Everything else (id, the outcome counters,
+# source_runs, last_updated) is owned by the store or the learning loop, so an
+# edit cannot rewrite history or silently reset a lesson's track record.
+EDITABLE_LESSON_FIELDS = (
+    "title", "recommendation", "rationale", "status", "tags",
+    "confidence", "phases", "threats", "resources", "difficulty", "storyteller",
+)
+
+
+def _csv_list(value):
+    """A comma-separated string (or list) into a clean list of strings."""
+    if isinstance(value, (list, tuple, set)):
+        items = [str(v).strip() for v in value]
+    else:
+        items = [v.strip() for v in str(value or "").split(",")]
+    return [v for v in items if v]
+
+
+def update_lesson(lesson_id, changes, path=None, actor="dashboard", note=""):
+    """Edit one lesson in the JSONL store. Returns (ok, detail).
+
+    ``changes`` is a dict of ``EDITABLE_LESSON_FIELDS`` (the trigger slices
+    ``phases``/``threats``/``resources`` merge into ``lesson.trigger``). The
+    merged record is validated against ``situation.validate_lesson`` *before*
+    anything is written, so a bad edit leaves the file untouched, and every
+    successful edit is appended to the memory edit trail.
+    """
+    from smartrim import config as _config
+    from smartrim import data as _data
+    from smartrim import situation as _situation
+
+    path = path or _config.LESSONS_FILE
+    changes = changes or {}
+    unknown = sorted(set(changes) - set(EDITABLE_LESSON_FIELDS))
+    if unknown:
+        return False, f"not editable: {', '.join(unknown)}"
+    if not changes:
+        return False, "nothing to change"
+
+    store = JsonlLessonStore(path)
+    # Hold the same lock used by save_all/append across the read-modify-write so
+    # concurrent editors cannot overwrite one another's changes.
+    with store.locked():
+        lessons = store.load_all()
+        target = next((lesson for lesson in lessons if lesson.id == lesson_id), None)
+        if target is None:
+            return False, f"no lesson named {lesson_id!r}"
+
+        before = target.to_dict()
+        merged = dict(before)
+        for key, value in changes.items():
+            if key in ("tags", "phases", "threats", "resources", "difficulty",
+                       "storyteller"):
+                if key == "tags":
+                    merged["tags"] = _csv_list(value)
+                else:
+                    trigger = dict(merged.get("trigger") or {})
+                    trigger[key] = _csv_list(value)
+                    merged["trigger"] = trigger
+            elif key == "confidence":
+                try:
+                    merged["confidence"] = round(float(value), 2)
+                except (TypeError, ValueError):
+                    return False, f"confidence must be a number, not {value!r}"
+            else:
+                merged[key] = str(value if value is not None else "")
+        merged["last_updated"] = datetime.now().strftime("%Y-%m-%d")
+
+        errors = _situation.validate_lesson(merged)
+        if errors:
+            return False, "; ".join(errors[:4])
+
+        target.id = merged["id"]
+        for field_name in ("title", "recommendation", "rationale", "status", "trigger",
+                           "tags", "confidence", "source", "last_updated"):
+            setattr(target, field_name, merged.get(field_name))
+        store._save_all_unlocked(lessons)
+    _data.record_edit("lesson", lesson_id, changes, actor=actor, note=note)
+    changed = sorted(k for k in changes if before.get(k) != merged.get(k))
+    detail = f"lesson {lesson_id} updated ({', '.join(changed) or 'no change'})"
+    if changed:
+        detail += "; before→after: " + ", ".join(
+            f"{k}: {str(before.get(k))[:40]}→{str(merged.get(k))[:40]}"
+            for k in changed[:3])
+    return True, detail
 
 
 def _normalize_list(val):
@@ -77,10 +243,14 @@ class Lesson:
     times_failed: int = 0
     source_runs: list[str] | None = None
     last_updated: str = ""
+    # JSONL is deliberately extensible. Keep fields this version does not know
+    # about so an unrelated edit cannot erase provenance or future schema data.
+    _extra: dict = field(default_factory=dict, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         """Convert to dictionary format compatible with JSONL."""
-        return {
+        result = dict(self._extra)
+        result.update({
             "id": self.id,
             "title": self.title,
             "trigger": self.trigger,
@@ -95,11 +265,14 @@ class Lesson:
             "times_failed": self.times_failed,
             "source_runs": self.source_runs or [],
             "last_updated": self.last_updated,
-        }
+        })
+        return result
 
     @classmethod
     def from_dict(cls, data: dict) -> "Lesson":
-        """Create Lesson from dictionary."""
+        """Create Lesson from dictionary, retaining unrecognized fields."""
+        known = {item.name for item in fields(cls) if not item.name.startswith("_")}
+        extra = {key: value for key, value in data.items() if key not in known}
         return cls(
             id=data.get("id", ""),
             title=data.get("title", ""),
@@ -115,6 +288,7 @@ class Lesson:
             times_failed=data.get("times_failed", 0),
             source_runs=data.get("source_runs"),
             last_updated=data.get("last_updated", ""),
+            _extra=extra,
         )
 
 
@@ -272,18 +446,77 @@ class JsonlLessonStore(LessonStore):
             return lesson.to_dict()
         return dict(lesson)
 
+    def locked(self):
+        """Return the cross-thread/process transaction lock for this file."""
+        return _locked_path(self.path)
+
+    def _serialize(self, lessons) -> str:
+        from smartrim.schema_validation import validate_records
+
+        records = [self._lesson_to_dict(lesson) for lesson in lessons]
+        validate_records(records, "lesson")
+        return "".join(json.dumps(record, default=str) + "\n" for record in records)
+
+    def _save_all_unlocked(self, lessons) -> None:
+        _atomic_write_text(self.path, self._serialize(lessons))
+
     def save_all(self, lessons) -> None:
-        """Write all lessons to the JSONL file (source of truth)."""
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            for lesson in lessons:
-                f.write(json.dumps(self._lesson_to_dict(lesson), default=str) + "\n")
+        """Atomically replace all lessons while excluding concurrent writers."""
+        # Serialize first so a bad value cannot truncate or replace the source.
+        content = self._serialize(lessons)
+        with self.locked():
+            _atomic_write_text(self.path, content)
+
+    def append_many(self, lessons, *, skip_existing_ids: bool = False) -> None:
+        """Atomically append a batch, optionally ignoring IDs already present.
+
+        Appends are implemented as locked read/modify/replace transactions, not
+        in-place writes. A crash therefore exposes either the old complete file
+        or the new complete file, never a half-written JSON line or batch.
+        """
+        records = [self._lesson_to_dict(lesson) for lesson in lessons]
+        if not records:
+            return
+        from smartrim.schema_validation import validate_records
+
+        validate_records(records, "lesson")
+        with self.locked():
+            existing = ""
+            if os.path.exists(self.path):
+                with open(self.path, encoding="utf-8", newline="") as fh:
+                    existing = fh.read()
+
+            existing_ids = set()
+            if skip_existing_ids:
+                for line in existing.splitlines():
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(record, dict) and record.get("id"):
+                        existing_ids.add(record["id"])
+
+            lines = []
+            for record in records:
+                lesson_id = record.get("id")
+                if skip_existing_ids and lesson_id and lesson_id in existing_ids:
+                    continue
+                lines.append(json.dumps(record, default=str) + "\n")
+                if lesson_id:
+                    existing_ids.add(lesson_id)
+            if not lines:
+                return
+            if existing and not existing.endswith("\n"):
+                existing += "\n"
+            _atomic_write_text(self.path, existing + "".join(lines))
 
     def append(self, lesson) -> None:
-        """Append a single lesson to the JSONL file."""
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(self._lesson_to_dict(lesson), default=str) + "\n")
+        """Atomically append a single lesson to the JSONL file."""
+        self.append_many([lesson])
+
+    def append_missing(self, lessons) -> None:
+        """Atomically append only lessons whose IDs are not already stored."""
+        self.append_many(lessons, skip_existing_ids=True)
 
     def reindex(self, verbose: bool = True) -> None:
         """No-op for JSONL store (no index to rebuild)."""
@@ -316,15 +549,19 @@ class SqliteLessonStore(LessonStore):
         if self._conn is None:
             import sqlite3
 
-            self._conn = sqlite3.connect(self.db_path)
+            os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
+            self._conn = sqlite3.connect(self.db_path, timeout=30.0)
             self._conn.row_factory = sqlite3.Row
         return self._conn
 
     def _init_schema(self) -> None:
         """Initialize database schema if not exists."""
         conn = self._get_conn()
-        cursor = conn.cursor()
+        self._create_schema(conn.cursor())
+        conn.commit()
 
+    def _create_schema(self, cursor) -> None:
+        """Create schema without committing the caller's transaction."""
         # Main lessons table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS lessons (
@@ -359,8 +596,6 @@ class SqliteLessonStore(LessonStore):
                 tags
             )
         """)
-
-        conn.commit()
 
     def _ensure_fresh(self) -> None:
         """Rebuild the SQLite index if the JSONL source is newer (or DB missing)."""
@@ -536,57 +771,59 @@ class SqliteLessonStore(LessonStore):
         self.reindex(verbose=False)
 
     def reindex(self, verbose: bool = True) -> None:
-        """Rebuild SQLite index from JSONL source file."""
-        # Load from JSONL
+        """Transactionally rebuild SQLite tables from the JSONL source file.
+
+        Existing readers retain the previous complete snapshot until the final
+        commit. A failed rebuild rolls back both structured rows and FTS entries.
+        """
         jsonl_store = JsonlLessonStore(self.jsonl_path)
         lessons = jsonl_store.load_all()
 
-        # Clear and rebuild SQLite
         conn = self._get_conn()
         cursor = conn.cursor()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            self._create_schema(cursor)
+            cursor.execute("DELETE FROM lesson_fts")
+            cursor.execute("DELETE FROM lessons")
 
-        cursor.execute("DROP TABLE IF EXISTS lesson_fts")
-        cursor.execute("DROP TABLE IF EXISTS lessons")
-        conn.commit()
+            for lesson in lessons:
+                cursor.execute(
+                    """
+                    INSERT INTO lessons (
+                        id, title, trigger_json, recommendation, rationale,
+                        source_json, confidence, status, tags_json,
+                        times_applied, times_helped, times_failed,
+                        source_runs_json, last_updated
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                    (
+                        lesson.id,
+                        lesson.title,
+                        json.dumps(lesson.trigger),
+                        lesson.recommendation,
+                        lesson.rationale,
+                        json.dumps(lesson.source),
+                        lesson.confidence,
+                        lesson.status,
+                        json.dumps(lesson.tags),
+                        lesson.times_applied,
+                        lesson.times_helped,
+                        lesson.times_failed,
+                        json.dumps(lesson.source_runs) if lesson.source_runs else None,
+                        lesson.last_updated,
+                    ),
+                )
 
-        self._init_schema()
+            cursor.execute("""
+                INSERT INTO lesson_fts(lesson_id, title, recommendation, rationale, tags)
+                SELECT id, title, recommendation, rationale, tags_json FROM lessons
+            """)
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
-        # Insert lessons
-        for lesson in lessons:
-            cursor.execute(
-                """
-                INSERT INTO lessons (
-                    id, title, trigger_json, recommendation, rationale,
-                    source_json, confidence, status, tags_json,
-                    times_applied, times_helped, times_failed,
-                    source_runs_json, last_updated
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-                (
-                    lesson.id,
-                    lesson.title,
-                    json.dumps(lesson.trigger),
-                    lesson.recommendation,
-                    lesson.rationale,
-                    json.dumps(lesson.source),
-                    lesson.confidence,
-                    lesson.status,
-                    json.dumps(lesson.tags),
-                    lesson.times_applied,
-                    lesson.times_helped,
-                    lesson.times_failed,
-                    json.dumps(lesson.source_runs) if lesson.source_runs else None,
-                    lesson.last_updated,
-                ),
-            )
-
-        # Populate FTS table
-        cursor.execute("""
-            INSERT INTO lesson_fts(lesson_id, title, recommendation, rationale, tags)
-            SELECT id, title, recommendation, rationale, tags_json FROM lessons
-        """)
-
-        conn.commit()
         if verbose:
             print(f"Reindexed {len(lessons)} lessons from {self.jsonl_path}")
 

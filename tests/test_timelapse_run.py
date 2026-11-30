@@ -81,7 +81,7 @@ class TestTimelapseNoSideEffects(unittest.TestCase):
         self.assertFalse(os.path.exists(d))
 
     def test_capture_without_run_returns_error_before_mcp(self):
-        with mock.patch("smartrim.mcp_client.McpClient") as client:
+        with mock.patch("smartrim.game_client.SmartRimClient") as client:
             result = timelapse.capture()
         self.assertIn("error", result)
         client.assert_not_called()

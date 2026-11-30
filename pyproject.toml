@@ -9,16 +9,22 @@ description = "SmartRim sidecar tooling"
 requires-python = ">=3.11"
 dependencies = [
     "requests>=2.31",
-    "mcp",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
+    "pydantic>=2.0",
+    "tenacity>=8.2",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
+    "build>=1.2",
+    "pandas",
+    "plotly",
+    "pytest>=8",
+    "pytest-cov",
+    "pytest-randomly",
     "ruff",
-    "tenacity",
+    "streamlit",
 ]
 cloud = [
     "openai",
@@ -32,14 +38,28 @@ dashboard = [
 tui = [
     "textual>=0.80",
 ]
-
+timelapse = [
+    "pillow>=10",
+]
 [project.scripts]
-smartrim = "smartrim.cli:main"
+smartrim = "smartrim.app:main"
 smartrim-tui = "smartrim.tui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+smartrim = ["assets/icons/*.png"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+addopts = "--randomly-seed=20261126"
+
+[tool.coverage.run]
+source = ["smartrim"]
+
+[tool.coverage.report]
+fail_under = 70
+precision = 2
+show_missing = true

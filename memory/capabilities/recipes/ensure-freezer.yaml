@@ -1,0 +1,120 @@
+version: 1
+id: ensure-freezer
+description: Build a walled freezer room with a powered cooler and a food stockpile inside.
+policy: allow
+guard_failure: freezer not possible yet (needs the cooler and a power net)
+noop: freezer already present
+tools: [list_zones, list_colonists, list_things, list_architect, list_power_grids,
+        build, designate, rename_zone, set_stockpile_filter, set_stockpile_priority]
+guards:
+  - count(colonists()) > 0
+  # The cooler is a research unlock; until AirConditioning is done it is not in
+  # the Architect list and the guard defers the recipe instead of building a
+  # warm "freezer".
+  - count(filter(architect(category="Temperature"), def~"^Cooler$")) > 0
+  - count(grids()) > 0
+  - count(zones(kind="stockpile", label_contains="freezer")) == 0
+steps:
+  # A 7x5 room far enough out that it cannot overlap the storage room; the
+  # cooler sits in the south wall and the cold side faces into the room.
+  - set: spot = free_rect(width=7, height=5, radius=24, min_distance=12)
+  - if: spot == null
+    then:
+      - fail: no clear ground for a freezer room
+  - set: x0 = spot.x
+  - set: z0 = spot.z
+  - set: x1 = spot.x + 6
+  - set: z1 = spot.z + 4
+  - set: cx = spot.x + 3
+  - set: dz = spot.z + 2
+  # South wall, split around the cooler cell.
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z0}"
+      maxX: "${cx - 1}"
+      maxZ: "${z0}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${cx + 1}"
+      minZ: "${z0}"
+      maxX: "${x1}"
+      maxZ: "${z0}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z1}"
+      maxX: "${x1}"
+      maxZ: "${z1}"
+      fill: filled
+      stuff: WoodLog
+  # West wall, split around the door.
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${z0 + 1}"
+      maxX: "${x0}"
+      maxZ: "${dz - 1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${x0}"
+      minZ: "${dz + 1}"
+      maxX: "${x0}"
+      maxZ: "${z1 - 1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Wall
+      minX: "${x1}"
+      minZ: "${z0 + 1}"
+      maxX: "${x1}"
+      maxZ: "${z1 - 1}"
+      fill: filled
+      stuff: WoodLog
+  - call: build
+    args:
+      def: Door
+      x: "${x0}"
+      z: "${dz}"
+      stuff: WoodLog
+  # The cooler is NOT built here: PlaceWorker_Cooler requires it to sit inside a
+  # wall, and SmartRim refuses the designator while that wall is still a blueprint
+  # (a room built and zoned this turn has no walls yet). reflex_actor places it
+  # with counselor.place_freezer_cooler() once the ring is actually up.
+  - call: designate
+    args:
+      designator: Designator_ZoneAddStockpile_Resources
+      minX: "${x0 + 1}"
+      minZ: "${z0 + 1}"
+      maxX: "${x1 - 1}"
+      maxZ: "${z1 - 1}"
+  # Tag the new zone and make it a FOOD store: everything disallowed, Foods
+  # allowed, Preferred priority so meals are hauled there before anywhere else.
+  - set: fz = newest_zone(kind="stockpile")
+  - if: fz != null
+    then:
+      - call: rename_zone
+        args:
+          id: "${fz.id}"
+          name: freezer
+      - call: set_stockpile_filter
+        args:
+          id: "${fz.id}"
+          disallowAll: true
+          allow: Foods
+      - call: set_stockpile_priority
+        args:
+          id: "${fz.id}"
+          priority: Preferred

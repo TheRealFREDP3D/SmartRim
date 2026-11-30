@@ -132,7 +132,7 @@ file header).
 
 
 ```powershell
-.\start-ollama.ps1
+smartrim ollama start
 python scripts\bench_ollama.py --resume --timeout 300
 python scripts\report_bench.py
 python scripts\bench_retry.py

@@ -54,3 +54,10 @@ def test_submit_background_survives_failing_task():
 def test_drain_background_is_idempotent():
     monitor.drain_background(timeout=1)
     monitor.drain_background(timeout=1)
+
+
+def test_completed_background_futures_are_not_retained():
+    for index in range(20):
+        monitor.submit_background(lambda value=index: value)
+    monitor.drain_background(timeout=5)
+    assert monitor._BACKGROUND_FUTURES == []

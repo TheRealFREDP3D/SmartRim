@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import glob
-import json
 import os
 
 from smartrim import advice_log, config
@@ -97,39 +96,23 @@ def derive_event_cause(alerts=None, *, text=None, categories=None) -> str | None
 
 def _backfill_file(path, *, dry_run=False):
     """Fill event_cause on reflex records that lack it. Returns (changed, total)."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.readlines()
-    except OSError:
+    if not os.path.exists(path):
         return 0, 0
-    records = []
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-
-    changed = 0
-    for rec in records:
-        if rec.get("event_cause"):
-            continue  # human tags are never overwritten
-        if rec.get("trigger") != "reflex" and rec.get("severity") not in ("urgent", "critical"):
-            continue
-        cause = derive_event_cause(None, text=rec.get("situation") or "",
-                                   categories=rec.get("reflex_name"))
-        if not cause:
-            continue
-        rec["event_cause"] = cause
-        rec["event_cause_source"] = "auto:alerts"
-        changed += 1
-
-    if changed and not dry_run:
-        advice_log.save_atomic_at(path, records)
-    return changed, len(records)
-
+    with advice_log.transaction(path, write=not dry_run) as records:
+        changed = 0
+        for rec in records:
+            if rec.get("event_cause"):
+                continue  # human tags are never overwritten
+            if rec.get("trigger") != "reflex" and rec.get("severity") not in ("urgent", "critical"):
+                continue
+            cause = derive_event_cause(None, text=rec.get("situation") or "",
+                                       categories=rec.get("reflex_name"))
+            if not cause:
+                continue
+            rec["event_cause"] = cause
+            rec["event_cause_source"] = "auto:alerts"
+            changed += 1
+        return changed, len(records)
 
 def backfill(run_id=None, *, all_runs=False, dry_run=False):
     """Backfill event_cause across one run or every run under runtime/."""

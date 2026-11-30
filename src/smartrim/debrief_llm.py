@@ -1,8 +1,8 @@
 """LLM-backed debrief analysis. Replaces the manual paste-into-model step.
 
 Usage:
-    python sidecar/debrief_llm.py <bundle_file> [--model gemma4-e2b-rimworld]
-    python sidecar/debrief_llm.py --run run-005-adv-cassandra
+    python -m smartrim.debrief_llm.py <bundle_file> [--model gemma4-e2b-rimworld]
+    python -m smartrim.debrief_llm.py --run run-005-adv-cassandra
 
 Reads a debrief bundle markdown, sends it to the local Ollama model, and
 writes the analysis to runtime/<run>/debriefs/<run>-llm.md (or prints to stdout).
@@ -101,8 +101,8 @@ PHASES_T = Literal['early_survival', 'stabilization', 'raid_prep', 'expansion', 
 THREATS_T = Literal[
     'colonist_downed', 'mood_break_risk', 'colonist_injured', 'danger_high',
     'raid_incoming', 'predator_near_worker', 'low_food', 'medical_untreated',
-    'idle_colonists', 'threat_response', 'colony_death', 'other_game_alert',
-    'any'
+    'idle_colonists', 'threat_response', 'colony_death', 'combatant_unarmed',
+    'other_game_alert', 'any'
 ]
 RESOURCES_T = Literal['food_under_5_days', 'food_under_2_days', 'no_medicine', 'medicine_under_5', 'low_wood', 'low_steel', 'any']
 DIFFICULTY_T = Literal['Peaceful', 'Community builder', 'Adventure story', 'Strive to survive', 'Blood and dust', 'Losing is fun']
@@ -198,7 +198,7 @@ TRIGGER_VOCAB = (
     'trigger.phases: early_survival | stabilization | raid_prep | expansion | crisis | any; '
     'trigger.threats: colonist_downed | mood_break_risk | colonist_injured | danger_high | '
     'raid_incoming | predator_near_worker | low_food | medical_untreated | idle_colonists | '
-    'threat_response | colony_death | other_game_alert | any; '
+    'threat_response | colony_death | combatant_unarmed | other_game_alert | any; '
     'trigger.resources: food_under_5_days | food_under_2_days | no_medicine | medicine_under_5 | '
     'low_wood | low_steel | any; '
     'trigger.difficulty: Peaceful | Community builder | Adventure story | Strive to survive | '

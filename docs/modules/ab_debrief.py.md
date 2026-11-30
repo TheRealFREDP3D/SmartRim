@@ -6,26 +6,30 @@ Run same debrief bundle against two models for comparison.
 
 ```python
 def main():
-    # Parse args: bundle_path, model_a, model_b, [provider]
-    # Run analyze_debrief for both models
-    # Print side-by-side comparison
+    # Parse --run <run-id> --models <A B> [--temperature]
+    # Locate the bundle with debrief_llm.find_bundle(run)
+    # Run debrief_llm.analyze_debrief for both models
+    # Write each response to debriefs/<run>.<model>.response.md
 ```
 
 ## Usage
 
 ```bash
-python -m smartrim.ab_debrief path/to/bundle.md gemma4-e2b-rimworld qwen3-rimworld
-python -m smartrim.ab_debrief --run run-005 --model-a gemma4-e2b-rimworld --model-b qwen3-rimworld
+python -m smartrim.ab_debrief --run run-006-obs-cassandra --models gemma4-e2b-rimworld qwen3-rimworld
+python -m smartrim.ab_debrief --run run-006 --models a b --temperature 0.3
 ```
+
+There is no positional bundle-path form: `--run` and `--models` (exactly two) are
+both required.
 
 ## Output
 
-- Both model analyses printed
-- Candidate lessons from each
+- Both model analyses written to `runtime/<run>/debriefs/<run>.<model>.response.md`
+- Raw model output is written as-is when the analysis dict carries a `raw` key
 - Manual comparison aid
 
 ## Notes
 
-- 50 lines (thin wrapper)
+- 49 lines (thin wrapper)
 - Uses `debrief_llm.analyze_debrief()`
 - Quick A/B testing for model selection
