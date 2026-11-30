@@ -37,7 +37,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_NAMES = ("advice", "advice_lifecycle", "end", "lesson", "snapshot")
+SCHEMA_NAMES = ("advice", "advice_lifecycle", "end", "lesson", "snapshot", "task")
 
 
 def _find_default_schema_dir() -> Path:
@@ -728,6 +728,14 @@ def validate_advice_lifecycle(
     """Validate one advice/task lifecycle event."""
 
     validate_record(record, "advice_lifecycle", schemas_dir=schemas_dir)
+
+
+def validate_task(
+    record: Any, *, schemas_dir: str | os.PathLike[str] | None = None
+) -> None:
+    """Validate one task/advice-lifecycle task item."""
+
+    validate_record(record, "task", schemas_dir=schemas_dir)
 
 
 def validate_end(record: Any, *, schemas_dir: str | os.PathLike[str] | None = None) -> None:

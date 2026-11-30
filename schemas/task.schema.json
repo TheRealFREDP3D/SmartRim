@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartrim.dev/schemas/task.schema.json",
+  "title": "SmartRim Task / Advice Lifecycle Item",
+  "description": "Unified planner/player task item used by mod task board and v0.5.0 lifecycle flows.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "title", "status", "source"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "category": { "type": "string" },
+    "tier": { "type": "string" },
+    "status": { "type": "string" },
+    "state": {
+      "type": "string",
+      "enum": ["candidate", "active", "verify_pending", "resolved", "unrelated", "dismissed", "expired", "open", ""]
+    },
+    "source": { "type": "string" },
+    "adviceId": { "type": "string" },
+    "advice_id": { "type": "string" },
+    "evidence": { "type": "string" },
+    "action": { "type": "string" },
+    "rationale": { "type": "string" },
+    "done": { "type": "boolean" },
+    "ttlSeconds": { "type": "integer", "minimum": 0 },
+    "ttl_seconds": { "type": "integer", "minimum": 0 },
+    "expiresAt": { "type": "string" },
+    "expires_at": { "type": "string" },
+    "acceptedAt": { "type": "string" },
+    "accepted_at": { "type": "string" },
+    "resolvedAt": { "type": "string" },
+    "resolved_at": { "type": "string" },
+    "rating": { "type": "string" },
+    "reportedToTasklist": { "type": "boolean" },
+    "reported_to_tasklist": { "type": "boolean" },
+    "createdAt": { "type": "string" },
+    "created_at": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

@@ -59,6 +59,7 @@ READ_METHODS = frozenset({
     "reflex.status",
     "counselor.soft_limits",
     "tasks.get",
+    "tasks.player.list",
 })
 
 
@@ -274,6 +275,30 @@ class ModClient:
     def get_tasks(self) -> dict[str, Any] | None:
         """Get current task board from mod."""
         resp = self.call("tasks.get")
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def add_player_task(self, task: dict[str, Any]) -> dict[str, Any] | None:
+        """Add a player/counselor task to the mod."""
+        resp = self.call("tasks.player.add", {"task": task})
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def update_player_task(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        """Update a player/counselor task in the mod."""
+        resp = self.call("tasks.player.update", {"id": task_id, "patch": patch})
+        if resp.get("ok"):
+            return resp.get("result")
+        return None
+
+    def list_player_tasks(self, state: str | None = None) -> dict[str, Any] | None:
+        """List player/counselor tasks from the mod."""
+        params: dict[str, Any] = {}
+        if state:
+            params["state"] = state
+        resp = self.call("tasks.player.list", params)
         if resp.get("ok"):
             return resp.get("result")
         return None
