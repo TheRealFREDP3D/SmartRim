@@ -355,6 +355,14 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
         print("Monitor is not running (stale PID file)")
         _remove_pid_file_if_matches(pid_file, pid)
         return 0
+
+    active = config.read_active_run()
+    active_run_id = None
+    if isinstance(active, dict) and active.get("pid") in (None, pid):
+        rid = str(active.get("run_id") or "").strip()
+        if rid and rid != config.UNSET_RUN_ID:
+            active_run_id = rid
+
     print(f"Stopping monitor (PID {pid})...")
     try:
         os.kill(pid, signal.SIGTERM)
@@ -375,6 +383,25 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
         except OSError:
             pass
     _remove_pid_file_if_matches(pid_file, pid)
+
+    if active_run_id:
+        try:
+            run_dir = config.run_dir(active_run_id)
+            end_path = os.path.join(run_dir, "end.json")
+            if not os.path.isfile(end_path):
+                from smartrim import runmarker
+
+                runmarker.close_run(
+                    active_run_id,
+                    stop_reason="manual_close",
+                    note="monitor stopped by user",
+                )
+                print(f"Finalized run marker: {active_run_id} (manual_close)")
+        except FileExistsError:
+            pass
+        except Exception as e:
+            _print_err(f"Monitor stopped but failed to finalize run marker for {active_run_id}: {e}")
+
     print("Monitor stopped")
     return 0
 

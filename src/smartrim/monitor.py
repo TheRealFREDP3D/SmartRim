@@ -373,6 +373,27 @@ def snapshot_dir_for(run_id, root=None):
     return config.snapshots_dir(run_id) or ""
 
 
+def _prune_daily_snapshots(dest: str, *, prefix: str, filename_stem=None) -> None:
+    """Prune old daily snapshots when SNAPSHOT_RETENTION is set.
+
+    Only daily snapshots (prefix 'day', no explicit filename_stem like end-day/reflex)
+    are pruned. Reflex/incident/end snapshots are kept.
+    """
+    limit = int(getattr(config, "SNAPSHOT_RETENTION", 0) or 0)
+    if limit <= 0 or prefix != "day" or filename_stem:
+        return
+    try:
+        files = [os.path.join(dest, n) for n in os.listdir(dest)
+                 if n.startswith("day-") and n.endswith(".json") and not n.startswith("end-day-")]
+        files.sort(key=lambda p: (os.path.getmtime(p), os.path.basename(p)))
+        excess = len(files) - limit
+        for path in files[:max(0, excess)]:
+            with contextlib.suppress(OSError):
+                os.remove(path)
+    except OSError:
+        logger.debug("snapshot retention prune failed", exc_info=True)
+
+
 def write_snapshot(client: SmartRimClient, day_label: str, run_id: str | None = None, prefix: str = "day", quest_registry_path: str | None = None,
                    filename_stem=None):
     run_id = RUN_ID if run_id is None else run_id
@@ -426,6 +447,7 @@ def write_snapshot(client: SmartRimClient, day_label: str, run_id: str | None = 
             path = os.path.join(dest, f"{stem}-{suffix}.json")
             suffix += 1
     action_controls.atomic_write_json(path, snapshot)
+    _prune_daily_snapshots(dest, prefix=prefix, filename_stem=filename_stem)
     return path
 
 
@@ -548,12 +570,19 @@ def write_run_end(client: SmartRimClient, run_id: str, days_passed: int, observe
         return None
     from smartrim import protocol
 
+    effective_run_days = RUN_DAYS
+    try:
+        effective_run_days = int(effective_run_days)
+    except (TypeError, ValueError):
+        effective_run_days = 0
+    if effective_run_days < 0:
+        effective_run_days = 0
     marker_dict = {
         "run_id": run_id,
         "created_by": "smartrim.monitor",
         "arm": arm,
         "observe_only": bool(observe_only),
-        "run_days": RUN_DAYS,
+        "run_days": effective_run_days,
         "days_passed": days_passed,
         "stop_reason": stop_reason,
         "urgent_alerts": urgent_alerts,
@@ -571,7 +600,7 @@ def write_run_end(client: SmartRimClient, run_id: str, days_passed: int, observe
     marker_dict = protocol.stamp(marker_dict,
                                  storyteller=status.get("storyteller"),
                                  difficulty=status.get("difficulty"),
-                                 run_days=RUN_DAYS)
+                                 run_days=effective_run_days)
     from smartrim.schema_validation import validate_end
 
     validate_end(marker_dict)

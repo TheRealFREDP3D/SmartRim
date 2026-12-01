@@ -655,10 +655,19 @@ def _derive_outcome(marker, final_summary):
     if not marker and not final_summary:
         return None
     parts = []
-    if marker.get("stop_reason") == "run_length":
+    stop_reason = marker.get("stop_reason")
+    protocol = marker.get("protocol") if isinstance(marker.get("protocol"), dict) else {}
+    run_days = marker.get("run_days", protocol.get("run_days"))
+    try:
+        run_days = int(run_days) if run_days is not None else None
+    except (TypeError, ValueError):
+        run_days = None
+    if stop_reason == "run_length":
         parts.append(f"survived the full run ({marker.get('days_passed')} days, run-limited)")
-    elif marker.get("stop_reason"):
-        parts.append(f"run ended early: {marker.get('stop_reason')}")
+    elif stop_reason == "colony_death" and run_days == 0:
+        parts.append(f"colony died; expected survival-run ending ({marker.get('days_passed')} days passed)")
+    elif stop_reason:
+        parts.append(f"run ended early: {stop_reason}")
     if final_summary:
         cols = final_summary.get("colonist_count")
         if cols is not None:

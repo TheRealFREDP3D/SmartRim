@@ -255,7 +255,11 @@ COUNSELOR_EVERY_POLLS: int = int(os.getenv("COUNSELOR_EVERY_POLLS", "10"))
 # Run length limit for comparable evaluation runs (see RUN-PROTOCOL.md).
 # Default 11 = Day 1 + 10 full days (get_status.daysPassed reaches 11).
 # Set RUN_DAYS=0 to disable the time limit and run until colony death/manual stop.
-RUN_DAYS: int = int(os.getenv("RUN_DAYS", "0"))
+RUN_DAYS: int = int(os.getenv("RUN_DAYS", "11"))
+# For unlimited runs (RUN_DAYS=0), keep only the newest N daily snapshots to bound disk use.
+# Default 500 provides a storage quota for survival runs; reflex/end/incident snapshots are kept.
+# Set to 0 to disable pruning (not recommended for long survival runs).
+SNAPSHOT_RETENTION: int = int(os.getenv("SNAPSHOT_RETENTION", "500"))
 
 
 # ---------- Run directories and id resolution ----------
