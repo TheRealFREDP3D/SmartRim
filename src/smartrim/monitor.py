@@ -967,6 +967,94 @@ def _create_planner_candidates(client: SmartRimClient, board, *, day_label: str 
     return created
 
 
+def _create_snapshot_diff_candidates(
+    client: SmartRimClient,
+    prev: dict[str, Any] | None,
+    curr: dict[str, Any] | None,
+    *,
+    day_label: str | None = None,
+    state: "PollResult | None" = None,
+) -> int:
+    """Generate low-noise yellow candidates from day-over-day snapshot diffs."""
+    if OBSERVE_ONLY or not isinstance(prev, dict) or not isinstance(curr, dict):
+        return 0
+    cooldowns = state.candidate_cooldowns if state is not None else None
+    if cooldowns is None and state is not None:
+        state.candidate_cooldowns = {}
+        cooldowns = state.candidate_cooldowns
+    now = time.monotonic()
+    cooldown_s = 1800.0
+
+    def _num(d, k):
+        v = d.get(k)
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    signals: list[dict[str, Any]] = []
+    prev_food = _num(prev, "food_days")
+    curr_food = _num(curr, "food_days")
+    if prev_food is not None and curr_food is not None and (prev_food - curr_food) >= 1.0 and curr_food <= 5.0:
+        signals.append({
+            "key": "food_drop",
+            "title": f"Food runway dropped to {curr_food:.1f} days",
+            "detail": f"Food runway fell from {prev_food:.1f}d to {curr_food:.1f}d. Check meals/cooking/farming.",
+            "category": "food",
+            "severity": "urgent" if curr_food < 2.0 else "warning",
+            "evidence": {"prev_food_days": prev_food, "curr_food_days": curr_food},
+        })
+
+    prev_col = _num(prev, "colonist_count")
+    curr_col = _num(curr, "colonist_count")
+    if prev_col is not None and curr_col is not None and curr_col < prev_col:
+        signals.append({
+            "key": "colonist_loss",
+            "title": f"Colonist count dropped to {int(curr_col)}",
+            "detail": f"Colonist count fell from {int(prev_col)} to {int(curr_col)}. Check injuries/deaths.",
+            "category": "health",
+            "severity": "urgent",
+            "evidence": {"prev_colonist_count": prev_col, "curr_colonist_count": curr_col},
+        })
+
+    prev_mood = _num(prev, "min_mood")
+    curr_mood = _num(curr, "min_mood")
+    if prev_mood is not None and curr_mood is not None and (prev_mood - curr_mood) >= 15.0 and curr_mood <= 35.0:
+        signals.append({
+            "key": "mood_crash",
+            "title": f"Minimum mood dropped to {curr_mood:.0f}%",
+            "detail": f"Minimum mood fell from {prev_mood:.0f}% to {curr_mood:.0f}%. Risk of breaks.",
+            "category": "mood",
+            "severity": "warning",
+            "evidence": {"prev_min_mood": prev_mood, "curr_min_mood": curr_mood},
+        })
+
+    created = 0
+    for sig in signals:
+        key = str(sig["key"])
+        if isinstance(cooldowns, dict):
+            last = cooldowns.get(key)
+            if last is not None and (now - last) < cooldown_s:
+                continue
+        advice_id = f"diff-{key}-{str(day_label or 'day').replace('/', '-').replace(' ', '_')}"
+        res = _create_advice_candidate(
+            client,
+            advice_id=advice_id,
+            title=sig["title"],
+            detail=sig["detail"],
+            category=sig["category"],
+            severity=sig["severity"],
+            source="monitor",
+            evidence={"day": day_label, **(sig.get("evidence") or {})},
+        )
+        if isinstance(res, dict) and res.get("added") is not False and not str(res.get("error") or ""):
+            if isinstance(cooldowns, dict):
+                cooldowns[key] = now
+            if res.get("added") is True:
+                created += 1
+    return created
+
+
 def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
                  advice_id: str | None = None) -> dict[str, Any]:
     """Send an in-game message without changing player-controlled game speed.
@@ -1372,6 +1460,9 @@ class PollResult:
     # Phase 5: gap evidence keys this process already asked for a capability
     # proposal about (the pending/ directory is the durable half of that).
     proposed_evidence: set | None = None
+    # Phase 1: snapshot-diff candidate generation (low-noise, cooldowned).
+    last_snapshot_summary: dict[str, Any] | None = None
+    candidate_cooldowns: dict[str, float] | None = None
 
 
 def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
@@ -1484,19 +1575,36 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
             logger.info(f"Snapshot written: {path}")
             state.snapshotted_day = current_day
             day_rolled = True
+            closed_summary = None
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    closed = json.load(fh)
+                closed_summary = closed.get("summary") if isinstance(closed, dict) else None
+            except (OSError, json.JSONDecodeError, ValueError, TypeError) as e:
+                logger.debug(f"snapshot read failed: {e}")
             if adviser_acts(OBSERVE_ONLY):
                 try:
                     from smartrim import outcomes
-                    with open(path, encoding="utf-8") as fh:
-                        closed = json.load(fh)
-                    outcomes.close_outcomes(closed.get("summary") or {}, run_id=RUN_ID)
+                    outcomes.close_outcomes(closed_summary or {}, run_id=RUN_ID)
                     if close_action_outcomes is not None:
                         try:
-                            close_action_outcomes(closed.get("summary") or {}, run_id=RUN_ID)
+                            close_action_outcomes(closed_summary or {}, run_id=RUN_ID)
                         except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
                             logger.error(f"reflex outcome close error: {e}")
                 except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
                     logger.error(f"outcome close error: {e}")
+            try:
+                _create_snapshot_diff_candidates(
+                    client,
+                    state.last_snapshot_summary,
+                    closed_summary if isinstance(closed_summary, dict) else None,
+                    day_label=str(current_day),
+                    state=state,
+                )
+            except Exception as e:
+                logger.debug(f"snapshot-diff candidate error: {e}")
+            if isinstance(closed_summary, dict):
+                state.last_snapshot_summary = closed_summary
         if current_day is not None:
             state.last_day = current_day
 

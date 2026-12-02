@@ -218,3 +218,21 @@ def test_create_planner_candidates_dedupes_and_skips_executed(monkeypatch):
 
     created2 = monitor._create_planner_candidates(mod, board, day_label="1st of Aprimay", limit=2)
     assert created2 == 0
+
+def test_snapshot_diff_candidates_create_and_cooldown(monkeypatch):
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
+    mod = FakePhase1Mod()
+    state = monitor.PollResult()
+
+    prev = {"food_days": 5.0, "colonist_count": 3, "min_mood": 60}
+    curr = {"food_days": 3.5, "colonist_count": 2, "min_mood": 20}
+    created = monitor._create_snapshot_diff_candidates(mod, prev, curr, day_label="2nd of Aprimay", state=state)
+    assert created >= 1
+    ids = set(mod.player_tasks.keys())
+    assert any("diff-food_drop-" in i for i in ids)
+    assert any("diff-colonist_loss-" in i for i in ids)
+    assert any("diff-mood_crash-" in i for i in ids)
+
+    # Cooldown prevents immediate duplicates
+    created2 = monitor._create_snapshot_diff_candidates(mod, prev, curr, day_label="3rd of Aprimay", state=state)
+    assert created2 == 0
