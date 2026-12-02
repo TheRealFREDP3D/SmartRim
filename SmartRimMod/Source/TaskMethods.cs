@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using Verse;
@@ -11,13 +12,20 @@ namespace SmartRimMod
         private static readonly object _lock = new object();
         private static readonly List<TaskEntry> _plannerTasks = new List<TaskEntry>();
         private static readonly List<TaskEntry> _playerTasks = new List<TaskEntry>();
+        private static readonly Dictionary<string, string> _idempotencyKeys = new Dictionary<string, string>(StringComparer.Ordinal);
         private static long _lastUpdateTick;
+        private static long _plannerGeneration;
         private static string _planText = "";
         private static int _maxTasks = 50;
 
         private static readonly HashSet<string> TerminalStates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "resolved", "dismissed", "expired", "unrelated"
+        };
+
+        private static readonly HashSet<string> AllowedPlayerStates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "candidate", "active", "verify_pending", "resolved", "unrelated", "dismissed", "expired"
         };
 
         public class TaskEntry
@@ -65,28 +73,51 @@ namespace SmartRimMod
                     return RpcRegistry.ErrorResponse("Missing 'tasks' array parameter");
 
                 string planText = @params?["plan"]?.ToString() ?? "";
+                long? generation = TryGetLong(@params, "generation") ?? TryGetLong(@params, "snapshotGeneration") ?? TryGetLong(@params, "snapshot_generation");
                 var parsed = ParseTasks(tasksArray, "planner");
                 if (parsed.Count > _maxTasks)
                     parsed = parsed.Take(_maxTasks).ToList();
 
                 var result = MainThreadQueue.Run(() =>
                 {
-                    long tick = Find.TickManager?.TicksGame ?? 0;
+                    long tick = SafeGameTick();
                     lock (_lock)
                     {
+                        if (generation.HasValue && generation.Value <= _plannerGeneration)
+                        {
+                            return RpcRegistry.SuccessResponse(new JObject
+                            {
+                                ["pushed"] = false,
+                                ["stale"] = true,
+                                ["count"] = _plannerTasks.Count,
+                                ["scope"] = "planner",
+                                ["generation"] = _plannerGeneration
+                            });
+                        }
+
+                        // Avoid merged-view ID collisions: planner tasks cannot shadow player tasks.
+                        var playerIds = new HashSet<string>(_playerTasks.Select(t => t.Id), StringComparer.Ordinal);
+                        if (playerIds.Count > 0)
+                            parsed = parsed.Where(t => !playerIds.Contains(t.Id)).ToList();
+
                         _plannerTasks.Clear();
                         _plannerTasks.AddRange(parsed);
                         _lastUpdateTick = tick;
                         _planText = planText ?? "";
+                        if (generation.HasValue)
+                            _plannerGeneration = generation.Value;
+                        else
+                            _plannerGeneration++;
                     }
                     return RpcRegistry.SuccessResponse(new JObject
                     {
                         ["pushed"] = true,
                         ["count"] = parsed.Count,
-                        ["scope"] = "planner"
+                        ["scope"] = "planner",
+                        ["generation"] = _plannerGeneration
                     });
                 }, 10000);
-                return (JObject)result;
+                return result as JObject ?? RpcRegistry.ErrorResponse("Main thread queue returned null");
             }
             catch (Exception ex)
             {
@@ -122,7 +153,7 @@ namespace SmartRimMod
                 Source = obj["source"]?.ToString() ?? defaultSource,
                 AdviceId = obj["adviceId"]?.ToString() ?? obj["advice_id"]?.ToString() ?? "",
                 State = obj["state"]?.ToString() ?? "",
-                TtlSeconds = obj["ttlSeconds"]?.Value<int?>() ?? obj["ttl_seconds"]?.Value<int?>() ?? 0,
+                TtlSeconds = TryGetInt(obj, "ttlSeconds") ?? TryGetInt(obj, "ttl_seconds") ?? 0,
                 ExpiresAt = obj["expiresAt"]?.ToString() ?? obj["expires_at"]?.ToString() ?? "",
                 AcceptedAt = obj["acceptedAt"]?.ToString() ?? obj["accepted_at"]?.ToString() ?? "",
                 ResolvedAt = obj["resolvedAt"]?.ToString() ?? obj["resolved_at"]?.ToString() ?? "",
@@ -131,12 +162,55 @@ namespace SmartRimMod
                 CreatedAt = obj["createdAt"]?.ToString() ?? obj["created_at"]?.ToString() ?? "",
                 UpdatedAt = obj["updatedAt"]?.ToString() ?? obj["updated_at"]?.ToString() ?? "",
             };
+
             if (string.IsNullOrWhiteSpace(entry.State))
-                entry.State = entry.Status;
-            entry.Done = IsTerminal(entry.State) || IsTerminal(entry.Status) || obj["done"]?.Value<bool>() == true;
+            {
+                // Player/counselor tasks should become candidates unless explicitly stated.
+                if (!IsPlayerSource(entry.Source))
+                    entry.State = entry.Status;
+            }
+
+            NormalizeTaskState(entry, obj["done"]?.Value<bool>() == true);
+            return entry;
+        }
+
+        private static void NormalizeTaskState(TaskEntry entry, bool doneHint)
+        {
+            if (IsTerminal(entry.State))
+            {
+                entry.Status = entry.State;
+                entry.Done = true;
+                if (string.IsNullOrWhiteSpace(entry.ResolvedAt))
+                    entry.ResolvedAt = DateTime.UtcNow.ToString("o");
+                return;
+            }
+
+            if (IsTerminal(entry.Status))
+            {
+                // Terminal status without explicit nonterminal state means terminal task.
+                if (string.IsNullOrWhiteSpace(entry.State) || string.Equals(entry.State, "candidate", StringComparison.OrdinalIgnoreCase))
+                    entry.State = entry.Status;
+                entry.Done = true;
+                if (string.IsNullOrWhiteSpace(entry.ResolvedAt))
+                    entry.ResolvedAt = DateTime.UtcNow.ToString("o");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(entry.State))
+                entry.State = IsPlayerSource(entry.Source) ? "candidate" : (string.IsNullOrWhiteSpace(entry.Status) ? "open" : entry.Status);
+
+            if (string.IsNullOrWhiteSpace(entry.Status))
+                entry.Status = entry.State;
+
+            entry.Done = doneHint && !IsPlayerSource(entry.Source) ? true : IsTerminal(entry.State) || IsTerminal(entry.Status);
             if (entry.Done && string.IsNullOrWhiteSpace(entry.ResolvedAt))
                 entry.ResolvedAt = DateTime.UtcNow.ToString("o");
-            return entry;
+        }
+
+        private static bool IsPlayerSource(string source)
+        {
+            return string.Equals(source, "player", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(source, "counselor", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsTerminal(string stateOrStatus)
@@ -176,17 +250,42 @@ namespace SmartRimMod
             DateTime now = DateTime.UtcNow;
             foreach (var t in _playerTasks)
             {
-                if (IsTerminal(t.State)) continue;
-                if (t.State != "candidate") continue;
+                if (t.Done || IsTerminal(t.State) || IsTerminal(t.Status)) continue;
+                if (!string.Equals(t.State, "candidate", StringComparison.OrdinalIgnoreCase)) continue;
                 if (t.TtlSeconds <= 0 || string.IsNullOrWhiteSpace(t.ExpiresAt)) continue;
-                if (DateTime.TryParse(t.ExpiresAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var exp) && exp <= now)
+                if (DateTime.TryParse(t.ExpiresAt, null, DateTimeStyles.RoundtripKind, out var exp) && exp <= now)
                 {
                     t.State = "expired";
                     t.Status = "expired";
                     t.Done = true;
-                    t.ResolvedAt = now.ToString("o");
+                    if (string.IsNullOrWhiteSpace(t.ResolvedAt))
+                        t.ResolvedAt = now.ToString("o");
                     t.UpdatedAt = now.ToString("o");
                 }
+            }
+        }
+
+        private static void PrunePlayerTasksLocked()
+        {
+            // Keep active/candidate work; prune terminal tasks first when over limit.
+            if (_playerTasks.Count <= _maxTasks) return;
+            var terminal = _playerTasks
+                .Where(t => IsTerminal(t.State) || IsTerminal(t.Status) || t.Done)
+                .OrderBy(t => t.ResolvedAt ?? t.UpdatedAt ?? t.CreatedAt ?? "")
+                .ToList();
+            foreach (var t in terminal)
+            {
+                if (_playerTasks.Count <= _maxTasks) break;
+                _playerTasks.Remove(t);
+            }
+            if (_playerTasks.Count <= _maxTasks) return;
+            var ordered = _playerTasks
+                .OrderBy(t => t.CreatedAt ?? "")
+                .ToList();
+            foreach (var t in ordered)
+            {
+                if (_playerTasks.Count <= _maxTasks) break;
+                _playerTasks.Remove(t);
             }
         }
 
@@ -221,6 +320,9 @@ namespace SmartRimMod
         private static JObject ClearTasks(JObject @params)
         {
             string scope = @params?["scope"]?.ToString() ?? "all";
+            if (scope != "all" && scope != "planner" && scope != "player")
+                return RpcRegistry.ErrorResponse("Invalid scope. Must be all, planner, or player");
+
             lock (_lock)
             {
                 if (scope == "planner")
@@ -238,7 +340,9 @@ namespace SmartRimMod
                     _playerTasks.Clear();
                     _planText = "";
                 }
-                _lastUpdateTick = 0;
+
+                if (_plannerTasks.Count == 0 && _playerTasks.Count == 0)
+                    _lastUpdateTick = 0;
             }
             return RpcRegistry.SuccessResponse(new JObject { ["cleared"] = true, ["scope"] = scope });
         }
@@ -250,26 +354,80 @@ namespace SmartRimMod
             var entry = EntryFromJObject(obj, "player");
             if (string.IsNullOrWhiteSpace(entry.Title))
                 return RpcRegistry.ErrorResponse("Missing task title");
-            if (string.IsNullOrWhiteSpace(entry.Id))
-                entry.Id = Guid.NewGuid().ToString("N").Substring(0, 12);
+
+            string? idempotencyKey = @params["idempotencyKey"]?.ToString() ?? @params["idempotency_key"]?.ToString();
+            bool explicitId = obj["id"] != null && !string.IsNullOrWhiteSpace(obj["id"]?.ToString());
+            if (!explicitId)
+            {
+                // Avoid duplicate creation on retries without a stable ID.
+                entry.Id = string.IsNullOrWhiteSpace(idempotencyKey)
+                    ? Guid.NewGuid().ToString("N").Substring(0, 12)
+                    : DeterministicId("task", idempotencyKey!);
+            }
+
             if (string.IsNullOrWhiteSpace(entry.CreatedAt))
                 entry.CreatedAt = DateTime.UtcNow.ToString("o");
             entry.UpdatedAt = DateTime.UtcNow.ToString("o");
-            if (string.IsNullOrWhiteSpace(entry.Source)) entry.Source = "player";
-            if (string.IsNullOrWhiteSpace(entry.State)) entry.State = "candidate";
+            entry.Source = "player";
+            if (string.IsNullOrWhiteSpace(entry.State))
+                entry.State = "candidate";
+            if (!AllowedPlayerStates.Contains(entry.State))
+                return RpcRegistry.ErrorResponse($"Invalid task state: {entry.State}");
+            if (entry.TtlSeconds < 0)
+                return RpcRegistry.ErrorResponse("ttlSeconds must be >= 0");
+
+            if (IsTerminal(entry.State))
+            {
+                entry.Status = entry.State;
+                entry.Done = true;
+                if (string.IsNullOrWhiteSpace(entry.ResolvedAt))
+                    entry.ResolvedAt = DateTime.UtcNow.ToString("o");
+            }
+            else
+            {
+                entry.Status = entry.State;
+                entry.Done = false;
+            }
+
             if (entry.TtlSeconds > 0 && string.IsNullOrWhiteSpace(entry.ExpiresAt))
                 entry.ExpiresAt = DateTime.UtcNow.AddSeconds(entry.TtlSeconds).ToString("o");
 
-            lock (_lock)
+            var result = MainThreadQueue.Run(() =>
             {
-                ExpirePlayerTasksLocked();
-                var existing = _playerTasks.FirstOrDefault(t => t.Id == entry.Id);
-                if (existing != null)
-                    return RpcRegistry.ErrorResponse($"Task already exists: {entry.Id}");
-                _playerTasks.Add(entry);
-                _lastUpdateTick = Find.TickManager?.TicksGame ?? _lastUpdateTick;
-            }
-            return RpcRegistry.SuccessResponse(new JObject { ["added"] = true, ["task"] = TaskToJObject(entry) });
+                long tick = SafeGameTick();
+                lock (_lock)
+                {
+                    ExpirePlayerTasksLocked();
+
+                    if (!string.IsNullOrWhiteSpace(idempotencyKey) && _idempotencyKeys.TryGetValue(idempotencyKey!, out var existingId))
+                    {
+                        var idemTask = _playerTasks.FirstOrDefault(t => t.Id == existingId);
+                        if (idemTask != null)
+                        {
+                            return RpcRegistry.SuccessResponse(new JObject
+                            {
+                                ["added"] = false,
+                                ["idempotent"] = true,
+                                ["task"] = TaskToJObject(idemTask)
+                            });
+                        }
+                        _idempotencyKeys.Remove(idempotencyKey!);
+                    }
+
+                    if (_playerTasks.Any(t => t.Id == entry.Id) || _plannerTasks.Any(t => t.Id == entry.Id))
+                        return RpcRegistry.ErrorResponse($"Task already exists: {entry.Id}");
+
+                    _playerTasks.Add(entry);
+                    PrunePlayerTasksLocked();
+                    if (!string.IsNullOrWhiteSpace(idempotencyKey))
+                    {
+                        RememberIdempotencyKey(idempotencyKey!, entry.Id);
+                    }
+                    _lastUpdateTick = tick;
+                }
+                return RpcRegistry.SuccessResponse(new JObject { ["added"] = true, ["task"] = TaskToJObject(entry) });
+            }, 10000);
+            return result as JObject ?? RpcRegistry.ErrorResponse("Main thread queue returned null");
         }
 
         private static JObject PlayerUpdateTask(JObject @params)
@@ -279,47 +437,176 @@ namespace SmartRimMod
                 return RpcRegistry.ErrorResponse("Missing task id");
             JObject patch = (@params?["patch"] as JObject) ?? (@params?["task"] as JObject) ?? @params ?? new JObject();
 
-            lock (_lock)
-            {
-                ExpirePlayerTasksLocked();
-                var task = _playerTasks.FirstOrDefault(t => t.Id == id);
-                if (task == null)
-                    return RpcRegistry.ErrorResponse($"Player task not found: {id}");
+            if (!TryBuildPatch(patch, out var patchData, out var patchError))
+                return RpcRegistry.ErrorResponse(patchError);
 
-                ApplyPatch(task, patch);
-                task.UpdatedAt = DateTime.UtcNow.ToString("o");
-                task.Done = IsTerminal(task.State) || IsTerminal(task.Status);
-                _lastUpdateTick = Find.TickManager?.TicksGame ?? _lastUpdateTick;
-                return RpcRegistry.SuccessResponse(new JObject { ["updated"] = true, ["task"] = TaskToJObject(task) });
-            }
+            var result = MainThreadQueue.Run(() =>
+            {
+                long tick = SafeGameTick();
+                lock (_lock)
+                {
+                    ExpirePlayerTasksLocked();
+                    var task = _playerTasks.FirstOrDefault(t => t.Id == id);
+                    if (task == null)
+                        return RpcRegistry.ErrorResponse($"Player task not found: {id}");
+
+                    ApplyPatch(task, patchData);
+                    task.UpdatedAt = DateTime.UtcNow.ToString("o");
+                    task.Done = IsTerminal(task.State) || IsTerminal(task.Status);
+                    _lastUpdateTick = tick;
+                    return RpcRegistry.SuccessResponse(new JObject { ["updated"] = true, ["task"] = TaskToJObject(task) });
+                }
+            }, 10000);
+            return result as JObject ?? RpcRegistry.ErrorResponse("Main thread queue returned null");
         }
 
-        private static void ApplyPatch(TaskEntry task, JObject patch)
+        private sealed class PatchData
         {
-            if (patch["title"] != null) task.Title = patch["title"]?.ToString() ?? task.Title;
-            if (patch["category"] != null) task.Category = patch["category"]?.ToString() ?? task.Category;
-            if (patch["tier"] != null) task.Tier = patch["tier"]?.ToString() ?? task.Tier;
-            if (patch["status"] != null) task.Status = patch["status"]?.ToString() ?? task.Status;
-            if (patch["evidence"] != null) task.Evidence = patch["evidence"]?.ToString() ?? task.Evidence;
-            if (patch["action"] != null) task.Action = patch["action"]?.ToString() ?? task.Action;
-            if (patch["rationale"] != null) task.Rationale = patch["rationale"]?.ToString() ?? task.Rationale;
-            if (patch["adviceId"] != null || patch["advice_id"] != null) task.AdviceId = patch["adviceId"]?.ToString() ?? patch["advice_id"]?.ToString() ?? task.AdviceId;
-            if (patch["rating"] != null) task.Rating = patch["rating"]?.ToString() ?? task.Rating;
-            if (patch["ttlSeconds"] != null || patch["ttl_seconds"] != null) task.TtlSeconds = patch["ttlSeconds"]?.Value<int?>() ?? patch["ttl_seconds"]?.Value<int?>() ?? task.TtlSeconds;
-            if (patch["expiresAt"] != null || patch["expires_at"] != null) task.ExpiresAt = patch["expiresAt"]?.ToString() ?? patch["expires_at"]?.ToString() ?? task.ExpiresAt;
-            if (patch["reportedToTasklist"] != null || patch["reported_to_tasklist"] != null) task.ReportedToTasklist = patch["reportedToTasklist"]?.Value<bool?>() ?? patch["reported_to_tasklist"]?.Value<bool?>() ?? task.ReportedToTasklist;
+            public string? Title;
+            public string? Category;
+            public string? Tier;
+            public string? Status;
+            public string? Evidence;
+            public string? Action;
+            public string? Rationale;
+            public string? AdviceId;
+            public string? Rating;
+            public int? TtlSeconds;
+            public string? ExpiresAt;
+            public bool? ReportedToTasklist;
+            public string? State;
+            public bool HasState;
+            public bool HasStatus;
+        }
 
-            string? newState = patch["state"]?.ToString();
-            if (!string.IsNullOrWhiteSpace(newState))
+        private static bool TryBuildPatch(JObject patch, out PatchData data, out string error)
+        {
+            data = new PatchData();
+            error = "";
+
+            if (patch["title"] != null) data.Title = patch["title"]?.ToString() ?? "";
+            if (patch["category"] != null) data.Category = patch["category"]?.ToString() ?? "other";
+            if (patch["tier"] != null) data.Tier = patch["tier"]?.ToString() ?? "normal";
+            if (patch["status"] != null) { data.Status = patch["status"]?.ToString() ?? ""; data.HasStatus = true; }
+            if (patch["evidence"] != null) data.Evidence = patch["evidence"]?.ToString() ?? "";
+            if (patch["action"] != null) data.Action = patch["action"]?.ToString() ?? "";
+            if (patch["rationale"] != null) data.Rationale = patch["rationale"]?.ToString() ?? "";
+            if (patch["adviceId"] != null || patch["advice_id"] != null) data.AdviceId = patch["adviceId"]?.ToString() ?? patch["advice_id"]?.ToString() ?? "";
+            if (patch["rating"] != null) data.Rating = patch["rating"]?.ToString() ?? "";
+
+            if (patch["ttlSeconds"] != null || patch["ttl_seconds"] != null)
             {
-                task.State = newState;
-                if (newState == "active" && string.IsNullOrWhiteSpace(task.AcceptedAt))
-                    task.AcceptedAt = DateTime.UtcNow.ToString("o");
-                if (IsTerminal(newState))
+                JToken? ttlToken = patch["ttlSeconds"] ?? patch["ttl_seconds"];
+                if (!TryGetIntToken(ttlToken, out var ttl))
                 {
-                    task.Status = newState;
+                    error = "Invalid ttlSeconds";
+                    return false;
+                }
+                if (ttl < 0)
+                {
+                    error = "ttlSeconds must be >= 0";
+                    return false;
+                }
+                data.TtlSeconds = ttl;
+            }
+
+            if (patch["expiresAt"] != null || patch["expires_at"] != null)
+                data.ExpiresAt = patch["expiresAt"]?.ToString() ?? patch["expires_at"]?.ToString() ?? "";
+
+            if (patch["reportedToTasklist"] != null || patch["reported_to_tasklist"] != null)
+            {
+                JToken? bToken = patch["reportedToTasklist"] ?? patch["reported_to_tasklist"];
+                if (!TryGetBoolToken(bToken, out var b))
+                {
+                    error = "Invalid reportedToTasklist";
+                    return false;
+                }
+                data.ReportedToTasklist = b;
+            }
+
+            if (patch["state"] != null)
+            {
+                data.HasState = true;
+                data.State = patch["state"]?.ToString() ?? "";
+                if (string.IsNullOrWhiteSpace(data.State) || !AllowedPlayerStates.Contains(data.State))
+                {
+                    error = $"Invalid task state: {data.State}";
+                    return false;
+                }
+            }
+
+            if (data.HasStatus && !data.HasState && IsTerminal(data.Status ?? "") && !IsTerminal(data.Status ?? ""))
+            {
+                // no-op, handled below
+            }
+
+            return true;
+        }
+
+        private static void ApplyPatch(TaskEntry task, PatchData patch)
+        {
+            if (patch.Title != null) task.Title = patch.Title;
+            if (patch.Category != null) task.Category = patch.Category;
+            if (patch.Tier != null) task.Tier = patch.Tier;
+            if (patch.Evidence != null) task.Evidence = patch.Evidence;
+            if (patch.Action != null) task.Action = patch.Action;
+            if (patch.Rationale != null) task.Rationale = patch.Rationale;
+            if (patch.AdviceId != null) task.AdviceId = patch.AdviceId;
+            if (patch.Rating != null) task.Rating = patch.Rating;
+            if (patch.TtlSeconds.HasValue) task.TtlSeconds = patch.TtlSeconds.Value;
+            if (patch.ExpiresAt != null) task.ExpiresAt = patch.ExpiresAt;
+            if (patch.ReportedToTasklist.HasValue) task.ReportedToTasklist = patch.ReportedToTasklist.Value;
+
+            if (patch.HasStatus)
+            {
+                task.Status = patch.Status ?? task.Status;
+                // Terminal status without explicit state should move task out of candidate.
+                if (!patch.HasState && IsTerminal(task.Status))
+                {
+                    task.State = task.Status;
+                }
+            }
+
+            if (patch.HasState)
+            {
+                string newState = patch.State ?? task.State;
+                task.State = newState;
+                task.Status = newState;
+
+                if (string.Equals(newState, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrWhiteSpace(task.AcceptedAt))
+                        task.AcceptedAt = DateTime.UtcNow.ToString("o");
+                    task.Done = false;
+                    task.ResolvedAt = "";
+                }
+                else if (IsTerminal(newState))
+                {
+                    task.Done = true;
                     if (string.IsNullOrWhiteSpace(task.ResolvedAt))
                         task.ResolvedAt = DateTime.UtcNow.ToString("o");
+                }
+                else
+                {
+                    // Nonterminal states (candidate, verify_pending)
+                    task.Done = false;
+                    task.ResolvedAt = "";
+                }
+            }
+            else if (patch.HasStatus)
+            {
+                if (IsTerminal(task.Status))
+                {
+                    task.State = task.Status;
+                    task.Done = true;
+                    if (string.IsNullOrWhiteSpace(task.ResolvedAt))
+                        task.ResolvedAt = DateTime.UtcNow.ToString("o");
+                }
+                else if (!IsTerminal(task.State))
+                {
+                    // Keep nonterminal state/status consistent when status is updated.
+                    task.State = task.Status;
+                    task.Done = false;
                 }
             }
         }
@@ -351,6 +638,68 @@ namespace SmartRimMod
         internal static long LastUpdateTickForUi()
         {
             lock (_lock) return _lastUpdateTick;
+        }
+
+        private static long SafeGameTick()
+        {
+            try { return Find.TickManager?.TicksGame ?? 0; }
+            catch { return 0; }
+        }
+
+        private static int? TryGetInt(JObject obj, string key)
+        {
+            if (obj[key] == null) return null;
+            return TryGetIntToken(obj[key], out var value) ? value : null;
+        }
+
+        private static bool TryGetIntToken(JToken? token, out int value)
+        {
+            value = 0;
+            if (token == null || token.Type == JTokenType.Null) return false;
+            if (token.Type == JTokenType.Integer) { value = token.Value<int>(); return true; }
+            if (token.Type == JTokenType.String) return int.TryParse(token.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+            try { value = token.Value<int>(); return true; } catch { return false; }
+        }
+
+        private static bool TryGetBoolToken(JToken? token, out bool value)
+        {
+            value = false;
+            if (token == null || token.Type == JTokenType.Null) return false;
+            if (token.Type == JTokenType.Boolean) { value = token.Value<bool>(); return true; }
+            if (token.Type == JTokenType.String) return bool.TryParse(token.ToString(), out value);
+            try { value = token.Value<bool>(); return true; } catch { return false; }
+        }
+
+        private static long? TryGetLong(JObject? obj, string key)
+        {
+            if (obj == null || obj[key] == null) return null;
+            JToken? token = obj[key];
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (token.Type == JTokenType.Integer) return token.Value<long>();
+            if (token.Type == JTokenType.String && long.TryParse(token.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)) return v;
+            try { return token.Value<long>(); } catch { return null; }
+        }
+
+        private static string DeterministicId(string prefix, string key)
+        {
+            // Stable, simple idempotency-derived id. Not cryptographic.
+            unchecked
+            {
+                ulong hash = 1469598103934665603;
+                foreach (char c in key)
+                {
+                    hash ^= c;
+                    hash *= 1099511628211;
+                }
+                return $"{prefix}-{hash:x16}";
+            }
+        }
+
+        private static void RememberIdempotencyKey(string key, string taskId)
+        {
+            if (_idempotencyKeys.Count > 512)
+                _idempotencyKeys.Clear();
+            _idempotencyKeys[key] = taskId;
         }
     }
 }

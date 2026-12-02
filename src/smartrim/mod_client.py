@@ -279,11 +279,19 @@ class ModClient:
             return resp.get("result")
         return None
 
+    def _raise_if_unsupported_rpc(self, method: str, resp: dict[str, Any]) -> None:
+        err = str(resp.get("error") or "")
+        if "method not found" in err.lower():
+            raise ModError(
+                f"{method} is unsupported by the installed SmartRim mod; update the mod to a version with player task RPCs"
+            )
+
     def add_player_task(self, task: dict[str, Any]) -> dict[str, Any] | None:
         """Add a player/counselor task to the mod."""
         resp = self.call("tasks.player.add", {"task": task})
         if resp.get("ok"):
             return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.add", resp)
         return None
 
     def update_player_task(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
@@ -291,6 +299,7 @@ class ModClient:
         resp = self.call("tasks.player.update", {"id": task_id, "patch": patch})
         if resp.get("ok"):
             return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.update", resp)
         return None
 
     def list_player_tasks(self, state: str | None = None) -> dict[str, Any] | None:
@@ -301,6 +310,7 @@ class ModClient:
         resp = self.call("tasks.player.list", params)
         if resp.get("ok"):
             return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.list", resp)
         return None
 
     def record_feedback(self, advice_id: str, rating: str) -> bool:

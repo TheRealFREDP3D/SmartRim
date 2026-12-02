@@ -2,6 +2,9 @@
 
 Phase 1 splits planner/player storage in the mod. Planner push must not erase
 player/counselor tasks on the mod side; Python still sends the full planner snapshot.
+
+These tests exercise the Python client/UI wrappers with a fake mod client; they do not
+run the C# mod handler.
 """
 
 from smartrim.in_game_ui import InGameUI
@@ -10,24 +13,33 @@ from smartrim.in_game_ui import InGameUI
 class FakeMod:
     def __init__(self):
         self.calls = []
-        self.player_tasks = []
+        self.player_tasks: dict[str, dict] = {}
 
     def push_tasks(self, tasks, plan=""):
-        self.calls.append({"method": "tasks.push", "tasks": tasks, "plan": plan})
+        self.calls.append({"method": "tasks.push", "tasks": list(tasks), "plan": plan})
         return True
 
     def add_player_task(self, task):
-        self.calls.append({"method": "tasks.player.add", "task": task})
-        self.player_tasks.append(task)
-        return {"added": True, "task": task}
+        self.calls.append({"method": "tasks.player.add", "task": dict(task)})
+        task_id = task.get("id")
+        if not task_id:
+            return {"added": False, "error": "missing id"}
+        if task_id in self.player_tasks:
+            return {"added": False, "error": "exists"}
+        self.player_tasks[task_id] = dict(task)
+        return {"added": True, "task": dict(self.player_tasks[task_id])}
 
     def update_player_task(self, task_id, patch):
-        self.calls.append({"method": "tasks.player.update", "id": task_id, "patch": patch})
-        return {"updated": True, "task": {"id": task_id, **patch}}
+        self.calls.append({"method": "tasks.player.update", "id": task_id, "patch": dict(patch)})
+        if task_id not in self.player_tasks:
+            return {"updated": False, "error": "not found"}
+        self.player_tasks[task_id].update(patch)
+        self.player_tasks[task_id]["id"] = task_id
+        return {"updated": True, "task": dict(self.player_tasks[task_id])}
 
     def list_player_tasks(self, state=None):
         self.calls.append({"method": "tasks.player.list", "state": state})
-        items = [t for t in self.player_tasks if state is None or t.get("state") == state]
+        items = [dict(t) for t in self.player_tasks.values() if state is None or t.get("state") == state]
         return {"tasks": items, "count": len(items)}
 
     def show_message(self, message, msg_type="info"):
@@ -51,7 +63,8 @@ def test_push_task_list_sends_full_planner_snapshot():
     assert [t["id"] for t in mod.calls[0]["tasks"]] == ["a", "b"]
 
 
-def test_push_task_list_empty_snapshot_clears_planner_view():
+def test_push_task_list_sends_empty_planner_snapshot():
+    """Client contract only: empty push asks mod to clear/replace planner snapshot."""
     mod = FakeMod()
     ui = InGameUI(mod)
     ok = ui.push_task_list([], plan="")
@@ -59,16 +72,28 @@ def test_push_task_list_empty_snapshot_clears_planner_view():
     assert mod.calls == [{"method": "tasks.push", "tasks": [], "plan": ""}]
 
 
-def test_in_game_ui_player_task_wrappers():
+def test_in_game_ui_player_task_wrappers_forward_args():
     mod = FakeMod()
     ui = InGameUI(mod)
     task = {"id": "p1", "title": "Build wall", "state": "candidate", "adviceId": "adv-1"}
+
     added = ui.add_player_task(task)
-    assert added["added"] is True
+    assert added == {"added": True, "task": task}
+
     updated = ui.update_player_task("p1", {"state": "active"})
     assert updated["updated"] is True
+    assert updated["task"]["id"] == "p1"
+    assert updated["task"]["state"] == "active"
+
     listed = ui.list_player_tasks(state="candidate")
-    assert listed["count"] == 1
-    assert mod.calls[0]["method"] == "tasks.player.add"
-    assert mod.calls[1]["method"] == "tasks.player.update"
-    assert mod.calls[2]["method"] == "tasks.player.list"
+    assert listed == {"tasks": [], "count": 0}
+    listed_active = ui.list_player_tasks(state="active")
+    assert listed_active["count"] == 1
+    assert listed_active["tasks"][0]["id"] == "p1"
+
+    assert mod.calls == [
+        {"method": "tasks.player.add", "task": task},
+        {"method": "tasks.player.update", "id": "p1", "patch": {"state": "active"}},
+        {"method": "tasks.player.list", "state": "candidate"},
+        {"method": "tasks.player.list", "state": "active"},
+    ]
