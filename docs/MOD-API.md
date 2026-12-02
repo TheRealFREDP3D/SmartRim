@@ -273,23 +273,37 @@ exposed.
 - **Candidate**: a proposed advice/task awaiting player triage (yellow, TTL). Phase 0 defines the lifecycle schema; UI/state transitions land in Phase 1+.
 - **Active task**: player-accepted tracked work (red). Counts as player action engaged and must be reported to the active tasklist/metadata.
 - **Fact-check**: player verification prompt after likely resolution (`Yes / No / Not sure / Later`), recorded as evidence for debrief; not a live lesson mutation.
-- **Planner task**: task generated/pushed by the planner board. Current `tasks.push` is a planner snapshot replace (see overwrite risk below).
+- **Planner task**: task generated/pushed by the planner board. `tasks.push` / `tasks.push_planner` replaces only the planner snapshot.
+- **Player/counselor task**: player-accepted or counselor-lifecycle task stored separately from planner tasks.
 
-### `tasks.push`
+### `tasks.push` / `tasks.push_planner`
 
 Params: `tasks` (array, required), `plan` (string, optional). Each task may include
 `id`, `title`/`label`, `category`, `tier`/`priority`, `status`, `evidence`,
-`action`, `rationale`, `done`, `source`.
+`action`, `rationale`, `done`, `source`, and lifecycle fields (`adviceId`, `state`,
+`ttlSeconds`, `expiresAt`, `acceptedAt`, `resolvedAt`, `rating`, `reportedToTasklist`).
 
-**Phase 0 behavior/overwrite risk:** this call replaces the mod's current task board (`_tasks.Clear(); _tasks.AddRange(parsed)`). It is safe only as a planner snapshot until Phase 1 splits planner and player/counselor task storage. Do not use it to persist player-accepted active tasks.
+**Phase 1 behavior:** replaces only the **planner** task storage. Player/counselor tasks are preserved.
 
 ### `tasks.get`
 
-No params. Returns `{ "tasks": [...], "count": N, "plan": "...", "lastUpdateTick": N }`.
+No params. Returns merged view: `{ "tasks": [...], "count": N, "plannerCount": N, "playerCount": N, "plan": "...", "lastUpdateTick": N }`.
 
 ### `tasks.clear`
 
-No params. Clears the mod task board. **Risk:** clears all tasks, including any future player-accepted items until Phase 1 separates storage.
+Params: `scope` (optional: `all`|`planner`|`player`, default `all`). Clears the requested task scope.
+
+### `tasks.player.add`
+
+Params: `task` object (or task fields at top level). Creates a player/counselor task. Returns `{ "added": true, "task": {...} }`.
+
+### `tasks.player.update`
+
+Params: `id` (or `taskId`) and `patch` (or task fields). Updates a player/counselor task. State transitions can set `acceptedAt`/`resolvedAt`. Returns `{ "updated": true, "task": {...} }`.
+
+### `tasks.player.list`
+
+Params: `state` (optional). Returns `{ "tasks": [...], "count": N }` for player/counselor tasks only.
 
 ### `counselor.advice.history`
 

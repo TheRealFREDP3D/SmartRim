@@ -61,6 +61,33 @@ class InGameUI:
             except ModError:
                 return False
 
+    def add_player_task(self, task: dict[str, Any]) -> dict[str, Any] | None:
+        """Add a player/counselor task to the mod."""
+        try:
+            return self.mod.add_player_task(task)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
+    def update_player_task(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        """Update a player/counselor task in the mod."""
+        try:
+            return self.mod.update_player_task(task_id, patch)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
+    def list_player_tasks(self, state: str | None = None) -> dict[str, Any] | None:
+        """List player/counselor tasks from the mod."""
+        try:
+            return self.mod.list_player_tasks(state)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
     def push_alert(self, message: str, alert_type: str = "warning", correlation_id: str | None = None) -> bool:
         """Push an urgent alert to the mod via reflex.alert endpoint."""
         try:

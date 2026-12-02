@@ -175,8 +175,27 @@ class SmartRimClient:
         return self._rpc("counselor.advice.push", params)
 
     def push_tasks(self, tasks: list[dict[str, Any]], plan: str = "") -> dict[str, Any]:
-        """Push the task board to the mod's Tasks tab."""
+        """Push the planner task board snapshot to the mod's Tasks tab."""
         return self._rpc("tasks.push", {"tasks": tasks, "plan": plan})
+
+    def get_tasks(self) -> dict[str, Any]:
+        """Get merged task board from the mod."""
+        return self._rpc("tasks.get")
+
+    def add_player_task(self, task: dict[str, Any]) -> dict[str, Any]:
+        """Add a player/counselor task."""
+        return self._rpc("tasks.player.add", {"task": task})
+
+    def update_player_task(self, task_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        """Update a player/counselor task."""
+        return self._rpc("tasks.player.update", {"id": task_id, "patch": patch})
+
+    def list_player_tasks(self, state: str | None = None) -> dict[str, Any]:
+        """List player/counselor tasks."""
+        params: dict[str, Any] = {}
+        if state:
+            params["state"] = state
+        return self._rpc("tasks.player.list", params)
 
     @staticmethod
     def _percent(value: Any) -> Any:
