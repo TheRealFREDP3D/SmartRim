@@ -272,13 +272,14 @@ namespace SmartRimMod
                     // Metrics row
                     Text.Font = GameFont.Small;
                     float boxWidth = (rect.width - 20f) / 6f;
-                    DrawMetricBox(new Rect(rect.x, y, boxWidth, 22f), "Colonists", colonists?["total"]?.ToString() ?? "?", GetResourceColor((int?)colonists?["total"], 1, 3));
-                    DrawMetricBox(new Rect(rect.x + boxWidth + 4f, y, boxWidth, 22f), "Downed", colonists?["downed"]?.ToString() ?? "0", colonists?["downed"]?.ToString() == "0" ? Color.green : Color.red);
-                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 2, y, boxWidth, 22f), "Avg Mood", colonists?["avgMood"] != null ? $"{(float)colonists["avgMood"]:P0}" : "?", GetMoodColor((float?)colonists?["avgMood"]));
-                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 3, y, boxWidth, 22f), "Food", resources?["food"]?.ToString() ?? "?", GetResourceColor((int?)resources?["food"], 20, 50));
-                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 4, y, boxWidth, 22f), "Medicine", resources?["medicine"]?.ToString() ?? "?", GetResourceColor((int?)resources?["medicine"], 5, 15));
-                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 5, y, boxWidth, 22f), "Silver", resources?["silver"]?.ToString() ?? "?", Color.white);
-                    y += 30f;
+                    float boxHeight = 36f;
+                    DrawMetricBox(new Rect(rect.x, y, boxWidth, boxHeight), "Colonists", colonists?["total"]?.ToString() ?? "?", GetResourceColor((int?)colonists?["total"], 1, 3));
+                    DrawMetricBox(new Rect(rect.x + boxWidth + 4f, y, boxWidth, boxHeight), "Downed", colonists?["downed"]?.ToString() ?? "0", colonists?["downed"]?.ToString() == "0" ? Color.green : Color.red);
+                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 2, y, boxWidth, boxHeight), "Avg Mood", colonists?["avgMood"] != null ? $"{(float)colonists["avgMood"]:P0}" : "?", GetMoodColor((float?)colonists?["avgMood"]));
+                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 3, y, boxWidth, boxHeight), "Food", resources?["food"]?.ToString() ?? "?", GetResourceColor((int?)resources?["food"], 20, 50));
+                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 4, y, boxWidth, boxHeight), "Medicine", resources?["medicine"]?.ToString() ?? "?", GetResourceColor((int?)resources?["medicine"], 5, 15));
+                    DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 5, y, boxWidth, boxHeight), "Silver", resources?["silver"]?.ToString() ?? "?", Color.white);
+                    y += boxHeight + 8f;
 
                     // Threats & biome
                     int threats = _cachedSummary["threats"]?.Value<int>() ?? 0;
@@ -286,20 +287,24 @@ namespace SmartRimMod
                     string storyteller = _cachedSummary["storyteller"]?.ToString() ?? "?";
                     Rect infoRect = new Rect(rect.x, y, rect.width, 22f);
                     Widgets.Label(infoRect, $"Threats: {threats}  |  Biome: {biome}  |  Storyteller: {storyteller}");
-                    y += 30f;
+                    y += 26f;
 
                     // Latest advice
                     Rect labelRect = new Rect(rect.x, y, rect.width, 22f);
                     Widgets.Label(labelRect, "Latest Advice");
                     y += 24f;
 
-                    Rect adviceRect = new Rect(rect.x, y, rect.width, 80f);
+                    float adviceHeight = Mathf.Max(90f, rect.height - (y - rect.y) - 4f);
+                    Rect adviceRect = new Rect(rect.x, y, rect.width, adviceHeight);
                     DrawRectFast(adviceRect, new Color(0.1f, 0.1f, 0.1f, 0.5f));
                     string advice = _lastAdvice;
                     if (string.IsNullOrEmpty(advice))
                         advice = _connectionStatus == "connected" ? "Waiting for counselor advice..." : "Start the sidecar to receive advice.";
-                    Text.Font = GameFont.Tiny;
-                    Widgets.Label(new Rect(adviceRect.x + 5f, adviceRect.y + 5f, adviceRect.width - 10f, adviceRect.height - 10f), advice);
+                    advice = advice.Replace(" | ", "\n• ").Trim();
+                    if (!advice.StartsWith("• ") && advice.Contains("\n• "))
+                        advice = "• " + advice;
+                    Text.Font = GameFont.Small;
+                    Widgets.Label(new Rect(adviceRect.x + 8f, adviceRect.y + 8f, adviceRect.width - 16f, adviceRect.height - 16f), advice);
                     Text.Font = GameFont.Small;
                 }
                 else
@@ -966,12 +971,12 @@ namespace SmartRimMod
             DrawRectFast(rect, new Color(0.12f, 0.12f, 0.15f));
             DrawRectOutline(rect, new Color(0.25f, 0.25f, 0.3f));
 
-            Rect labelRect = rect.ContractedBy(4f);
-            labelRect.height = 12f;
+            Rect labelRect = new Rect(rect.x + 4f, rect.y + 3f, rect.width - 8f, 14f);
             Text.Font = GameFont.Tiny;
+            GUI.color = new Color(0.8f, 0.8f, 0.8f);
             Widgets.Label(labelRect, label);
 
-            Rect valueRect = new Rect(rect.x, rect.y + 10f, rect.width, 12f);
+            Rect valueRect = new Rect(rect.x + 4f, rect.y + 16f, rect.width - 8f, rect.height - 18f);
             GUI.color = valueColor;
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.MiddleCenter;
