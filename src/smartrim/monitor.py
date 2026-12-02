@@ -1391,7 +1391,19 @@ def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
             event_type = str(evt.get("eventType") or evt.get("event_type") or "advice.state_changed")
             advice_id = str(evt.get("adviceId") or evt.get("advice_id") or evt.get("taskId") or evt.get("task_id") or "unknown")
             state_name = str(evt.get("state") or "candidate")
-            reported_to = ["game_ui.tasklist"] if evt.get("reportedToTasklist") or evt.get("reported_to_tasklist") else []
+            reported_to = ["debrief_metadata"]
+            if evt.get("reportedToTasklist") or evt.get("reported_to_tasklist"):
+                reported_to.append("game_ui.tasklist")
+            # Best-effort projection into advice_log for debrief metadata.
+            projected_advice = False
+            if advice_id and advice_id != "unknown":
+                try:
+                    if state_name in {"active", "resolved", "dismissed", "expired", "verify_pending", "unrelated"}:
+                        projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
+                except Exception:
+                    projected_advice = False
+            if projected_advice:
+                reported_to.append("advice_log")
             lifecycle_log.log_event(
                 event_type=event_type,
                 advice_id=advice_id,
@@ -1407,13 +1419,6 @@ def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
                 detail=evt.get("detail"),
                 reported_to=reported_to,
             )
-            # Best-effort projection into advice_log for debrief metadata.
-            if advice_id and advice_id != "unknown":
-                try:
-                    if state_name in {"active", "resolved", "dismissed", "expired", "verify_pending", "unrelated"}:
-                        advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}")
-                except Exception:
-                    pass
     except Exception as e:
         logger.debug("task lifecycle drain failed: %s", e)
 

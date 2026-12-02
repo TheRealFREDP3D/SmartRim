@@ -64,7 +64,9 @@ def test_drain_task_lifecycle_events_logs_and_projects(tmp_path, monkeypatch):
     assert len(events) == 1
     assert events[0]["event_type"] == "advice.activated"
     assert events[0]["state"] == "active"
-    assert events[0]["reported_to"] == ["game_ui.tasklist"]
+    assert "game_ui.tasklist" in events[0]["reported_to"]
+    assert "debrief_metadata" in events[0]["reported_to"]
+    assert "advice_log" in events[0]["reported_to"]
 
     rec = advice_log.find_advice_by_id("adv-1")
     assert rec is not None
