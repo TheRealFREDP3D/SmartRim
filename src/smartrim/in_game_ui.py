@@ -88,6 +88,30 @@ class InGameUI:
                 raise
             return None
 
+    def accept_player_task(self, task_id: str) -> dict[str, Any] | None:
+        try:
+            return self.mod.accept_player_task(task_id)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
+    def reject_player_task(self, task_id: str) -> dict[str, Any] | None:
+        try:
+            return self.mod.reject_player_task(task_id)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
+    def drain_task_events(self, max_events: int = 100) -> dict[str, Any] | None:
+        try:
+            return self.mod.drain_task_events(max_events)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
     def push_alert(self, message: str, alert_type: str = "warning", correlation_id: str | None = None) -> bool:
         """Push an urgent alert to the mod via reflex.alert endpoint."""
         try:

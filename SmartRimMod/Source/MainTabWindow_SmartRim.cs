@@ -124,13 +124,20 @@ namespace SmartRimMod
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
 
+                float tasksBtnWidth = 92f;
                 Rect adviceBtnRect = new Rect(rect.x + leftWidth + gap, rect.y + 2f, adviceBtnWidth, 24f);
                 GUI.color = new Color(0.2f, 0.5f, 0.7f, 0.9f);
                 if (Widgets.ButtonText(adviceBtnRect, "Advice Log"))
                     Window_CounselorAdvice.ToggleWindow();
                 GUI.color = Color.white;
 
-                Rect rightRect = new Rect(rect.x + leftWidth + adviceBtnWidth + gap * 2f, rect.y, rect.width - leftWidth - adviceBtnWidth - gap * 2f, rect.height);
+                Rect tasksBtnRect = new Rect(rect.x + leftWidth + adviceBtnWidth + gap * 2f, rect.y + 2f, tasksBtnWidth, 24f);
+                GUI.color = new Color(0.75f, 0.45f, 0.1f, 0.9f);
+                if (Widgets.ButtonText(tasksBtnRect, "Task Alerts"))
+                    Window_CounselorTasks.ToggleWindow();
+                GUI.color = Color.white;
+
+                Rect rightRect = new Rect(rect.x + leftWidth + adviceBtnWidth + tasksBtnWidth + gap * 3f, rect.y, rect.width - leftWidth - adviceBtnWidth - tasksBtnWidth - gap * 3f, rect.height);
                 DrawCompactModeSelector(rightRect);
             }
             catch (Exception ex)
@@ -876,10 +883,17 @@ namespace SmartRimMod
 
         private void DrawTaskRow(Rect rect, TaskMethods.TaskEntry task)
         {
-            Color bg = task.Done ? new Color(0.10f, 0.14f, 0.10f, 0.8f) : new Color(0.13f, 0.13f, 0.16f, 0.85f);
+            bool isActive = string.Equals(task.State, "active", StringComparison.OrdinalIgnoreCase);
+            bool isCandidate = string.Equals(task.State, "candidate", StringComparison.OrdinalIgnoreCase);
+            Color bg = task.Done ? new Color(0.10f, 0.14f, 0.10f, 0.8f)
+                : isActive ? new Color(0.28f, 0.10f, 0.10f, 0.85f)
+                : isCandidate ? new Color(0.28f, 0.24f, 0.08f, 0.85f)
+                : new Color(0.13f, 0.13f, 0.16f, 0.85f);
             DrawRectFast(rect, bg);
 
-            Color tierColor = GetTierColor(task.Tier);
+            Color tierColor = isActive ? new Color(1f, 0.25f, 0.25f)
+                : isCandidate ? new Color(1f, 0.85f, 0.2f)
+                : GetTierColor(task.Tier);
             Rect accent = new Rect(rect.x, rect.y, 4f, rect.height);
             DrawRectFast(accent, tierColor);
 
@@ -889,14 +903,41 @@ namespace SmartRimMod
             // Title + status
             Text.Font = GameFont.Small;
             GUI.color = task.Done ? Color.gray : Color.white;
-            string statusMark = task.Done ? "[done]" : $"[{task.Tier}]";
+            string statusMark = task.Done ? "[done]"
+                : isActive ? "[RED]"
+                : isCandidate ? "[YELLOW]"
+                : $"[{task.Tier}]";
             string title = $"{statusMark} {task.Title}";
-            Widgets.Label(new Rect(x, rect.y + 4f, w, 22f), title);
+            Widgets.Label(new Rect(x, rect.y + 4f, w - 170f, 22f), title);
+
+            if (isCandidate || isActive)
+            {
+                float btnW = 72f;
+                float right = rect.xMax - 8f;
+                if (isCandidate)
+                {
+                    Rect rejectRect = new Rect(right - btnW, rect.y + 4f, btnW, 22f);
+                    right -= btnW + 4f;
+                    Rect acceptRect = new Rect(right - btnW, rect.y + 4f, btnW, 22f);
+                    GUI.color = new Color(0.8f, 0.25f, 0.25f, 0.95f);
+                    if (Widgets.ButtonText(rejectRect, "Reject")) TaskMethods.PlayerRejectTaskRpc(task.Id);
+                    GUI.color = new Color(0.25f, 0.7f, 0.35f, 0.95f);
+                    if (Widgets.ButtonText(acceptRect, "Accept")) TaskMethods.PlayerAcceptTaskRpc(task.Id);
+                }
+                else if (isActive)
+                {
+                    Rect dismissRect = new Rect(right - btnW, rect.y + 4f, btnW, 22f);
+                    GUI.color = new Color(0.45f, 0.45f, 0.45f, 0.95f);
+                    if (Widgets.ButtonText(dismissRect, "Dismiss")) TaskMethods.PlayerDismissTaskRpc(task.Id);
+                }
+                GUI.color = Color.white;
+            }
 
             // Meta line
             Text.Font = GameFont.Tiny;
             GUI.color = Color.gray;
             string meta = $"{task.Category}";
+            if (!string.IsNullOrWhiteSpace(task.State)) meta += $"  |  state: {task.State}";
             if (!string.IsNullOrWhiteSpace(task.Action)) meta += $"  |  action: {task.Action}";
             if (!string.IsNullOrWhiteSpace(task.Source)) meta += $"  |  {task.Source}";
             if (!string.IsNullOrWhiteSpace(task.Evidence))

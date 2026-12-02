@@ -13,10 +13,12 @@ namespace SmartRimMod
         private static readonly List<TaskEntry> _plannerTasks = new List<TaskEntry>();
         private static readonly List<TaskEntry> _playerTasks = new List<TaskEntry>();
         private static readonly Dictionary<string, string> _idempotencyKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        private static readonly List<JObject> _taskEvents = new List<JObject>();
         private static long _lastUpdateTick;
         private static long _plannerGeneration;
         private static string _planText = "";
         private static int _maxTasks = 50;
+        private static int _maxTaskEvents = 200;
 
         private static readonly HashSet<string> TerminalStates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -62,6 +64,10 @@ namespace SmartRimMod
             RpcRegistry.Register("tasks.player.add", PlayerAddTask);
             RpcRegistry.Register("tasks.player.update", PlayerUpdateTask);
             RpcRegistry.Register("tasks.player.list", PlayerListTasks);
+            RpcRegistry.Register("tasks.player.accept", PlayerAcceptTask);
+            RpcRegistry.Register("tasks.player.reject", PlayerRejectTask);
+            RpcRegistry.Register("tasks.player.dismiss", PlayerDismissTask);
+            RpcRegistry.Register("tasks.events.drain", DrainTaskEvents);
         }
 
         private static JObject PushPlannerTasks(JObject @params)
@@ -255,12 +261,14 @@ namespace SmartRimMod
                 if (t.TtlSeconds <= 0 || string.IsNullOrWhiteSpace(t.ExpiresAt)) continue;
                 if (DateTime.TryParse(t.ExpiresAt, null, DateTimeStyles.RoundtripKind, out var exp) && exp <= now)
                 {
+                    string previousState = t.State ?? "";
                     t.State = "expired";
                     t.Status = "expired";
                     t.Done = true;
                     if (string.IsNullOrWhiteSpace(t.ResolvedAt))
                         t.ResolvedAt = now.ToString("o");
                     t.UpdatedAt = now.ToString("o");
+                    RecordTaskEventLocked(t, "advice.expired", previousState, actor: "system");
                 }
             }
         }
@@ -423,6 +431,7 @@ namespace SmartRimMod
                     {
                         RememberIdempotencyKey(idempotencyKey!, entry.Id);
                     }
+                    RecordTaskEventLocked(entry, "advice.candidate", previousState: null, actor: "counselor");
                     _lastUpdateTick = tick;
                 }
                 return RpcRegistry.SuccessResponse(new JObject { ["added"] = true, ["task"] = TaskToJObject(entry) });
@@ -450,9 +459,25 @@ namespace SmartRimMod
                     if (task == null)
                         return RpcRegistry.ErrorResponse($"Player task not found: {id}");
 
+                    string previousState = task.State ?? "";
                     ApplyPatch(task, patchData);
                     task.UpdatedAt = DateTime.UtcNow.ToString("o");
-                    task.Done = IsTerminal(task.State) || IsTerminal(task.Status);
+                    task.Done = IsTerminal(task.State ?? "") || IsTerminal(task.Status ?? "");
+                    if (!string.Equals(previousState, task.State, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string eventType = task.State switch
+                        {
+                            "active" => "advice.activated",
+                            "dismissed" => "advice.dismissed",
+                            "resolved" => "advice.resolved",
+                            "expired" => "advice.expired",
+                            "verify_pending" => "advice.verify_pending",
+                            "unrelated" => "advice.unrelated",
+                            "candidate" => "advice.candidate",
+                            _ => "advice.state_changed"
+                        };
+                        RecordTaskEventLocked(task, eventType, previousState, actor: "rpc");
+                    }
                     _lastUpdateTick = tick;
                     return RpcRegistry.SuccessResponse(new JObject { ["updated"] = true, ["task"] = TaskToJObject(task) });
                 }
@@ -623,6 +648,143 @@ namespace SmartRimMod
                 var arr = new JArray(items.Select(TaskToJObject));
                 return RpcRegistry.SuccessResponse(new JObject { ["tasks"] = arr, ["count"] = arr.Count });
             }
+        }
+
+        private static void RecordTaskEventLocked(TaskEntry task, string eventType, string? previousState = null, string? actor = null)
+        {
+            var evt = new JObject
+            {
+                ["eventType"] = eventType,
+                ["adviceId"] = task.AdviceId ?? "",
+                ["taskId"] = task.Id ?? "",
+                ["timestamp"] = DateTime.UtcNow.ToString("o"),
+                ["state"] = task.State ?? "",
+                ["previousState"] = previousState ?? "",
+                ["actor"] = actor ?? "",
+                ["source"] = task.Source ?? "",
+                ["category"] = task.Category ?? "",
+                ["tier"] = task.Tier ?? "",
+                ["severity"] = "",
+                ["title"] = task.Title ?? "",
+                ["detail"] = task.Rationale ?? "",
+                ["reportedToTasklist"] = task.ReportedToTasklist,
+                ["rating"] = task.Rating ?? "",
+            };
+            _taskEvents.Add(evt);
+            if (_taskEvents.Count > _maxTaskEvents)
+                _taskEvents.RemoveRange(0, _taskEvents.Count - _maxTaskEvents);
+        }
+
+        private static JObject TransitionPlayerTask(string taskId, string newState, string actor, bool? reportedToTasklist = null)
+        {
+            if (string.IsNullOrWhiteSpace(taskId))
+                return RpcRegistry.ErrorResponse("Missing task id");
+            if (!AllowedPlayerStates.Contains(newState))
+                return RpcRegistry.ErrorResponse($"Invalid task state: {newState}");
+
+            var result = MainThreadQueue.Run(() =>
+            {
+                long tick = SafeGameTick();
+                lock (_lock)
+                {
+                    ExpirePlayerTasksLocked();
+                    var task = _playerTasks.FirstOrDefault(t => t.Id == taskId);
+                    if (task == null)
+                        return RpcRegistry.ErrorResponse($"Player task not found: {taskId}");
+
+                    string previousState = task.State ?? "";
+                    if (string.Equals(previousState, newState, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return RpcRegistry.SuccessResponse(new JObject
+                        {
+                            ["updated"] = false,
+                            ["idempotent"] = true,
+                            ["task"] = TaskToJObject(task)
+                        });
+                    }
+
+                    var patch = new PatchData { HasState = true, State = newState };
+                    if (reportedToTasklist.HasValue)
+                    {
+                        patch.ReportedToTasklist = reportedToTasklist.Value;
+                    }
+                    ApplyPatch(task, patch);
+                    task.UpdatedAt = DateTime.UtcNow.ToString("o");
+                    task.Done = IsTerminal(task.State ?? "") || IsTerminal(task.Status ?? "");
+
+                    string eventType = newState switch
+                    {
+                        "active" => "advice.activated",
+                        "dismissed" => "advice.dismissed",
+                        "rejected" => "advice.rejected",
+                        "resolved" => "advice.resolved",
+                        "expired" => "advice.expired",
+                        "verify_pending" => "advice.verify_pending",
+                        "unrelated" => "advice.unrelated",
+                        _ => "advice.state_changed"
+                    };
+                    if (newState == "active")
+                        task.ReportedToTasklist = true;
+
+                    RecordTaskEventLocked(task, eventType, previousState, actor);
+                    _lastUpdateTick = tick;
+                    return RpcRegistry.SuccessResponse(new JObject { ["updated"] = true, ["task"] = TaskToJObject(task) });
+                }
+            }, 10000);
+            return result as JObject ?? RpcRegistry.ErrorResponse("Main thread queue returned null");
+        }
+
+        private static JObject PlayerAcceptTask(JObject @params)
+        {
+            string? id = @params?["id"]?.ToString() ?? @params?["taskId"]?.ToString();
+            return TransitionPlayerTask(id ?? "", "active", "player", reportedToTasklist: true);
+        }
+
+        private static JObject PlayerRejectTask(JObject @params)
+        {
+            string? id = @params?["id"]?.ToString() ?? @params?["taskId"]?.ToString();
+            return TransitionPlayerTask(id ?? "", "dismissed", "player");
+        }
+
+        private static JObject PlayerDismissTask(JObject @params)
+        {
+            string? id = @params?["id"]?.ToString() ?? @params?["taskId"]?.ToString();
+            return TransitionPlayerTask(id ?? "", "dismissed", "player");
+        }
+
+        private static JObject DrainTaskEvents(JObject @params)
+        {
+            int max = TryGetInt(@params ?? new JObject(), "max") ?? 100;
+            if (max < 1) max = 1;
+            if (max > 500) max = 500;
+            lock (_lock)
+            {
+                int take = Math.Min(max, _taskEvents.Count);
+                var items = _taskEvents.Take(take).ToList();
+                if (take > 0)
+                    _taskEvents.RemoveRange(0, take);
+                return RpcRegistry.SuccessResponse(new JObject
+                {
+                    ["events"] = new JArray(items),
+                    ["count"] = items.Count,
+                    ["remaining"] = _taskEvents.Count
+                });
+            }
+        }
+
+        internal static void PlayerAcceptTaskRpc(string taskId)
+        {
+            TransitionPlayerTask(taskId, "active", "player", reportedToTasklist: true);
+        }
+
+        internal static void PlayerRejectTaskRpc(string taskId)
+        {
+            TransitionPlayerTask(taskId, "dismissed", "player");
+        }
+
+        internal static void PlayerDismissTaskRpc(string taskId)
+        {
+            TransitionPlayerTask(taskId, "dismissed", "player");
         }
 
         internal static List<TaskEntry> TasksForUi()

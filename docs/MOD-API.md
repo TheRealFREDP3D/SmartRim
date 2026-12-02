@@ -305,6 +305,18 @@ Params: `id` (or `taskId`) and `patch` (or task fields). Updates a player/counse
 
 Params: `state` (optional). Returns `{ "tasks": [...], "count": N }` for player/counselor tasks only.
 
+### `tasks.player.accept`
+
+Params: `id` (or `taskId`). Transitions a player/counselor task to `active`, sets `reportedToTasklist=true`, and records a lifecycle event. Returns `{ "updated": true, "task": {...} }`.
+
+### `tasks.player.reject` / `tasks.player.dismiss`
+
+Params: `id` (or `taskId`). Transitions a player/counselor task to `dismissed` and records a lifecycle event.
+
+### `tasks.events.drain`
+
+Params: `max` (int, optional, default 100). Drains and returns buffered task lifecycle events for Python ingestion: `{ "events": [...], "count": N, "remaining": N }`.
+
 ### `counselor.advice.history`
 
 Params: `limit` (int, default 50, max 100). Returns

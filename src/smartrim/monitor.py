@@ -1258,6 +1258,42 @@ class PollResult:
     proposed_evidence: set | None = None
 
 
+def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
+    """Drain mod task lifecycle events and persist them to lifecycle_log (best-effort)."""
+    try:
+        from smartrim import lifecycle_log
+        drain = getattr(client, "drain_task_events", None)
+        if drain is None:
+            return
+        payload = drain(100)
+        events = payload.get("events") if isinstance(payload, dict) else None
+        if not isinstance(events, list):
+            return
+        for evt in events:
+            if not isinstance(evt, dict):
+                continue
+            event_type = str(evt.get("eventType") or evt.get("event_type") or "advice.state_changed")
+            advice_id = str(evt.get("adviceId") or evt.get("advice_id") or evt.get("taskId") or evt.get("task_id") or "unknown")
+            state_name = str(evt.get("state") or "candidate")
+            lifecycle_log.log_event(
+                event_type=event_type,
+                advice_id=advice_id,
+                task_id=evt.get("taskId") or evt.get("task_id"),
+                run_id=config.resolve_run_id(),
+                state=state_name,
+                previous_state=evt.get("previousState") or evt.get("previous_state"),
+                actor=evt.get("actor"),
+                source=evt.get("source"),
+                category=evt.get("category"),
+                severity=evt.get("severity"),
+                title=evt.get("title"),
+                detail=evt.get("detail"),
+                reported_to=(["game_ui.tasklist"] if evt.get("reportedToTasklist") or evt.get("reported_to_tasklist") else []),
+            )
+    except Exception as e:
+        logger.debug("task lifecycle drain failed: %s", e)
+
+
 def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
     """Perform one monitoring iteration. Mutates and returns ``state``."""
     global RUN_ID
@@ -1283,6 +1319,7 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
             return state
 
         state.consecutive_errors = 0
+        _drain_task_lifecycle_events(client)
         status_now = client.call_tool("get_status")
         days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
         if run_length_reached(days_now) and not state.run_ended:
