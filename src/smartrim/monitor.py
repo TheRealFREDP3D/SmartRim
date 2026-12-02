@@ -908,7 +908,14 @@ def _create_advice_candidate(
             "createdAt": now.isoformat(),
             "updatedAt": now.isoformat(),
         }
-        return add(task)
+        result = add(task)
+        if isinstance(result, dict):
+            err = str(result.get("error") or "").lower()
+            if result.get("added") is False and ("already exists" in err or "idempotent" in err):
+                return result  # dedupe: candidate already present
+            if result.get("idempotent"):
+                return result
+        return result
     except Exception as e:
         logger.debug("candidate task create failed: %s", e)
         return None

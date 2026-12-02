@@ -101,3 +101,16 @@ def test_create_advice_candidate_skips_observe_only(monkeypatch):
     res = monitor._create_advice_candidate(client, advice_id="adv-3", title="x")
     assert res is None
     assert client.tasks == []
+
+
+def test_create_advice_candidate_dedupes_existing(monkeypatch):
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
+
+    class FakeAddDupClient:
+        def add_player_task(self, task):
+            return {"added": False, "error": f"Task already exists: {task['id']}"}
+
+    res = monitor._create_advice_candidate(FakeAddDupClient(), advice_id="adv-dup", title="x")
+    assert isinstance(res, dict)
+    assert res.get("added") is False
+    assert "already exists" in str(res.get("error")).lower()
