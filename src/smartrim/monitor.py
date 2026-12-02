@@ -853,8 +853,65 @@ def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
             auto_paused=False,
             advice_id=advice_id,
         )
+        top_action = response.recommendations[0].get("action", response.recommendations[0].get("tool", "Review advice")) if response.recommendations else "Review advice"
+        _create_advice_candidate(
+            client,
+            advice_id=advice_id,
+            title=top_action,
+            detail=response.reasoning or msg,
+            category="counselor",
+            severity="info",
+            source="counselor",
+            evidence={"day": day_label, "days_passed": days_now},
+        )
     except Exception as e:
         logger.error(f"counselor apply failed: {e}")
+
+
+def _create_advice_candidate(
+    client: SmartRimClient,
+    *,
+    advice_id: str,
+    title: str,
+    detail: str = "",
+    category: str = "other",
+    severity: str = "warning",
+    source: str = "counselor",
+    ttl_seconds: int = 180,
+    evidence: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Best-effort: create a yellow candidate task for player triage."""
+    if OBSERVE_ONLY:
+        return None
+    try:
+        add = getattr(client, "add_player_task", None)
+        if add is None:
+            return None
+        from datetime import UTC, datetime, timedelta
+
+        now = datetime.now(UTC)
+        task = {
+            "id": f"task-{advice_id}",
+            "adviceId": advice_id,
+            "title": (title or "Counselor advice")[:180],
+            "category": category,
+            "tier": "urgent" if severity == "urgent" else "normal",
+            "status": "candidate",
+            "state": "candidate",
+            "evidence": json.dumps(evidence, ensure_ascii=False) if isinstance(evidence, dict) else str(evidence or ""),
+            "action": "",
+            "rationale": (detail or "")[:500],
+            "source": source,
+            "ttlSeconds": max(0, int(ttl_seconds)),
+            "expiresAt": (now + timedelta(seconds=max(0, int(ttl_seconds)))).isoformat() if ttl_seconds > 0 else "",
+            "reportedToTasklist": False,
+            "createdAt": now.isoformat(),
+            "updatedAt": now.isoformat(),
+        }
+        return add(task)
+    except Exception as e:
+        logger.debug("candidate task create failed: %s", e)
+        return None
 
 
 def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
@@ -1482,6 +1539,16 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
                         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
                             pass
                     _say_visible(client, msg, advice_id=urgent_advice_id)
+                    _create_advice_candidate(
+                        client,
+                        advice_id=urgent_advice_id,
+                        title=(urgent[0].get("message", "Urgent alert") if urgent else "Urgent alert"),
+                        detail=msg,
+                        category=str(urgent[0].get("category", "urgent")) if urgent else "urgent",
+                        severity="urgent",
+                        source="monitor",
+                        evidence={"day": current_day, "alerts": [a.get("message") for a in urgent[:5]]},
+                    )
                 except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                     logger.error(f"say urgent error: {e}")
                 if adviser_acts(OBSERVE_ONLY):
