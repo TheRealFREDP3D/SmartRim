@@ -17,6 +17,8 @@ from smartrim.in_game_ui import InGameUI
 class FakePhase1Mod:
     """Minimal fake mod implementing the Phase 1 task contract."""
 
+    ALLOWED_STATES = frozenset({"candidate", "active", "verify_pending", "resolved", "unrelated", "dismissed", "expired"})
+
     def __init__(self):
         self.calls = []
         self.planner_tasks = []
@@ -48,6 +50,10 @@ class FakePhase1Mod:
         if tid in self.player_tasks:
             return {"added": False, "error": f"Task already exists: {tid}"}
         t = dict(task)
+        st = str(t.get("state") or "candidate")
+        if st not in self.ALLOWED_STATES:
+            return {"added": False, "error": f"Invalid task state: {st}"}
+        t["state"] = st
         self.player_tasks[tid] = t
         self.events.append({
             "eventType": "advice.candidate",
@@ -64,12 +70,27 @@ class FakePhase1Mod:
         self.calls.append({"method": "tasks.player.update", "id": task_id, "patch": dict(patch)})
         if task_id not in self.player_tasks:
             return {"updated": False, "error": f"Player task not found: {task_id}"}
+        if "state" in patch:
+            st = str(patch.get("state") or "")
+            if st not in self.ALLOWED_STATES:
+                return {"updated": False, "error": f"Invalid task state: {st}"}
         self.player_tasks[task_id].update(patch)
         return {"updated": True, "task": dict(self.player_tasks[task_id])}
 
     def list_player_tasks(self, state=None):
         items = [dict(t) for t in self.player_tasks.values() if state is None or t.get("state") == state]
         return {"tasks": items, "count": len(items)}
+
+    def clear_tasks(self, scope="all"):
+        self.calls.append({"method": "tasks.clear", "scope": scope})
+        if scope not in {"all", "planner", "player"}:
+            return {"cleared": False, "error": "Invalid scope. Must be all, planner, or player"}
+        if scope in {"all", "planner"}:
+            self.planner_tasks = []
+            self.plan = ""
+        if scope in {"all", "player"}:
+            self.player_tasks = {}
+        return {"cleared": True, "scope": scope}
 
     def accept_player_task(self, task_id):
         self.calls.append({"method": "tasks.player.accept", "id": task_id})
@@ -236,3 +257,40 @@ def test_snapshot_diff_candidates_create_and_cooldown(monkeypatch):
     # Cooldown prevents immediate duplicates
     created2 = monitor._create_snapshot_diff_candidates(mod, prev, curr, day_label="3rd of Aprimay", state=state)
     assert created2 == 0
+
+def test_invalid_scope_and_state_contract():
+    mod = FakePhase1Mod()
+    mod.player_tasks["p1"] = {"id": "p1", "state": "candidate", "title": "t"}
+    mod.planner_tasks = [{"id": "pl1", "title": "plan"}]
+
+    bad_scope = mod.clear_tasks("bogus")
+    assert bad_scope["cleared"] is False
+    assert "invalid scope" in bad_scope["error"].lower()
+
+    planner_only = mod.clear_tasks("planner")
+    assert planner_only == {"cleared": True, "scope": "planner"}
+    assert mod.player_tasks["p1"]["id"] == "p1"
+    assert mod.planner_tasks == []
+
+    bad_add = mod.add_player_task({"id": "p2", "title": "x", "state": "bogus"})
+    assert bad_add["added"] is False
+    assert "invalid task state" in bad_add["error"].lower()
+
+    bad_update = mod.update_player_task("p1", {"state": "bogus"})
+    assert bad_update["updated"] is False
+    assert "invalid task state" in bad_update["error"].lower()
+
+
+def test_tasks_get_merged_shape_contract():
+    mod = FakePhase1Mod()
+    mod.player_tasks["p1"] = {"id": "p1", "title": "Player", "state": "active"}
+    mod.planner_tasks = [{"id": "pl1", "title": "Planner", "status": "open"}]
+    mod.plan = "Plan text"
+
+    got = mod.get_tasks()
+    assert got["count"] == 2
+    assert got["plannerCount"] == 1
+    assert got["playerCount"] == 1
+    assert got["plan"] == "Plan text"
+    ids = {t["id"] for t in got["tasks"]}
+    assert ids == {"p1", "pl1"}
