@@ -921,6 +921,52 @@ def _create_advice_candidate(
         return None
 
 
+def _create_planner_candidates(client: SmartRimClient, board, *, day_label: str | None = None, limit: int = 2) -> int:
+    """Create yellow counselor candidates for top open planner advice tasks.
+
+    Dedupe is by deterministic task ID (`task-plan-{task.id}`) so repeated polls
+    do not spam. Only advice-like/open tasks are surfaced; executed tasks are skipped.
+    """
+    if OBSERVE_ONLY or _tasks is None:
+        return 0
+    created = 0
+    try:
+        ranked = _tasks.rank(board, limit=max(limit * 3, limit))
+    except Exception:
+        ranked = list(board)[: max(limit * 3, limit)]
+    for task in ranked:
+        if created >= limit:
+            break
+        try:
+            status = str(getattr(task, "status", "") or "")
+            executed = bool(getattr(task, "executed", False))
+            if status != "open" or executed:
+                continue
+            task_id = str(getattr(task, "id", "") or "")
+            title = str(getattr(task, "title", "") or "").strip()
+            if not task_id or not title:
+                continue
+            advice_id = f"plan-{task_id}"
+            evidence = getattr(task, "evidence", "") or ""
+            rationale = str(getattr(task, "rationale", "") or "")
+            detail = rationale or evidence or "Planner suggestion"
+            res = _create_advice_candidate(
+                client,
+                advice_id=advice_id,
+                title=title,
+                detail=detail,
+                category=str(getattr(task, "category", "other") or "other"),
+                severity="urgent" if str(getattr(task, "tier", "")).lower() == "urgent" else "warning",
+                source="planner",
+                evidence={"day": day_label, "task_id": task_id, "action": str(getattr(task, "action", "") or ""), "evidence": evidence},
+            )
+            if isinstance(res, dict) and res.get("added") is True:
+                created += 1
+        except Exception as e:
+            logger.debug("planner candidate create failed: %s", e)
+    return created
+
+
 def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
                  advice_id: str | None = None) -> dict[str, Any]:
     """Send an in-game message without changing player-controlled game speed.
@@ -1192,6 +1238,12 @@ def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_
             client.push_tasks(task_dicts, plan=_tasks.plan_text(board))
         except Exception:
             pass
+    # Surface top planner advice as yellow candidates for player triage (deduped).
+    try:
+        _create_planner_candidates(client, board, day_label=day_label, limit=2)
+    except Exception as e:
+        logger.debug("planner candidate surfacing failed: %s", e)
+
     # Phase 5: a gap with no action has no capability, so ask for one - off the
     # loop, once per gap, and never for a gap we already have a proposal for.
     if _capability_store is not None:

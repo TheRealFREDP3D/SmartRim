@@ -186,3 +186,35 @@ def test_candidate_creation_is_deduped(monkeypatch):
     assert first.get("added") is True
     assert second.get("added") is False
     assert len(mod.player_tasks) == 1
+
+class FakeTask:
+    def __init__(self, id, title, status="open", executed=False, category="food", tier="normal", evidence="", action="", rationale=""):
+        self.id = id
+        self.title = title
+        self.status = status
+        self.executed = executed
+        self.category = category
+        self.tier = tier
+        self.evidence = evidence
+        self.action = action
+        self.rationale = rationale
+
+
+def test_create_planner_candidates_dedupes_and_skips_executed(monkeypatch):
+    monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
+    monkeypatch.setattr(monitor, "_tasks", type("T", (), {"rank": staticmethod(lambda board, limit=5: board[:limit])})())
+    mod = FakePhase1Mod()
+    board = [
+        FakeTask("t1", "Build farm", status="open", executed=False, category="food"),
+        FakeTask("t2", "Build beds", status="open", executed=True, category="rest"),
+        FakeTask("t3", "Fix power", status="resolved", executed=False, category="power"),
+    ]
+
+    created = monitor._create_planner_candidates(mod, board, day_label="1st of Aprimay", limit=2)
+    assert created == 1
+    assert "task-plan-t1" in mod.player_tasks
+    assert "task-plan-t2" not in mod.player_tasks
+    assert "task-plan-t3" not in mod.player_tasks
+
+    created2 = monitor._create_planner_candidates(mod, board, day_label="1st of Aprimay", limit=2)
+    assert created2 == 0
