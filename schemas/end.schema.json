@@ -14,7 +14,7 @@
     "created_by": { "type": ["string", "null"], "description": "smartrim.monitor | smartrim.runmarker | (absent on markers written before 2026-11-06)" },
     "arm": { "type": ["string", "null"], "enum": ["on", "off", "reflex", null] },
     "observe_only": { "type": ["boolean", "null"] },
-    "run_days": { "type": ["integer", "null"], "minimum": 1 },
+    "run_days": { "type": ["integer", "null"], "minimum": 0, "description": "0 disables the time limit (survival-until-death/manual stop)." },
     "days_passed": { "type": ["integer", "null"], "minimum": 0 },
     "stop_reason": {
       "type": "string",
@@ -49,7 +49,7 @@
       "properties": {
         "storyteller": { "type": ["string", "null"] },
         "difficulty": { "type": ["string", "null"] },
-        "run_days": { "type": ["integer", "null"], "minimum": 1 }
+        "run_days": { "type": ["integer", "null"], "minimum": 0, "description": "0 disables the time limit (survival-until-death/manual stop)." }
       },
       "additionalProperties": false
     },

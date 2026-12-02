@@ -298,7 +298,7 @@ def test_advice_requires_core_fields():
         (("days_passed",), -1),
         (("urgent_alerts",), True),
         (("biome_source",), "player"),
-        (("protocol", "run_days"), 0),
+        (("protocol", "run_days"), -1),
         (("protocol", "scenario"), "Crashlanded"),
         (("ended_at",), "yesterday"),
     ],

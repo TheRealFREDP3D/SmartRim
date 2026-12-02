@@ -31,10 +31,18 @@ def normalize(value):
 
 
 def protocol_fingerprint(*, storyteller=None, difficulty=None, run_days=None) -> dict:
+    normalized_run_days = None
+    if run_days is not None:
+        try:
+            normalized_run_days = int(run_days)
+        except (TypeError, ValueError):
+            normalized_run_days = None
+        if normalized_run_days is not None and normalized_run_days < 0:
+            normalized_run_days = 0
     return {
         "storyteller": storyteller,
         "difficulty": difficulty,
-        "run_days": int(run_days) if run_days is not None else None,
+        "run_days": normalized_run_days,
     }
 
 

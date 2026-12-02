@@ -151,6 +151,17 @@ def test_close_run_rejects_definitive_reasons():
         runmarker.close_run("run-904-adv", stop_reason="run_length")
 
 
+def test_close_run_normalizes_negative_run_days(monkeypatch):
+    _make_run("run-907-adv", days_passed=3)
+    monkeypatch.setattr(config, "RUN_DAYS", -5)
+    path = runmarker.close_run("run-907-adv", stop_reason="manual_close")
+    marker = json.load(open(path, encoding="utf-8"))
+    assert marker["protocol"]["run_days"] == 0
+    from smartrim.schema_validation import validate_end
+
+    validate_end(marker)
+
+
 def test_find_unfinished_and_sweep():
     _make_run("run-910-adv", days_passed=3)
     _make_run("run-911-adv", days_passed=4, finished=True)

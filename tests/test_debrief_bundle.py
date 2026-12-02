@@ -302,6 +302,48 @@ class TestWikiExcerpts(unittest.TestCase):
         text = open(bundle, encoding="utf-8").read()
         self.assertIn("- Curated fact (wiki:Food)", text)
 
+    def test_outcome_distinguishes_expected_survival_colony_death(self):
+        from smartrim import config
+
+        run_id = "t-survival-death"
+        run_dir = config.run_dir(run_id)
+        os.makedirs(run_dir, exist_ok=True)
+        with open(os.path.join(run_dir, "end.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "run_id": run_id,
+                "stop_reason": "colony_death",
+                "days_passed": 42,
+                "run_days": 0,
+                "protocol": {"storyteller": "Cassandra Classic", "difficulty": "Adventure story", "run_days": 0},
+                "urgent_alerts": 1,
+                "auto_pauses": 0,
+            }, f)
+        bundle, _ = build_bundle(self.snaps, self.debs, run_id, advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("expected survival-run ending", text)
+        self.assertNotIn("run ended early: colony_death", text)
+
+    def test_outcome_marks_colony_death_early_for_limited_run(self):
+        from smartrim import config
+
+        run_id = "t-limited-death"
+        run_dir = config.run_dir(run_id)
+        os.makedirs(run_dir, exist_ok=True)
+        with open(os.path.join(run_dir, "end.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "run_id": run_id,
+                "stop_reason": "colony_death",
+                "days_passed": 5,
+                "run_days": 11,
+                "protocol": {"storyteller": "Cassandra Classic", "difficulty": "Adventure story", "run_days": 11},
+                "urgent_alerts": 1,
+                "auto_pauses": 0,
+            }, f)
+        bundle, _ = build_bundle(self.snaps, self.debs, run_id, advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        self.assertIn("run ended early: colony_death", text)
+        self.assertNotIn("expected survival-run ending", text)
+
 
 if __name__ == "__main__":
     unittest.main()
