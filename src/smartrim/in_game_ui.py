@@ -104,6 +104,14 @@ class InGameUI:
                 raise
             return None
 
+    def dismiss_player_task(self, task_id: str) -> dict[str, Any] | None:
+        try:
+            return self.mod.dismiss_player_task(task_id)
+        except ModError as e:
+            if "unsupported" in str(e).lower():
+                raise
+            return None
+
     def drain_task_events(self, max_events: int = 100) -> dict[str, Any] | None:
         try:
             return self.mod.drain_task_events(max_events)
