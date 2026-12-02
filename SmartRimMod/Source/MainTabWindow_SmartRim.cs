@@ -265,14 +265,14 @@ namespace SmartRimMod
 
                     // Title
                     Text.Font = GameFont.Medium;
-                    Rect titleRect = new Rect(rect.x, y, rect.width, 24f);
+                    Rect titleRect = new Rect(rect.x, y, rect.width, 30f);
                     Widgets.Label(titleRect, "Colony Overview");
-                    y += 28f;
+                    y += 34f;
 
                     // Metrics row
                     Text.Font = GameFont.Small;
                     float boxWidth = (rect.width - 20f) / 6f;
-                    float boxHeight = 36f;
+                    float boxHeight = 44f;
                     DrawMetricBox(new Rect(rect.x, y, boxWidth, boxHeight), "Colonists", colonists?["total"]?.ToString() ?? "?", GetResourceColor((int?)colonists?["total"], 1, 3));
                     DrawMetricBox(new Rect(rect.x + boxWidth + 4f, y, boxWidth, boxHeight), "Downed", colonists?["downed"]?.ToString() ?? "0", colonists?["downed"]?.ToString() == "0" ? Color.green : Color.red);
                     DrawMetricBox(new Rect(rect.x + (boxWidth + 4f) * 2, y, boxWidth, boxHeight), "Avg Mood", colonists?["avgMood"] != null ? $"{(float)colonists["avgMood"]:P0}" : "?", GetMoodColor((float?)colonists?["avgMood"]));
@@ -329,9 +329,9 @@ namespace SmartRimMod
                 {
                     // Title
                     Text.Font = GameFont.Medium;
-                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                     Widgets.Label(titleRect, $"Colonists ({pawnsArray.Count})");
-                    float y = rect.y + 28f;
+                    float y = rect.y + 34f;
 
                     // Scrollable area
                     float contentHeight = pawnsArray.Count * 110f;
@@ -435,9 +435,9 @@ namespace SmartRimMod
                 if (_cachedAlerts != null && _cachedAlerts["activeAlerts"] is JArray alertsArray)
                 {
                     Text.Font = GameFont.Medium;
-                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                     Widgets.Label(titleRect, $"Active Alerts ({alertsArray.Count})");
-                    float y = rect.y + 28f;
+                    float y = rect.y + 34f;
 
                     float contentHeight = alertsArray.Count * 30f;
                     Rect viewRect = new Rect(0f, 0f, rect.width - 16f, contentHeight);
@@ -500,9 +500,9 @@ namespace SmartRimMod
                 if (_cachedResources != null && _cachedResources["resources"] is JArray resourcesArray)
                 {
                     Text.Font = GameFont.Medium;
-                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                     Widgets.Label(titleRect, "Resources");
-                    float y = rect.y + 28f;
+                    float y = rect.y + 34f;
 
                     var important = new HashSet<string> { "steel", "plasteel", "wood", "component", "advanced component", "gold", "silver", "uranium", "neutroamine",
                         "medicine", "herbal medicine", "glitterworld medicine",
@@ -584,9 +584,9 @@ namespace SmartRimMod
                     var available = _cachedResearch["available"] as JArray;
 
                     Text.Font = GameFont.Medium;
-                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                    Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                     Widgets.Label(titleRect, "Research");
-                    float y = rect.y + 28f;
+                    float y = rect.y + 34f;
 
                     if (current != null)
                     {
@@ -694,9 +694,9 @@ namespace SmartRimMod
                 EnsurePower();
 
                 Text.Font = GameFont.Medium;
-                Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                 Widgets.Label(titleRect, "Defense & Power");
-                float y = rect.y + 28f;
+                float y = rect.y + 34f;
 
                 int threats = _cachedSummary?["threats"]?.Value<int>() ?? 0;
                 Text.Font = GameFont.Small;
@@ -750,16 +750,16 @@ namespace SmartRimMod
             try
             {
                 Text.Font = GameFont.Medium;
-                Rect titleRect = new Rect(rect.x, rect.y, rect.width - 160f, 24f);
+                Rect titleRect = new Rect(rect.x, rect.y, rect.width - 160f, 30f);
                 Widgets.Label(titleRect, "Advice History");
 
                 GUI.color = new Color(0.2f, 0.5f, 0.7f, 0.9f);
-                Rect openBtn = new Rect(rect.xMax - 150f, rect.y, 150f, 24f);
+                Rect openBtn = new Rect(rect.xMax - 150f, rect.y, 150f, 28f);
                 if (Widgets.ButtonText(openBtn, "Open Advice Window"))
                     Window_CounselorAdvice.OpenWindow();
                 GUI.color = Color.white;
 
-                float y = rect.y + 30f;
+                float y = rect.y + 34f;
 
                 var history = CounselorMethods.AdviceHistoryForUi();
                 if (history.Count == 0)
@@ -827,11 +827,11 @@ namespace SmartRimMod
                 long lastTick = TaskMethods.LastUpdateTickForUi();
 
                 Text.Font = GameFont.Medium;
-                Rect titleRect = new Rect(rect.x, rect.y, rect.width, 24f);
+                Rect titleRect = new Rect(rect.x, rect.y, rect.width, 30f);
                 int open = tasks.Count(t => !t.Done);
                 int done = tasks.Count(t => t.Done);
                 Widgets.Label(titleRect, $"Task Board ({open} open, {done} done)");
-                float y = rect.y + 28f;
+                float y = rect.y + 34f;
 
                 // Plan text summary
                 if (!string.IsNullOrWhiteSpace(planText))
@@ -971,12 +971,12 @@ namespace SmartRimMod
             DrawRectFast(rect, new Color(0.12f, 0.12f, 0.15f));
             DrawRectOutline(rect, new Color(0.25f, 0.25f, 0.3f));
 
-            Rect labelRect = new Rect(rect.x + 4f, rect.y + 3f, rect.width - 8f, 14f);
+            Rect labelRect = new Rect(rect.x + 4f, rect.y + 4f, rect.width - 8f, 16f);
             Text.Font = GameFont.Tiny;
-            GUI.color = new Color(0.8f, 0.8f, 0.8f);
+            GUI.color = new Color(0.85f, 0.85f, 0.85f);
             Widgets.Label(labelRect, label);
 
-            Rect valueRect = new Rect(rect.x + 4f, rect.y + 16f, rect.width - 8f, rect.height - 18f);
+            Rect valueRect = new Rect(rect.x + 4f, rect.y + 22f, rect.width - 8f, Mathf.Max(18f, rect.height - 26f));
             GUI.color = valueColor;
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.MiddleCenter;
