@@ -197,6 +197,18 @@ class SmartRimClient:
             params["state"] = state
         return self._rpc("tasks.player.list", params)
 
+    def accept_player_task(self, task_id: str) -> dict[str, Any]:
+        return self._rpc("tasks.player.accept", {"id": task_id})
+
+    def reject_player_task(self, task_id: str) -> dict[str, Any]:
+        return self._rpc("tasks.player.reject", {"id": task_id})
+
+    def dismiss_player_task(self, task_id: str) -> dict[str, Any]:
+        return self._rpc("tasks.player.dismiss", {"id": task_id})
+
+    def drain_task_events(self, max_events: int = 100) -> dict[str, Any]:
+        return self._rpc("tasks.events.drain", {"max": max_events})
+
     @staticmethod
     def _percent(value: Any) -> Any:
         try:

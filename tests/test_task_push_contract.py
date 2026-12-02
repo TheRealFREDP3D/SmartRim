@@ -42,6 +42,32 @@ class FakeMod:
         items = [dict(t) for t in self.player_tasks.values() if state is None or t.get("state") == state]
         return {"tasks": items, "count": len(items)}
 
+    def accept_player_task(self, task_id):
+        self.calls.append({"method": "tasks.player.accept", "id": task_id})
+        if task_id in self.player_tasks:
+            self.player_tasks[task_id]["state"] = "active"
+            self.player_tasks[task_id]["reportedToTasklist"] = True
+            return {"updated": True, "task": dict(self.player_tasks[task_id])}
+        return {"updated": False, "error": "not found"}
+
+    def reject_player_task(self, task_id):
+        self.calls.append({"method": "tasks.player.reject", "id": task_id})
+        if task_id in self.player_tasks:
+            self.player_tasks[task_id]["state"] = "dismissed"
+            return {"updated": True, "task": dict(self.player_tasks[task_id])}
+        return {"updated": False, "error": "not found"}
+
+    def dismiss_player_task(self, task_id):
+        self.calls.append({"method": "tasks.player.dismiss", "id": task_id})
+        if task_id in self.player_tasks:
+            self.player_tasks[task_id]["state"] = "dismissed"
+            return {"updated": True, "task": dict(self.player_tasks[task_id])}
+        return {"updated": False, "error": "not found"}
+
+    def drain_task_events(self, max_events=100):
+        self.calls.append({"method": "tasks.events.drain", "max": max_events})
+        return {"events": [], "count": 0, "remaining": 0}
+
     def show_message(self, message, msg_type="info"):
         self.calls.append({"method": "show_message", "message": message, "type": msg_type})
         return True
@@ -96,4 +122,27 @@ def test_in_game_ui_player_task_wrappers_forward_args():
         {"method": "tasks.player.update", "id": "p1", "patch": {"state": "active"}},
         {"method": "tasks.player.list", "state": "candidate"},
         {"method": "tasks.player.list", "state": "active"},
+    ]
+
+def test_in_game_ui_player_task_transition_and_drain_wrappers():
+    mod = FakeMod()
+    ui = InGameUI(mod)
+    mod.player_tasks["p1"] = {"id": "p1", "title": "Build wall", "state": "candidate", "adviceId": "adv-1"}
+
+    accepted = ui.accept_player_task("p1")
+    assert accepted["updated"] is True
+    assert accepted["task"]["state"] == "active"
+    assert accepted["task"]["reportedToTasklist"] is True
+
+    rejected = ui.reject_player_task("p1")
+    assert rejected["updated"] is True
+    assert rejected["task"]["state"] == "dismissed"
+
+    drained = ui.drain_task_events(50)
+    assert drained == {"events": [], "count": 0, "remaining": 0}
+
+    assert mod.calls == [
+        {"method": "tasks.player.accept", "id": "p1"},
+        {"method": "tasks.player.reject", "id": "p1"},
+        {"method": "tasks.events.drain", "max": 50},
     ]

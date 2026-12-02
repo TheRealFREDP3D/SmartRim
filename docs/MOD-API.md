@@ -85,7 +85,8 @@ listed in `READ_METHODS`; write methods are attempted once.
 | Counselor | `counselor.mode.get`, `counselor.mode.set` | Read or set `off`, `counselor`, or `full_auto` |
 | Counselor | `counselor.advice.push`, `counselor.advice.get`, `counselor.advice.history` | Push advice with a stable `adviceId`, read latest, or read recent advice history for the continuous Advice Window |
 | Counselor | `counselor.feedback`, `counselor.feedback.get` | Record or read `helpful`/`harmful`/`neutral` feedback (legacy) or v0.5.0 fact-check ratings where supported |
-| Tasks | `tasks.push`, `tasks.get`, `tasks.clear` | Push/read/clear the **planner** task board shown in the mod Tasks tab (Phase 0: replace-all planner snapshot; Phase 1 will make player tasks safe) |
+| Tasks | `tasks.push`, `tasks.push_planner`, `tasks.get`, `tasks.clear` | Push/read/clear planner tasks. Planner pushes replace the planner stream only; player/counselor tasks persist in the unified merged view. |
+| Tasks | `tasks.player.add`, `tasks.player.update`, `tasks.player.list`, `tasks.player.accept`, `tasks.player.reject`, `tasks.player.dismiss`, `tasks.events.drain` | Player/counselor task lifecycle: create/list/update, accept/reject/dismiss, and drain lifecycle events for Python ingestion. |
 | UI | `ui.show_message`, `ui.select_pawn`, `ui.highlight_thing` | Display messages and direct in-game attention |
 | Reflex | `reflex.alert`, `reflex.status` | Push a reflex alert or read reflex status |
 | Full-auto | `counselor.execute_plan`, `counselor.soft_limits` | Execute a bounded plan or inspect soft limits |
@@ -304,6 +305,18 @@ Params: `id` (or `taskId`) and `patch` (or task fields). Updates a player/counse
 ### `tasks.player.list`
 
 Params: `state` (optional). Returns `{ "tasks": [...], "count": N }` for player/counselor tasks only.
+
+### `tasks.player.accept`
+
+Params: `id` (or `taskId`). Transitions a player/counselor task to `active`, sets `reportedToTasklist=true`, and records a lifecycle event. Returns `{ "updated": true, "task": {...} }`.
+
+### `tasks.player.reject` / `tasks.player.dismiss`
+
+Params: `id` (or `taskId`). Transitions a player/counselor task to `dismissed` and records a lifecycle event.
+
+### `tasks.events.drain`
+
+Params: `max` (int, optional, default 100). Drains and returns buffered task lifecycle events for Python ingestion: `{ "events": [...], "count": N, "remaining": N }`.
 
 ### `counselor.advice.history`
 

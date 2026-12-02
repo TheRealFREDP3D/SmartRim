@@ -313,6 +313,34 @@ class ModClient:
         self._raise_if_unsupported_rpc("tasks.player.list", resp)
         return None
 
+    def accept_player_task(self, task_id: str) -> dict[str, Any] | None:
+        resp = self.call("tasks.player.accept", {"id": task_id})
+        if resp.get("ok"):
+            return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.accept", resp)
+        return None
+
+    def reject_player_task(self, task_id: str) -> dict[str, Any] | None:
+        resp = self.call("tasks.player.reject", {"id": task_id})
+        if resp.get("ok"):
+            return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.reject", resp)
+        return None
+
+    def dismiss_player_task(self, task_id: str) -> dict[str, Any] | None:
+        resp = self.call("tasks.player.dismiss", {"id": task_id})
+        if resp.get("ok"):
+            return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.dismiss", resp)
+        return None
+
+    def drain_task_events(self, max_events: int = 100) -> dict[str, Any] | None:
+        resp = self.call("tasks.events.drain", {"max": max_events})
+        if resp.get("ok"):
+            return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.events.drain", resp)
+        return None
+
     def record_feedback(self, advice_id: str, rating: str) -> bool:
         """Record player feedback (helpful/harmful/neutral) for advice."""
         resp = self.call("counselor.feedback", {"adviceId": advice_id, "rating": rating})

@@ -31,8 +31,8 @@
     "severity": { "type": "string", "enum": ["info", "warning", "urgent", "critical"] },
     "status": {
       "type": "string",
-      "enum": ["open", "applied", "dismissed", "helped", "failed", "expired"],
-      "description": "open = given but not acted on; applied = acted on; helped/failed = outcome recorded; expired = no longer relevant"
+      "enum": ["open", "candidate", "active", "verify_pending", "applied", "dismissed", "helped", "failed", "resolved", "unrelated", "expired"],
+      "description": "Lifecycle status. open/candidate = pending; active/applied = accepted/acted; verify_pending = awaiting fact-check; helped/failed/resolved/unrelated = outcome recorded; dismissed/expired = closed without completion."
     },
     "outcome_note": { "type": ["string", "null"] },
     "situation": { "type": "string", "description": "2-4 sentence summary of the colony state" },

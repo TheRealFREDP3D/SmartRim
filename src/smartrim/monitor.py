@@ -884,8 +884,206 @@ def _apply_counselor_llm(client: SmartRimClient, future, day_label, status_now):
             auto_paused=False,
             advice_id=advice_id,
         )
+        top_action = response.recommendations[0].get("action", response.recommendations[0].get("tool", "Review advice")) if response.recommendations else "Review advice"
+        _create_advice_candidate(
+            client,
+            advice_id=advice_id,
+            title=top_action,
+            detail=response.reasoning or msg,
+            category="counselor",
+            severity="info",
+            source="counselor",
+            evidence={"day": day_label, "days_passed": days_now},
+        )
     except Exception as e:
         logger.error(f"counselor apply failed: {e}")
+
+
+def _create_advice_candidate(
+    client: SmartRimClient,
+    *,
+    advice_id: str,
+    title: str,
+    detail: str = "",
+    category: str = "other",
+    severity: str = "warning",
+    source: str = "counselor",
+    ttl_seconds: int = 180,
+    evidence: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Best-effort: create a yellow candidate task for player triage."""
+    if OBSERVE_ONLY:
+        return None
+    try:
+        add = getattr(client, "add_player_task", None)
+        if add is None:
+            return None
+        from datetime import UTC, datetime, timedelta
+
+        now = datetime.now(UTC)
+        task = {
+            "id": f"task-{advice_id}",
+            "adviceId": advice_id,
+            "title": (title or "Counselor advice")[:180],
+            "category": category,
+            "tier": "urgent" if severity == "urgent" else "normal",
+            "status": "candidate",
+            "state": "candidate",
+            "evidence": json.dumps(evidence, ensure_ascii=False) if isinstance(evidence, dict) else str(evidence or ""),
+            "action": "",
+            "rationale": (detail or "")[:500],
+            "source": source,
+            "ttlSeconds": max(0, int(ttl_seconds)),
+            "expiresAt": (now + timedelta(seconds=max(0, int(ttl_seconds)))).isoformat() if ttl_seconds > 0 else "",
+            "reportedToTasklist": False,
+            "createdAt": now.isoformat(),
+            "updatedAt": now.isoformat(),
+        }
+        result = add(task)
+        if isinstance(result, dict):
+            err = str(result.get("error") or "").lower()
+            if result.get("added") is False and ("already exists" in err or "idempotent" in err):
+                return result  # dedupe: candidate already present
+            if result.get("idempotent"):
+                return result
+        return result
+    except Exception as e:
+        logger.debug("candidate task create failed: %s", e)
+        return None
+
+
+def _create_planner_candidates(client: SmartRimClient, board, *, day_label: str | None = None, limit: int = 2) -> int:
+    """Create yellow counselor candidates for top open planner advice tasks.
+
+    Dedupe is by deterministic task ID (`task-plan-{task.id}`) so repeated polls
+    do not spam. Only advice-like/open tasks are surfaced; executed tasks are skipped.
+    """
+    if OBSERVE_ONLY or _tasks is None:
+        return 0
+    created = 0
+    try:
+        ranked = _tasks.rank(board, limit=max(limit * 3, limit))
+    except Exception:
+        ranked = list(board)[: max(limit * 3, limit)]
+    for task in ranked:
+        if created >= limit:
+            break
+        try:
+            status = str(getattr(task, "status", "") or "")
+            executed = bool(getattr(task, "executed", False))
+            if status != "open" or executed:
+                continue
+            task_id = str(getattr(task, "id", "") or "")
+            title = str(getattr(task, "title", "") or "").strip()
+            if not task_id or not title:
+                continue
+            advice_id = f"plan-{task_id}"
+            evidence = getattr(task, "evidence", "") or ""
+            rationale = str(getattr(task, "rationale", "") or "")
+            detail = rationale or evidence or "Planner suggestion"
+            res = _create_advice_candidate(
+                client,
+                advice_id=advice_id,
+                title=title,
+                detail=detail,
+                category=str(getattr(task, "category", "other") or "other"),
+                severity="urgent" if str(getattr(task, "tier", "")).lower() == "urgent" else "warning",
+                source="planner",
+                evidence={"day": day_label, "task_id": task_id, "action": str(getattr(task, "action", "") or ""), "evidence": evidence},
+            )
+            if isinstance(res, dict) and res.get("added") is True:
+                created += 1
+        except Exception as e:
+            logger.debug("planner candidate create failed: %s", e)
+    return created
+
+
+def _create_snapshot_diff_candidates(
+    client: SmartRimClient,
+    prev: dict[str, Any] | None,
+    curr: dict[str, Any] | None,
+    *,
+    day_label: str | None = None,
+    state: "PollResult | None" = None,
+) -> int:
+    """Generate low-noise yellow candidates from day-over-day snapshot diffs."""
+    if OBSERVE_ONLY or not isinstance(prev, dict) or not isinstance(curr, dict):
+        return 0
+    cooldowns = state.candidate_cooldowns if state is not None else None
+    if cooldowns is None and state is not None:
+        state.candidate_cooldowns = {}
+        cooldowns = state.candidate_cooldowns
+    now = time.monotonic()
+    cooldown_s = 1800.0
+
+    def _num(d, k):
+        v = d.get(k)
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    signals: list[dict[str, Any]] = []
+    prev_food = _num(prev, "food_days")
+    curr_food = _num(curr, "food_days")
+    if prev_food is not None and curr_food is not None and (prev_food - curr_food) >= 1.0 and curr_food <= 5.0:
+        signals.append({
+            "key": "food_drop",
+            "title": f"Food runway dropped to {curr_food:.1f} days",
+            "detail": f"Food runway fell from {prev_food:.1f}d to {curr_food:.1f}d. Check meals/cooking/farming.",
+            "category": "food",
+            "severity": "urgent" if curr_food < 2.0 else "warning",
+            "evidence": {"prev_food_days": prev_food, "curr_food_days": curr_food},
+        })
+
+    prev_col = _num(prev, "colonist_count")
+    curr_col = _num(curr, "colonist_count")
+    if prev_col is not None and curr_col is not None and curr_col < prev_col:
+        signals.append({
+            "key": "colonist_loss",
+            "title": f"Colonist count dropped to {int(curr_col)}",
+            "detail": f"Colonist count fell from {int(prev_col)} to {int(curr_col)}. Check injuries/deaths.",
+            "category": "health",
+            "severity": "urgent",
+            "evidence": {"prev_colonist_count": prev_col, "curr_colonist_count": curr_col},
+        })
+
+    prev_mood = _num(prev, "min_mood")
+    curr_mood = _num(curr, "min_mood")
+    if prev_mood is not None and curr_mood is not None and (prev_mood - curr_mood) >= 15.0 and curr_mood <= 35.0:
+        signals.append({
+            "key": "mood_crash",
+            "title": f"Minimum mood dropped to {curr_mood:.0f}%",
+            "detail": f"Minimum mood fell from {prev_mood:.0f}% to {curr_mood:.0f}%. Risk of breaks.",
+            "category": "mood",
+            "severity": "warning",
+            "evidence": {"prev_min_mood": prev_mood, "curr_min_mood": curr_mood},
+        })
+
+    created = 0
+    for sig in signals:
+        key = str(sig["key"])
+        if isinstance(cooldowns, dict):
+            last = cooldowns.get(key)
+            if last is not None and (now - last) < cooldown_s:
+                continue
+        advice_id = f"diff-{key}-{str(day_label or 'day').replace('/', '-').replace(' ', '_')}"
+        res = _create_advice_candidate(
+            client,
+            advice_id=advice_id,
+            title=sig["title"],
+            detail=sig["detail"],
+            category=sig["category"],
+            severity=sig["severity"],
+            source="monitor",
+            evidence={"day": day_label, **(sig.get("evidence") or {})},
+        )
+        if isinstance(res, dict) and res.get("added") is not False and not str(res.get("error") or ""):
+            if isinstance(cooldowns, dict):
+                cooldowns[key] = now
+            if res.get("added") is True:
+                created += 1
+    return created
 
 
 def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
@@ -1159,6 +1357,12 @@ def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_
             client.push_tasks(task_dicts, plan=_tasks.plan_text(board))
         except Exception:
             pass
+    # Surface top planner advice as yellow candidates for player triage (deduped).
+    try:
+        _create_planner_candidates(client, board, day_label=day_label, limit=2)
+    except Exception as e:
+        logger.debug("planner candidate surfacing failed: %s", e)
+
     # Phase 5: a gap with no action has no capability, so ask for one - off the
     # loop, once per gap, and never for a gap we already have a proposal for.
     if _capability_store is not None:
@@ -1287,6 +1491,58 @@ class PollResult:
     # Phase 5: gap evidence keys this process already asked for a capability
     # proposal about (the pending/ directory is the durable half of that).
     proposed_evidence: set | None = None
+    # Phase 1: snapshot-diff candidate generation (low-noise, cooldowned).
+    last_snapshot_summary: dict[str, Any] | None = None
+    candidate_cooldowns: dict[str, float] | None = None
+
+
+def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
+    """Drain mod task lifecycle events and persist them to lifecycle_log (best-effort)."""
+    try:
+        from smartrim import advice_log, lifecycle_log
+        drain = getattr(client, "drain_task_events", None)
+        if drain is None:
+            return
+        payload = drain(100)
+        events = payload.get("events") if isinstance(payload, dict) else None
+        if not isinstance(events, list):
+            return
+        for evt in events:
+            if not isinstance(evt, dict):
+                continue
+            event_type = str(evt.get("eventType") or evt.get("event_type") or "advice.state_changed")
+            advice_id = str(evt.get("adviceId") or evt.get("advice_id") or evt.get("taskId") or evt.get("task_id") or "unknown")
+            state_name = str(evt.get("state") or "candidate")
+            reported_to = ["debrief_metadata"]
+            if evt.get("reportedToTasklist") or evt.get("reported_to_tasklist"):
+                reported_to.append("game_ui.tasklist")
+            # Best-effort projection into advice_log for debrief metadata.
+            projected_advice = False
+            if advice_id and advice_id != "unknown":
+                try:
+                    if state_name in {"active", "resolved", "dismissed", "expired", "verify_pending", "unrelated"}:
+                        projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
+                except Exception:
+                    projected_advice = False
+            if projected_advice:
+                reported_to.append("advice_log")
+            lifecycle_log.log_event(
+                event_type=event_type,
+                advice_id=advice_id,
+                task_id=evt.get("taskId") or evt.get("task_id"),
+                run_id=config.resolve_run_id(),
+                state=state_name,
+                previous_state=evt.get("previousState") or evt.get("previous_state"),
+                actor=evt.get("actor"),
+                source=evt.get("source"),
+                category=evt.get("category"),
+                severity=evt.get("severity"),
+                title=evt.get("title"),
+                detail=evt.get("detail"),
+                reported_to=reported_to,
+            )
+    except Exception as e:
+        logger.debug("task lifecycle drain failed: %s", e)
 
 
 def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
@@ -1314,6 +1570,7 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
             return state
 
         state.consecutive_errors = 0
+        _drain_task_lifecycle_events(client)
         status_now = client.call_tool("get_status")
         days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
         if run_length_reached(days_now) and not state.run_ended:
@@ -1349,19 +1606,36 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
             logger.info(f"Snapshot written: {path}")
             state.snapshotted_day = current_day
             day_rolled = True
+            closed_summary = None
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    closed = json.load(fh)
+                closed_summary = closed.get("summary") if isinstance(closed, dict) else None
+            except (OSError, json.JSONDecodeError, ValueError, TypeError) as e:
+                logger.debug(f"snapshot read failed: {e}")
             if adviser_acts(OBSERVE_ONLY):
                 try:
                     from smartrim import outcomes
-                    with open(path, encoding="utf-8") as fh:
-                        closed = json.load(fh)
-                    outcomes.close_outcomes(closed.get("summary") or {}, run_id=RUN_ID)
+                    outcomes.close_outcomes(closed_summary or {}, run_id=RUN_ID)
                     if close_action_outcomes is not None:
                         try:
-                            close_action_outcomes(closed.get("summary") or {}, run_id=RUN_ID)
+                            close_action_outcomes(closed_summary or {}, run_id=RUN_ID)
                         except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
                             logger.error(f"reflex outcome close error: {e}")
                 except (OSError, json.JSONDecodeError, ValueError, TypeError, KeyError) as e:
                     logger.error(f"outcome close error: {e}")
+            try:
+                _create_snapshot_diff_candidates(
+                    client,
+                    state.last_snapshot_summary,
+                    closed_summary if isinstance(closed_summary, dict) else None,
+                    day_label=str(current_day),
+                    state=state,
+                )
+            except Exception as e:
+                logger.debug(f"snapshot-diff candidate error: {e}")
+            if isinstance(closed_summary, dict):
+                state.last_snapshot_summary = closed_summary
         if current_day is not None:
             state.last_day = current_day
 
@@ -1476,6 +1750,16 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
                         except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
                             pass
                     _say_visible(client, msg, advice_id=urgent_advice_id)
+                    _create_advice_candidate(
+                        client,
+                        advice_id=urgent_advice_id,
+                        title=(urgent[0].get("message", "Urgent alert") if urgent else "Urgent alert"),
+                        detail=msg,
+                        category=str(urgent[0].get("category", "urgent")) if urgent else "urgent",
+                        severity="urgent",
+                        source="monitor",
+                        evidence={"day": current_day, "alerts": [a.get("message") for a in urgent[:5]]},
+                    )
                 except (SmartRimError, OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError, RuntimeError) as e:
                     logger.error(f"say urgent error: {e}")
                 if adviser_acts(OBSERVE_ONLY):
