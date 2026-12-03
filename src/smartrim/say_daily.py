@@ -195,8 +195,6 @@ def build_message(
         if isinstance(cond.get("weather"), dict)
         else "?"
     )
-    season = cond.get("seasonLabel", "?")
-
     colonists = []
     if colonists_param is not None:
         colonists = colonists_param if isinstance(colonists_param, list) else []
@@ -206,52 +204,10 @@ def build_message(
         cr = call("list_colonists")
         if isinstance(cr, dict):
             colonists = cr.get("colonists", [])
-    names = ", ".join(
-        f"{c.get('name')} (HP:{c.get('health')}% Mood:{c.get('mood')}%)" for c in colonists
-    )
 
     alert_list = [
         a.get("label") for a in (alerts.get("activeAlerts", []) if isinstance(alerts, dict) else [])
     ]
-    alerts_str = ", ".join(alert_list) if alert_list else "None"
-
-    cur = research.get("current") if isinstance(research, dict) else None
-    research_str = (
-        f"{cur.get('label', 'NONE')} ({cur.get('progressPercent', 0)}%)" if cur else "NONE"
-    )
-
-    # Only show non-zero resources, prioritized by relevance
-    priority_defs = {
-        # Food
-        "packaged survival meal", "simple meal", "fine meal", "lavish meal", "pemmican", "kibble", "nutrient paste meal",
-        # Medicine
-        "medicine", "herbal medicine", "glitterworld medicine",
-        # Materials
-        "steel", "plasteel", "wood", "component", "advanced component",
-        "gold", "silver", "uranium", "neutroamine",
-        # Textiles
-        "cloth", "devilstrand", "hyperweave", "synthread",
-        # Leather
-        "thrumbofur", "megaspider leather", "heavy fur", "lightleather", "plainleather", "patchleather",
-        # Food raw
-        "rice", "corn", "potatoes", "berries", "hay",
-        # Meat
-        "meat", "pork", "beef", "chicken meat", "muffalo meat",
-    }
-    res_list = (resources.get("resources", []) if isinstance(resources, dict) else [])
-    shown = []
-    for r in res_list:
-        if not isinstance(r, dict):
-            continue
-        count = r.get("count", 0)
-        if count <= 0:
-            continue
-        label = (r.get("label") or "").lower()
-        # Show if in priority list or if it's a notable item
-        if any(p in label for p in priority_defs) or count > 50:
-            shown.append(f"{r.get('label')}:{count}")
-    # Limit to top 30 to keep message short
-    res_str = ", ".join(shown[:30])
 
     # Determine slot label
     if slot == "auto":
@@ -269,19 +225,14 @@ def build_message(
         resources=resources,
         colonists_param=colonists,
     )
-    advice_lines = [row["action"] for row in rows]
+    advice_lines = [row["action"] for row in rows[:3]]
+    advice_str = "; ".join(advice_lines)
 
-    advice_str = " | ".join(advice_lines)
-
-    message = (
-        f"=== {slot.upper()} STATUS (Day {day_str}, Hour {hour}) ===\n"
-        f"Weather: {weather} | Temp: {temp}C | Season: {season}\n"
-        f"Colonists: {names}\n"
-        f"Alerts: {alerts_str}\n"
-        f"Research: {research_str}\n"
-        f"Resources: {res_str}\n"
-        f"Advice: {advice_str}\n"
-    )
+    top_alerts = ", ".join(alert_list[:3]) if alert_list else "No urgent alerts"
+    # Keep advice short and actionable (2-3 lines max).
+    line1 = f"{slot.title()} {day_str} (h{hour}, {weather}, {temp}C): {top_alerts}"
+    line2 = f"Advice: {advice_str}" if advice_str else "Advice: Hold steady and monitor."
+    message = f"{line1}\n{line2}"
     return message, slot
 
 
