@@ -439,7 +439,7 @@ namespace SmartRimMod
                     Widgets.Label(titleRect, $"Active Alerts ({alertsArray.Count})");
                     float y = rect.y + 34f;
 
-                    float contentHeight = alertsArray.Count * 30f;
+                    float contentHeight = alertsArray.Count * 34f;
                     Rect viewRect = new Rect(0f, 0f, rect.width - 16f, contentHeight);
                     Rect scrollRect = new Rect(rect.x, y, rect.width, rect.height - y + rect.y);
 
@@ -448,9 +448,9 @@ namespace SmartRimMod
 
                     foreach (JObject alert in alertsArray)
                     {
-                        Rect alertRect = new Rect(0f, py, rect.width - 16f, 26f);
+                        Rect alertRect = new Rect(0f, py, rect.width - 16f, 30f);
                         DrawAlertRow(alertRect, alert);
-                        py += 28f;
+                        py += 32f;
                     }
                     Widgets.EndScrollView();
                 }
@@ -483,10 +483,28 @@ namespace SmartRimMod
             DrawRectFast(rect, new Color(0.12f, 0.12f, 0.15f));
             DrawRectOutline(rect, typeColor * 0.5f);
 
-            Rect textRect = rect.ContractedBy(4f);
+            bool isActive = TaskMethods.IsAlertTaskActive(label);
+            float btnW = 78f;
+            Rect btnRect = new Rect(rect.xMax - btnW - 4f, rect.y + 3f, btnW, rect.height - 6f);
+            Rect textRect = new Rect(rect.x + 4f, rect.y + 2f, rect.width - btnW - 12f, rect.height - 4f);
+
             GUI.color = typeColor;
             Text.Font = GameFont.Small;
             Widgets.Label(textRect, $"{label} [{priority}]");
+
+            if (isActive)
+            {
+                GUI.color = new Color(0.25f, 0.6f, 0.25f, 0.9f);
+                Widgets.ButtonText(btnRect, "Active");
+            }
+            else
+            {
+                GUI.color = new Color(0.8f, 0.45f, 0.15f, 0.95f);
+                if (Widgets.ButtonText(btnRect, "Activate"))
+                {
+                    TaskMethods.ActivateAlertTaskRpc(label, priority);
+                }
+            }
             GUI.color = Color.white;
             Text.Font = GameFont.Small;
         }

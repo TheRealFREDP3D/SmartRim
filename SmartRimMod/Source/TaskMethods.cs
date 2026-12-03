@@ -752,6 +752,55 @@ namespace SmartRimMod
             return TransitionPlayerTask(id ?? "", "dismissed", "player");
         }
 
+        internal static bool IsAlertTaskActive(string label)
+        {
+            string id = DeterministicId("alert", (label ?? "").Trim().ToLowerInvariant());
+            lock (_lock)
+            {
+                var t = _playerTasks.FirstOrDefault(x => x.Id == id);
+                return t != null && (string.Equals(t.State, "active", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(t.State, "candidate", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(t.State, "verify_pending", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        internal static JObject ActivateAlertTaskRpc(string label, string priority, string? details = null)
+        {
+            label = (label ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(label))
+                return RpcRegistry.ErrorResponse("Missing alert label");
+
+            priority = (priority ?? "Medium").Trim();
+            string tier = priority.ToLowerInvariant() switch
+            {
+                "critical" => "urgent",
+                "high" => "urgent",
+                "medium" => "normal",
+                "low" => "low",
+                _ => "normal"
+            };
+            string id = DeterministicId("alert", label.ToLowerInvariant());
+            var task = new JObject
+            {
+                ["id"] = id,
+                ["title"] = label.Length > 180 ? label.Substring(0, 180) : label,
+                ["category"] = "alert",
+                ["tier"] = tier,
+                ["status"] = "active",
+                ["state"] = "active",
+                ["source"] = "player",
+                ["evidence"] = details ?? "",
+                ["rationale"] = $"Activated from Alerts tab ({priority}).",
+                ["reportedToTasklist"] = true,
+                ["acceptedAt"] = DateTime.UtcNow.ToString("o"),
+            };
+            var res = PlayerAddTask(new JObject { ["task"] = task, ["idempotencyKey"] = $"alert:{label.ToLowerInvariant()}" });
+            var err = res?["error"]?.ToString() ?? "";
+            if (!string.IsNullOrEmpty(err) && err.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
+                return TransitionPlayerTask(id, "active", "player", reportedToTasklist: true);
+            return res;
+        }
+
         private static JObject DrainTaskEvents(JObject @params)
         {
             int max = TryGetInt(@params ?? new JObject(), "max") ?? 100;
