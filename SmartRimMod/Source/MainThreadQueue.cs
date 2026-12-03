@@ -37,6 +37,19 @@ namespace SmartRimMod
 
         public static JToken? Run(Func<JToken?> work, int timeoutMs = 30000, int delayFrames = 0)
         {
+            if (delayFrames <= 0 && UnityData.IsInMainThread)
+            {
+                try
+                {
+                    return work();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"[SmartRim] Main-thread job failed: {ex.Message}");
+                    throw;
+                }
+            }
+
             var job = new MainThreadJob { Work = work, DelayFrames = delayFrames };
             Queue.Enqueue(job);
             if (!job.Done.Wait(timeoutMs))
