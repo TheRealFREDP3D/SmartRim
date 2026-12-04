@@ -103,7 +103,8 @@ namespace SmartRimMod
             Rect countRect = new Rect(rect.x, rect.y, rect.width - (buttonWidth + gap), 24f);
             int candidates = tasks.Count(t => string.Equals(t.State, "candidate", StringComparison.OrdinalIgnoreCase));
             int active = tasks.Count(t => string.Equals(t.State, "active", StringComparison.OrdinalIgnoreCase));
-            Widgets.Label(countRect, $"Counselor Tasks ({candidates} yellow, {active} red)");
+            int verify = tasks.Count(t => string.Equals(t.State, "verify_pending", StringComparison.OrdinalIgnoreCase));
+            Widgets.Label(countRect, $"Counselor Tasks ({candidates} yellow, {active} red, {verify} verify)");
 
             Rect autoScrollRect = new Rect(rect.xMax - buttonWidth, rect.y, buttonWidth, 24f);
             string autoLabel = _autoScroll ? "Auto-scroll: ON" : "Auto-scroll: OFF";
@@ -175,13 +176,16 @@ namespace SmartRimMod
         {
             bool isActive = string.Equals(task.State, "active", StringComparison.OrdinalIgnoreCase);
             bool isCandidate = string.Equals(task.State, "candidate", StringComparison.OrdinalIgnoreCase);
+            bool isVerify = string.Equals(task.State, "verify_pending", StringComparison.OrdinalIgnoreCase);
             Color bg = isActive ? new Color(0.35f, 0.10f, 0.10f, 0.85f)
                 : isCandidate ? new Color(0.35f, 0.30f, 0.08f, 0.85f)
+                : isVerify ? new Color(0.10f, 0.20f, 0.35f, 0.85f)
                 : new Color(0.13f, 0.13f, 0.16f, 0.85f);
             DrawRectFast(rect, bg);
 
             Color accent = isActive ? new Color(1f, 0.25f, 0.25f, 1f)
                 : isCandidate ? new Color(1f, 0.85f, 0.2f, 1f)
+                : isVerify ? new Color(0.35f, 0.75f, 1f, 1f)
                 : new Color(0.6f, 0.6f, 0.6f, 1f);
             DrawRectFast(new Rect(rect.x, rect.y, 4f, rect.height), accent);
 
@@ -190,7 +194,7 @@ namespace SmartRimMod
 
             Text.Font = GameFont.Small;
             GUI.color = Color.white;
-            string label = isActive ? "RED ALERT" : isCandidate ? "YELLOW ALERT" : task.State.ToUpperInvariant();
+            string label = isActive ? "RED ALERT" : isCandidate ? "YELLOW ALERT" : isVerify ? "VERIFY" : task.State.ToUpperInvariant();
             Widgets.Label(new Rect(x, rect.y + 4f, w, 22f), $"[{label}] {task.Title}");
 
             Text.Font = GameFont.Tiny;
@@ -200,23 +204,27 @@ namespace SmartRimMod
                 meta += $" | {FormatCountdown(task)}";
             else if (isActive)
                 meta += " | active task";
+            else if (isVerify)
+                meta += " | did this help?";
             Widgets.Label(new Rect(x, rect.y + 26f, w, 18f), meta);
 
             GUI.color = new Color(0.75f, 0.75f, 0.75f, 0.9f);
             string detail = string.IsNullOrWhiteSpace(task.Rationale) ? task.Evidence : task.Rationale;
+            if (isVerify && !string.IsNullOrWhiteSpace(task.Evidence))
+                detail = "Evidence: " + task.Evidence;
             if (!string.IsNullOrWhiteSpace(detail))
             {
-                if (detail.Length > 110) detail = detail.Substring(0, 107) + "...";
+                if (detail.Length > 120) detail = detail.Substring(0, 117) + "...";
                 Widgets.Label(new Rect(x, rect.y + 44f, w, 18f), detail);
             }
 
-            DrawButtons(new Rect(x, rect.yMax - 28f, w, 24f), task, isCandidate, isActive);
+            DrawButtons(new Rect(x, rect.yMax - 28f, w, 24f), task, isCandidate, isActive, isVerify);
 
             GUI.color = Color.white;
             Text.Font = GameFont.Small;
         }
 
-        private void DrawButtons(Rect rect, TaskMethods.TaskEntry task, bool isCandidate, bool isActive)
+        private void DrawButtons(Rect rect, TaskMethods.TaskEntry task, bool isCandidate, bool isActive, bool isVerify)
         {
             float buttonW = 84f;
             float gap = 6f;
@@ -230,14 +238,10 @@ namespace SmartRimMod
 
                 GUI.color = new Color(0.8f, 0.25f, 0.25f, 0.95f);
                 if (Widgets.ButtonText(rejectRect, "Reject"))
-                {
                     TaskMethods.PlayerRejectTaskRpc(task.Id);
-                }
                 GUI.color = new Color(0.25f, 0.7f, 0.35f, 0.95f);
                 if (Widgets.ButtonText(acceptRect, "Accept"))
-                {
                     TaskMethods.PlayerAcceptTaskRpc(task.Id);
-                }
                 GUI.color = Color.white;
             }
             else if (isActive)
@@ -245,9 +249,25 @@ namespace SmartRimMod
                 Rect dismissRect = new Rect(right - buttonW, rect.y, buttonW, rect.height);
                 GUI.color = new Color(0.45f, 0.45f, 0.45f, 0.95f);
                 if (Widgets.ButtonText(dismissRect, "Dismiss"))
-                {
                     TaskMethods.PlayerDismissTaskRpc(task.Id);
-                }
+                GUI.color = Color.white;
+            }
+            else if (isVerify)
+            {
+                float smallW = 64f;
+                Rect laterRect = new Rect(right - smallW, rect.y, smallW, rect.height); right -= smallW + gap;
+                Rect nsRect = new Rect(right - smallW, rect.y, smallW, rect.height); right -= smallW + gap;
+                Rect noRect = new Rect(right - smallW, rect.y, smallW, rect.height); right -= smallW + gap;
+                Rect yesRect = new Rect(right - smallW, rect.y, smallW, rect.height);
+
+                GUI.color = new Color(0.45f, 0.45f, 0.45f, 0.95f);
+                if (Widgets.ButtonText(laterRect, "Later")) TaskMethods.PlayerRateTaskRpc(task.Id, "later");
+                GUI.color = new Color(0.6f, 0.55f, 0.2f, 0.95f);
+                if (Widgets.ButtonText(nsRect, "Not sure")) TaskMethods.PlayerRateTaskRpc(task.Id, "not_sure");
+                GUI.color = new Color(0.8f, 0.25f, 0.25f, 0.95f);
+                if (Widgets.ButtonText(noRect, "No")) TaskMethods.PlayerRateTaskRpc(task.Id, "no");
+                GUI.color = new Color(0.25f, 0.7f, 0.35f, 0.95f);
+                if (Widgets.ButtonText(yesRect, "Yes")) TaskMethods.PlayerRateTaskRpc(task.Id, "yes");
                 GUI.color = Color.white;
             }
         }
