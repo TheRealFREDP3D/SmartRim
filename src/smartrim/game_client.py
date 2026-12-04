@@ -206,6 +206,12 @@ class SmartRimClient:
     def dismiss_player_task(self, task_id: str) -> dict[str, Any]:
         return self._rpc("tasks.player.dismiss", {"id": task_id})
 
+    def rate_player_task(self, task_id: str, rating: str, note: str | None = None) -> dict[str, Any]:
+        params: dict[str, Any] = {"id": task_id, "rating": rating}
+        if note:
+            params["note"] = note
+        return self._rpc("tasks.player.rate", params)
+
     def drain_task_events(self, max_events: int = 100) -> dict[str, Any]:
         return self._rpc("tasks.events.drain", {"max": max_events})
 

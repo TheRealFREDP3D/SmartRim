@@ -1495,6 +1495,207 @@ class PollResult:
     # Phase 1: snapshot-diff candidate generation (low-noise, cooldowned).
     last_snapshot_summary: dict[str, Any] | None = None
     candidate_cooldowns: dict[str, float] | None = None
+    # Phase 2: per-task cooldown so a flapping detector cannot re-prompt every poll.
+    verify_cooldowns: dict[str, float] | None = None
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_timestamp(value: Any) -> float | None:
+    """Best-effort epoch seconds for a snapshot's ISO timestamp."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    try:
+        return dt.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _latest_snapshot_summary() -> dict[str, Any]:
+    """Read the newest snapshot's summary (best-effort; {} when unavailable).
+
+    Snapshot filenames are not chronological: ``day-9th of Jugust`` sorts after
+    ``day-10th of Jugust``, so picking by name returns stale data after day 9.
+    Select by the snapshot's own progression (``summary.days_passed``) then its
+    timestamp, and fall back to file mtime for unparsable files.
+    """
+    try:
+        run_id = RUN_ID if RUN_ID != UNSET_RUN_ID else config.resolve_run_id()
+        snap_dir = config.snapshots_dir(run_id) if run_id else None
+        if not snap_dir or not os.path.isdir(snap_dir):
+            return {}
+        best_summary: dict[str, Any] = {}
+        best_key: tuple[float, float, float] | None = None
+        for name in os.listdir(snap_dir):
+            if not (name.startswith("day-") and name.endswith(".json")):
+                continue
+            path = os.path.join(snap_dir, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            summary = data.get("summary")
+            if not isinstance(summary, dict):
+                summary = {}
+            days = _as_float(summary.get("days_passed", summary.get("daysPassed")))
+            stamp = _as_timestamp(data.get("timestamp"))
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            key = (
+                days if days is not None else float("-inf"),
+                stamp if stamp is not None else float("-inf"),
+                mtime,
+            )
+            if best_key is None or key > best_key:
+                best_key = key
+                best_summary = summary
+        return best_summary
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return {}
+
+
+def _parse_task_ts(task: dict[str, Any]) -> datetime | None:
+    raw = task.get("acceptedAt") or task.get("accepted_at") or task.get("createdAt") or task.get("created_at")
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone().replace(tzinfo=None)
+        return dt
+    except (TypeError, ValueError):
+        return None
+
+
+def _audited_player_task_update(
+    client: SmartRimClient,
+    task_id: str,
+    patch: dict[str, Any],
+    *,
+    actor: str = "resolution_detector",
+) -> Any:
+    """Write a player task and record the attempt in the audit ledger.
+
+    The task RPCs are not part of the capability catalog yet, so this cannot go
+    through ``registry.dispatch``; it writes to the same ``actions.jsonl`` ledger
+    the registry uses so no game write is invisible (full registry routing is
+    tracked as P1-18).
+    """
+    from smartrim import action_audit
+
+    result: Any = None
+    error: str | None = None
+    try:
+        result = client.update_player_task(task_id, patch)
+        return result
+    except Exception as exc:
+        error = str(exc)
+        raise
+    finally:
+        action_audit.record_action(
+            tool="tasks.player.update",
+            arguments={"id": task_id, "patch": patch},
+            result={"error": error} if error is not None else result,
+            actor=actor,
+            policy="write",
+            executed=error is None,
+        )
+
+
+def _maybe_mark_verify_pending(
+    client: SmartRimClient,
+    conditions: dict[str, Any] | None = None,
+    state: PollResult | None = None,
+) -> None:
+    """Best-effort Phase 2 resolution detection (opt-in via RESOLUTION_DETECTOR=1)."""
+    if os.getenv("RESOLUTION_DETECTOR", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        return
+    # Observe-only must never mutate the game, even for a state-only task write.
+    if OBSERVE_ONLY:
+        return
+    try:
+        from smartrim import resolution_detector
+        list_tasks = getattr(client, "list_player_tasks", None)
+        updater = getattr(client, "update_player_task", None)
+        if list_tasks is None or updater is None:
+            return
+        payload = list_tasks("active")
+        tasks = payload.get("tasks") if isinstance(payload, dict) else None
+        if not isinstance(tasks, list) or not tasks:
+            return
+
+        # Only consider tasks that have been active long enough to avoid instant prompts.
+        min_age_s = float(os.getenv("RESOLUTION_MIN_AGE_SECONDS", "900"))
+        cooldown_s = float(os.getenv("RESOLUTION_COOLDOWN_SECONDS", "900"))
+        now = datetime.now()
+        cooldowns = state.verify_cooldowns if state is not None else None
+        if cooldowns is None:
+            cooldowns = {}
+            if state is not None:
+                state.verify_cooldowns = cooldowns
+        now_mono = time.monotonic()
+        now_epoch = now.timestamp()
+        eligible = []
+        for task in tasks:
+            if not isinstance(task, dict):
+                continue
+            task_id = str(task.get("id") or "").strip()
+            if task_id and cooldowns.get(task_id, 0.0) > now_mono:
+                continue  # still cooling down from the last prompt
+            # A snoozed task ("Later") carries a future ExpiresAt; leave it alone.
+            snoozed_until = _as_timestamp(task.get("expiresAt") or task.get("expires_at"))
+            if snoozed_until is not None and snoozed_until > now_epoch:
+                continue
+            ts = _parse_task_ts(task)
+            if ts is None:
+                continue  # conservative: no timestamp, no prompt
+            if (now - ts).total_seconds() >= min_age_s:
+                eligible.append(task)
+        if not eligible:
+            return
+
+        alerts_payload = client.call_tool("get_alerts")
+        active_alerts = alerts_payload.get("activeAlerts") if isinstance(alerts_payload, dict) else []
+        if not isinstance(active_alerts, list):
+            active_alerts = []
+
+        summary = _latest_snapshot_summary()
+        proposals = resolution_detector.detect_verify_pending(
+            eligible,
+            conditions=conditions or {},
+            alerts=active_alerts,
+            summary=summary,
+        )
+        for proposal in proposals[:10]:
+            task_id = str(proposal.get("id") or "").strip()
+            if not task_id:
+                continue
+            if cooldowns.get(task_id, 0.0) > now_mono:
+                continue
+            try:
+                _audited_player_task_update(client, task_id, {
+                    "state": "verify_pending",
+                    "evidence": proposal.get("evidence", ""),
+                })
+                cooldowns[task_id] = now_mono + cooldown_s
+            except Exception as e:
+                logger.debug("verify_pending update failed for %s: %s", task_id, e)
+    except Exception as e:
+        logger.debug("verify_pending detection failed: %s", e)
 
 
 def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
@@ -1521,8 +1722,19 @@ def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
             projected_advice = False
             if advice_id and advice_id != "unknown":
                 try:
+                    rating = str(evt.get("rating") or "").strip().lower() or None
                     if state_name in {"active", "resolved", "dismissed", "expired", "verify_pending", "unrelated"}:
-                        projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
+                        if rating and hasattr(advice_log, "set_fact_check"):
+                            projected_advice = bool(advice_log.set_fact_check(
+                                advice_id,
+                                rating,
+                                task_id=evt.get("taskId") or evt.get("task_id"),
+                                state=state_name,
+                                evidence=evt.get("resolutionEvidence") or evt.get("resolution_evidence"),
+                                outcome_note=f"task_state:{state_name}",
+                            ))
+                        else:
+                            projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
                 except Exception:
                     projected_advice = False
             if projected_advice:
@@ -1572,6 +1784,7 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
 
         state.consecutive_errors = 0
         _drain_task_lifecycle_events(client)
+        _maybe_mark_verify_pending(client, conditions, state)
         status_now = client.call_tool("get_status")
         days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
         if run_length_reached(days_now) and not state.run_ended:
