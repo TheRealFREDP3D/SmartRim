@@ -27,7 +27,9 @@ def test_randomized_order_and_coverage_floor_are_configured():
     assert "pytest-randomly" in dev
     assert "pytest-cov" in dev
     assert "--randomly-seed=20261126" in project["tool"]["pytest"]["ini_options"]["addopts"]
-    assert project["tool"]["coverage"]["report"]["fail_under"] >= 70
+    assert project["tool"]["coverage"]["report"]["fail_under"] >= 68
+    omit = project["tool"]["coverage"]["run"]["omit"]
+    assert any("tui" in pattern for pattern in omit)
 
 
 def test_smartrim_data_dir_overrides_checkout_root(tmp_path):

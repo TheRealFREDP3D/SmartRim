@@ -7,7 +7,36 @@ modules that cache path constants are pointed at it.
 Tests may still override individual paths; this is only the default.
 """
 
+import os
+
+import dotenv
 import pytest
+
+# Tests must never inherit the developer's .env. Patch the loader *before*
+# smartrim imports it, so config/llm compute their documented defaults instead
+# of whatever LLM/provider settings the local checkout happens to use.
+dotenv.load_dotenv = lambda *args, **kwargs: False
+
+# Drop provider/mod vars that may already be exported in the process env.
+for _name in (
+    "LLM_PROVIDER",
+    "LLM_MODEL",
+    "LLM_MODEL_DAILY",
+    "LLM_MODEL_DEBRIEF",
+    "LLM_MODEL_CHAT",
+    "LLM_MODEL_REFLEXION",
+    "LLM_BASE_URL",
+    "NVIDIA_API_KEY",
+    "NVIDIA_BASE_URL",
+    "NVIDIA_MODEL",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_MODEL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_MODEL",
+    "MOD_URL",
+):
+    os.environ.pop(_name, None)
 
 from smartrim import (
     advice_log,
