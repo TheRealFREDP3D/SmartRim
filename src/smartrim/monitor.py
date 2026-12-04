@@ -1088,25 +1088,26 @@ def _create_snapshot_diff_candidates(
 
 def _say_visible(client: SmartRimClient, text: str, source: str = "monitor",
                  advice_id: str | None = None) -> dict[str, Any]:
-    """Send an in-game message without changing player-controlled game speed.
+    """Show advice in-game without overlapping the colonist bar.
 
-    Observe-only mode emits no advice at all. Adviser mode may call ``say``, but
-    never unpauses or restores a stale pause state.
-    Also pushes to counselor.advice.push so the independent Advice Window gets it.
-    Every pushed advice gets a stable advice_id for end-to-end traceability.
+    Observe-only mode emits no advice at all. Adviser mode pushes to the
+    Counselor Advice Window (counselor.advice.push) for a readable, non-blocking
+    history. We intentionally avoid the top-left Messages.Message "say" channel
+    because it overlaps colonist portraits.
     """
     if OBSERVE_ONLY:
         return {"shown": False, "reason": "observe_only"}
     if not advice_id:
         from smartrim import advice_log
         advice_id = advice_log.new_advice_id()
-    with capability_registry.action_context("monitor"):
-        result = client.call_tool("say", {"text": text})
-    # Also push to advice history for the continuous advice window
+    result: dict[str, Any] = {"shown": False, "advice_id": advice_id, "channel": "advice_window"}
     with contextlib.suppress(Exception):
-        client.push_advice(text, source=source, advice_id=advice_id)  # best-effort
-    if isinstance(result, dict):
-        result["advice_id"] = advice_id
+        push_result = client.push_advice(text, source=source, advice_id=advice_id)  # best-effort
+        if isinstance(push_result, dict):
+            result["push"] = push_result
+            result["shown"] = bool(push_result.get("pushed", True))
+        else:
+            result["shown"] = push_result is not False
     return result
 
 

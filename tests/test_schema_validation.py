@@ -264,7 +264,7 @@ def test_normalization_failure_and_legacy_fixture_are_valid_snapshots():
         (("advice_id",), ""),
         (("trigger",), "automated"),
         (("severity",), "high"),
-        (("status",), "resolved"),
+        (("status",), "bogus"),
         (("timestamp",), "2026-13-40T99:00:00"),
         (("actions",), [{"rank": 1, "rationale": "missing action"}]),
         (("actions",), [{"action": "x", "rank": 0}]),
@@ -280,6 +280,14 @@ def test_invalid_advice_records(path, value):
         schemas.validate_advice(record)
     assert caught.value.issues
     assert path[-1] in str(caught.value)
+
+
+def test_resolved_is_a_valid_advice_status():
+    # "resolved" is the terminal fact-check outcome (see advice.schema.json);
+    # it must be accepted, not treated as an unknown status.
+    record = _advice()
+    _set_path(record, ("status",), "resolved")
+    schemas.validate_advice(record)
 
 
 def test_advice_requires_core_fields():

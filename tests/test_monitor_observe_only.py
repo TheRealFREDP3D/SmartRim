@@ -2,8 +2,6 @@
 
 from types import SimpleNamespace
 
-import pytest
-
 from smartrim import config, monitor
 
 
@@ -14,9 +12,15 @@ class FakeClient:
 
     def call_tool(self, name, arguments=None):
         self.calls.append((name, arguments or {}))
-        if self.error and name == "say":
-            raise self.error
         return {"ok": True}
+
+    def push_advice(self, message, source="counselor", tick=None, advice_id=None):
+        self.calls.append(
+            ("push_advice", {"message": message, "source": source, "advice_id": advice_id})
+        )
+        if self.error:
+            raise self.error
+        return {"pushed": True}
 
 
 def test_observe_only_say_has_zero_transport_calls(monkeypatch):
@@ -27,19 +31,27 @@ def test_observe_only_say_has_zero_transport_calls(monkeypatch):
     assert result["shown"] is False
 
 
-def test_adviser_say_never_changes_speed(monkeypatch):
+def test_adviser_say_uses_advice_window_and_never_changes_speed(monkeypatch):
     monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
     client = FakeClient()
-    monitor._say_visible(client, "advice")
-    assert client.calls == [("say", {"text": "advice"})]
+    result = monitor._say_visible(client, "advice")
+    # Advice goes to the Counselor window only - never the "say" channel and
+    # never a speed/pause RPC that could override the player.
+    assert [name for name, _ in client.calls] == ["push_advice"]
+    assert client.calls[0][1]["message"] == "advice"
+    assert client.calls[0][1]["source"] == "monitor"
+    assert result["shown"] is True
+    assert result["channel"] == "advice_window"
 
 
-def test_failed_say_never_restores_stale_pause(monkeypatch):
+def test_failed_say_is_suppressed_and_never_restores_stale_pause(monkeypatch):
     monkeypatch.setattr(monitor, "OBSERVE_ONLY", False)
     client = FakeClient(error=RuntimeError("say failed"))
-    with pytest.raises(RuntimeError, match="say failed"):
-        monitor._say_visible(client, "advice")
-    assert client.calls == [("say", {"text": "advice"})]
+    result = monitor._say_visible(client, "advice")
+    # A failed push is best-effort: it must not raise, and it must not fall
+    # back to any other transport (no set_speed / pause / say).
+    assert [name for name, _ in client.calls] == ["push_advice"]
+    assert result["shown"] is False
 
 
 def test_counselor_turns_are_disabled_in_observe_only(monkeypatch):
