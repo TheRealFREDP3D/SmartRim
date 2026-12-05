@@ -7,44 +7,43 @@
 
 | Item | State |
 |---|---|
-| Current branch | `feat/phase1-task-lifecycle` @ `76d85f9` |
-| `origin/master` | `b78201d` (PR #11 merged) |
-| PR #11 | **Merged**, but only up to `d2bc600` |
+| Current branch | `feat/phase2-fact-check` @ PR #12 |
+| `origin/master` | `b8bc9ca` (7 extra commits merged in P0-1) |
+| PR #11 | **Merged** |
 | Phase 1 | Complete and merged |
-| Phase 2 | First slice implemented, **uncommitted** |
-| Tests | 1192 collected; targeted Phase 1/2 run = 20 passed |
-| Mod build | 0 errors (pre-existing warnings only) |
-| Deployed mod | `D:\Games\Rimworld.v1.6.4850\game\Mods\SmartRimMod` (ahead of master) |
+| Phase 2 | Resolution detector + fact-check implemented (opt-in via `RESOLUTION_DETECTOR=1`) |
+| P0 block | P0-1…P0-8, P0-10, P0-11 done; **P0-9 open** |
+| Tests | 1227 passed (`python -m pytest -q -o addopts=`) |
+| Mod build | 0 errors, 0 warnings; **API v3** with 26 `game.*` RPCs |
+| Deployed mod | `D:\Games\Rimworld.v1.6.4850\game\Mods\SmartRimMod` (v3 DLL deployed; RimWorld restart needed) |
 
-### Stranded commits (on branch, not in master)
+### Write layer (P0-8)
 
-These six commits exist on `origin/feat/phase1-task-lifecycle` but are **not in `master`**:
-
-- `0c200fe` — overview layout + stop intrusive advice messages
-- `7d193a6` — prevent tab-title/metric-label clipping
-- `101ad12` — shorten daily advice to 2–3 lines
-- `3490000` — Alerts tab → Activate into task list
-- `77e493c` — line spacing across all tabs
-- `76d85f9` — **main-thread deadlock fix** (Activate froze the game)
-
-> Consequence: a fresh clone of `master` gets the old mod behavior, including the Activate freeze.
+The mod's RPC surface is now API v3: 26 `game.*` methods cover build/designate,
+building assignment, gizmo actions, drafting, pawn orders, bills, zones, storage,
+work priorities, research, gear, area renders (terrain/fertility/zones), room
+graph, ground items, windows, screenshots, saves, letters, and wait-for-event.
+The Python catalog declares every one, `REQUIRED_METHODS` refuses a v2 mod, and
+`recipes.run_recipe` validates a recipe against the catalog *before* its first
+call so a missing method can never leave a half-built room. The registry policy
+still decides execution: `save_game` is `forbid`, and every other gameplay write
+is `allow`, gated by `REFLEX_DRY_RUN`/`REFLEX_KILL` and by actor (recipes only
+run from a reflex action or an explicit operator command).
 
 ## 2. Evaluation
 
 ### Solid
 - **Phase 0**: lifecycle schema, stable `advice_id`, terminology/docs, `tasks.push` overwrite audit.
 - **Phase 1**: planner/player task split, TTL/expiry, lifecycle events, Counselor Task Window, accept/reject/dismiss, candidate generation, contract tests.
-- **Post-merge UX fixes**: correct, but stranded on the branch.
-- **Phase 2 start**: `tasks.player.rate` RPC, rating/note persistence, verify-pending UI (Yes/No/Not sure/Later), `advice_log.set_fact_check`, rating projection in the monitor drain.
+- **Phase 2**: resolution detector (snapshot-diff, cooldown 900 s, observe-only safe, audited), real "Later" snooze re-armed in the mod, rating → `advice.rated` projection.
+- **Write layer (P0-8)**: mod API v3, full tool catalog, pre-flight recipe validation, catalog/recipe/reflex guard tests.
 
 ### Risks / incomplete
-1. **Master ≠ deployed mod** — top debt; merge the stranded commits.
-2. **Resolution detector bug** — reads `summary.get("foodDays")` but the real key is `food_days`; `call_tool("get_summary")` does not exist. Food tasks can be marked `verify_pending` even when food is still low.
-3. **No anti-spam** — no cooldown, min-active-age, max prompts/hour, or real "Later" snooze timer.
-4. **No evidence UX** — verify prompt doesn't show before/after numbers.
-5. **No debrief hook** — ratings aren't in `debrief_bundle` yet.
-6. **No metrics** — acceptance/verified-helpful/unrelated rates not reported.
-7. **Docs/roadmap not updated** for Phase 2.
+1. **Graceful stop (P0-9)** — Windows stop still `TerminateProcess`; `finally` cleanup never runs.
+2. **No debrief hook** — ratings aren't in `debrief_bundle` yet.
+3. **No metrics** — acceptance/verified-helpful/unrelated rates not reported.
+4. **`memory/wiki_facts.yaml` missing** — debrief facts empty, `verify-facts` exits 1.
+5. **Codacy gate** on PR #12 still failing (external; not yet diagnosed).
 
 ## 3. Roadmap
 
@@ -84,12 +83,13 @@ These six commits exist on `origin/feat/phase1-task-lifecycle` but are **not in 
 - Control MVP + action verification loop + autonomy levels, gated by verified memory.
 
 ## 4. Immediate next actions
-1. **Merge the stranded 6 commits to master** (Phase 1.5) — biggest correctness gap.
-2. **Commit the Phase 2 slice on a new branch**, with the detector key/tool fix and tests.
-3. **Add cooldown + real "Later" snooze** before expanding detector logic.
+1. **P0-9 — graceful Windows stop**: control-file shutdown honored by the poll loop, timeout + kill fallback, stale `active.json`/lock cleanup at startup.
+2. **Restart RimWorld** so the deployed v3 DLL loads, then smoke-test one read (`room_graph`) and one dry-run write.
+3. **Diagnose Codacy** on PR #12 (external gate only).
+4. **P1-7 — restore `memory/wiki_facts.yaml`** so debrief facts and `verify-facts` work.
 
 ## 5. Quality gates
 - `python -m ruff check` (CI)
-- `python -m pytest` (1192 tests)
-- `dotnet build SmartRimMod/SmartRimMod.csproj -c Release` (0 errors)
+- `python -m pytest -q -o addopts=` (1227 tests)
+- `dotnet build SmartRimMod/SmartRimMod.csproj -c Release` (0 errors, 0 warnings)
 - In-game smoke: Activate alert, candidate TTL, Accept → red, Reject/Dismiss, verify prompt, no UI freeze

@@ -157,6 +157,19 @@ _SOURCE_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 _configured_data_dir = os.getenv("SMARTRIM_DATA_DIR", "").strip()
 BASE_DIR: str = os.path.abspath(_configured_data_dir) if _configured_data_dir else _SOURCE_BASE_DIR
 
+
+def display_path(path) -> str:
+    """A short path for messages, relative to BASE_DIR when that is possible.
+
+    ``os.path.relpath`` raises on Windows when the two paths live on different
+    drives (a CI checkout on ``D:`` and a ``tmp_path`` on ``C:``). A message is
+    not worth an exception, so fall back to the absolute path.
+    """
+    try:
+        return os.path.relpath(path, BASE_DIR)
+    except ValueError:
+        return os.path.abspath(path)
+
 # ---------- Storage layout ----------
 # memory/  = durable knowledge (committed): lessons, wiki cache, docs, rubrics.
 # runtime/ = disposable state, safe to delete: control/ plus one dir per run.

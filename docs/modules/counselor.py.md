@@ -51,16 +51,10 @@ which turns "count the beds" into "count the whole map".
 | `screenshot()` | `screenshot` | `{}` |
 
 ### New Game Setup
-| Function | Capability |
-|----------|----------|
-| `main_menu(action="new_colony")` | `main_menu` |
-| `game_setup_status()` | `game_setup_status` |
-| `select_scenario(name)` | `select_scenario` |
-| `select_storyteller(storyteller, difficulty=None)` | `select_storyteller` |
-| `create_world()` | `create_world` |
-| `select_starting_site(tile_id=None, x=None, z=None)` | `select_starting_site` |
-| `start_game()` | `start_game` |
-| `edit_starting_pawn(action, index=None, to=None)` | `edit_starting_pawn` |
+Not exposed. Starting a colony is a human decision: the mod's RPC surface
+begins at a loaded map, so there are no `main_menu` / `start_game` wrappers to
+call. The game-flow names remain in the policy file's `forbid` list as defense
+in depth.
 
 ### Colonist Management
 | Function | Capability | Args |

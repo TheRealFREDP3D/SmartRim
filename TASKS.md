@@ -63,7 +63,7 @@ The previous task list (2026-11-25 review, all items complete) is archived at `.
 - **Acceptance:** a task prompts at most once per cooldown window; `later` suppresses prompts until the snooze deadline.
 - **Verify:** unit tests for cooldown + snooze; in-game: rate `later` and confirm no immediate re-prompt.
 
-### P0-8 · Decide the inert write layer [V]
+### P0-8 · Decide the inert write layer [V] — ✅ done (option A: API v3 gameplay RPCs; mod deployed)
 
 - **Problem:** all 7 recipes (`policy: allow`) and all `reflex.yaml` actions (`dry_run: false`) declare tools absent from `game_client.TOOLS` (17 tools; only `say`/`set_speed` write). Everything fails closed with “unknown tool”, while docs advertise live execution.
 - **Do (pick one):**
@@ -72,6 +72,8 @@ The previous task list (2026-11-25 review, all items complete) is archived at `.
 - **Also:** add a guard test that fails when any `call_tool("x")` literal in `src/` is outside `game_client.TOOLS`.
 - **Acceptance:** no shipped capability references a non-existent tool, or every referenced tool exists and is policy-classified.
 - **Verify:** `python -m pytest tests/test_recipes.py tests/test_reflex_actor.py tests/test_tool_catalog_guard.py -q -o addopts=`
+- **Done (A):** `SmartRimMod/Source/GameActionMethods.cs` implements 26 `game.*` methods (build, designate, assign_building, do_thing_action, draft, order_pawn, add_bill/list_bills, zone/storage/work/research/gear writes, area + fertility + named-zone renders, room graph, items, windows, screenshot, save, letters, wait-for-event). `mod.health.apiVersion` is 3; `game_client.API_VERSION = 3` and `REQUIRED_METHODS` lists every new method, so a v2 mod is refused. `_call_game` returns refusals as `{"ok": False, "error": ...}` so audit/reflex logs keep the reason. `recipes.run_recipe` validates the whole recipe before its first call (no more half-built rooms) and `validate_shipped` warns at monitor startup. Policy `allow` now names every gameplay write except `save_game` (still `forbid`). New `tests/test_tool_catalog_guard.py` (13 tests) pins src call sites, recipe tools, reflex tools, and the mod transport together. The eight game-flow wrappers (`main_menu` … `edit_starting_pawn`) were deleted as a false surface: the RPC surface begins at a loaded map.
+- **Result:** 1227 tests pass, `python -m ruff check` clean, `dotnet build` 0 warnings/0 errors.
 
 ### P0-9 · Graceful monitor stop on Windows [V]
 
