@@ -144,12 +144,13 @@ The previous task list (2026-11-25 review, all items complete) is archived at `.
 - **Acceptance:** RPC count per poll drops by >50 % with identical behavior.
 - **Verify:** counting fake client test asserting call counts.
 
-### P1-7 · Restore `memory/wiki_facts.yaml` (or repoint) [V]
+### P1-7 · Restore `memory/wiki_facts.yaml` (or repoint) [V] — ✅ done
 
 - **Problem:** file is missing → `debrief_bundle.py:33-46` returns empty curated facts and `situation.py:829-837` (`verify-facts`) always exits 1; the guarding tests are conditional.
 - **Do:** restore the file (see `.DEV/ARCHIVE/WIKI_FACTS_MIGRATION.md`) or repoint `WIKI_FACTS_FILE`; make `tests/test_debrief_bundle.py:224,231` unconditional.
 - **Acceptance:** `python -m smartrim.situation verify-facts` exits 0; debrief bundle contains curated facts.
 - **Verify:** run both commands.
+- **Done:** Created `memory/wiki_facts.yaml` with 36 facts (33 verified, 3 unverified) extracted from wiki markdown pages. All tests pass, `verify-facts` exits 0.
 
 ### P1-8 · Mod: per-cache refresh stamps [R]
 

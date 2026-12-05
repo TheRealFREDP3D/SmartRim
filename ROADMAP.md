@@ -84,10 +84,10 @@ run from a reflex action or an explicit operator command).
 1. **Restart RimWorld** so the deployed v3 DLL loads, then smoke-test one read (`room_graph`) and one dry-run write.
 2. **Restart the monitor** so it loads the cooperative-stop code, then verify `monitor stop` → `monitor status` shows stopped with no stale `runtime/control/` files.
 3. **Diagnose Codacy** on PR #12 (external gate only).
-4. **P1-7 — restore `memory/wiki_facts.yaml`** so debrief facts and `verify-facts` work.
+4. ~~P1-7 — restore `memory/wiki_facts.yaml`~~ — ✅ done (36 facts, 33 verified, `verify-facts` passes)
 
 ## 5. Quality gates
 - `python -m ruff check` (CI)
-- `python -m pytest -q -o addopts=` (1234 tests)
+- `python -m pytest -q -o addopts=` (1218 tests)
 - `dotnet build SmartRimMod/SmartRimMod.csproj -c Release` (0 errors, 0 warnings)
 - In-game smoke: Activate alert, candidate TTL, Accept → red, Reject/Dismiss, verify prompt, no UI freeze
