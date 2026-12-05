@@ -76,7 +76,7 @@ class WorkflowScreen(ScrollableContainer):
                 if not handle:
                     return False
                 try:
-                    exit_code = wintypes.DWORD()
+                    exit_code = wintypes.DWORD(0)
                     return bool(get_exit_code(handle, ctypes.byref(exit_code))) and exit_code.value == 259
                 finally:
                     close_handle(handle)

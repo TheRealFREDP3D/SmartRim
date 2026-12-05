@@ -14,10 +14,7 @@ from typing import Protocol, runtime_checkable
 
 try:
     from smartrim.config import (
-        LLM_API_KEY,
         LLM_MODEL,
-        LLM_MODEL_CHAT,
-        LLM_MODEL_DAILY,
         LLM_MODEL_DEBRIEF,
         LLM_PROVIDER,
         NVIDIA_API_KEY,
@@ -28,10 +25,7 @@ try:
 except ImportError:
     LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
     LLM_MODEL = os.getenv("LLM_MODEL")
-    LLM_MODEL_DAILY = os.getenv("LLM_MODEL_DAILY", "llama3.2:1b-instruct-q4_K_M")
     LLM_MODEL_DEBRIEF = os.getenv("LLM_MODEL_DEBRIEF", "gemma4-e2b-rimworld")
-    LLM_MODEL_CHAT = os.getenv("LLM_MODEL_CHAT", "qwen3-rimworld")
-    LLM_API_KEY = os.getenv("LLM_API_KEY")
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
     NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY")

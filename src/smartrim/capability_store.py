@@ -303,11 +303,15 @@ def propose(gap, registry=None, generate=None, directory=None,
     if generate is None:
         try:
             from smartrim import llm as _llm
-
-            def generate(prompt, **kw):
-                return _llm.generate(prompt, task="reflexion", **kw)
         except ImportError:  # pragma: no cover - llm ships with the package
             return False, "no LLM module available", None
+
+        # Named rather than a same-named nested `def generate`, which read as a
+        # redefinition of the parameter to static analysis.
+        def _generate(prompt, **kw):
+            return _llm.generate(prompt, task="reflexion", **kw)
+
+        generate = _generate
     if not generate:
         return False, "no LLM configured", None
     summary = registry.catalog_summary() if registry is not None else []

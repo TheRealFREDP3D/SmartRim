@@ -365,7 +365,7 @@ def _pid_alive(pid) -> bool:
         if not handle:
             return False
         try:
-            code = ctypes.c_ulong()
+            code = ctypes.c_ulong(0)
             if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
                 return False
             return code.value == 259  # STILL_ACTIVE

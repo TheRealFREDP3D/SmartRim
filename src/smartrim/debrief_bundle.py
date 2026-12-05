@@ -22,12 +22,16 @@ try:
     from smartrim import config
 except ImportError:
     config = None
-    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Defined unconditionally: the fallback paths below use it only when config is
+# missing, but a conditional definition made static analysis read it as a
+# use-before-assignment.
+_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 WIKI_FACTS_PATH = (
-    config.WIKI_FACTS_FILE if config else os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
+    config.WIKI_FACTS_FILE if config else os.path.join(_BASE_DIR, "memory", "wiki_facts.yaml")
 )
-WIKI_DIR = config.WIKI_DIR if config else os.path.join(BASE_DIR, "memory", "wiki")
+WIKI_DIR = config.WIKI_DIR if config else os.path.join(_BASE_DIR, "memory", "wiki")
 
 
 def _load_wiki_facts():

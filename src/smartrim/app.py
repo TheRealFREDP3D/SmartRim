@@ -758,7 +758,6 @@ def cmd_watchdog(args: argparse.Namespace) -> int:
         print(f"Watchdog started (detached). Log: {log_file}")
         return 0
 
-    stop_file.unlink(missing_ok=True) if hasattr(Path, "unlink") else None
     with contextlib.suppress(OSError):
         stop_file.unlink()
     _watchdog_log(log_file, f"Watchdog started. RUN_ID={os.getenv('RUN_ID','')}")
