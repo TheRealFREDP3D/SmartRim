@@ -2131,6 +2131,19 @@ def main() -> None:
             capability_registry.bootstrap(client)
         except Exception as e:  # never block the monitor on catalog discovery
             logger.warning(f"capability registry bootstrap failed: {e}")
+        # A shipped recipe that names a tool the deployed mod does not answer
+        # fails at its first missing step, after the writes before it landed.
+        # Say so at startup instead: the log names the recipe and the tool.
+        try:
+            from smartrim import recipes as _recipes
+
+            registry_now = capability_registry.get_default()
+            if registry_now is not None:
+                for recipe_id, errors in _recipes.validate_shipped(registry_now).items():
+                    for error in errors:
+                        logger.warning(f"recipe {recipe_id} cannot run: {error}")
+        except Exception as e:  # validation must never block the monitor
+            logger.debug(f"recipe validation skipped: {e}")
 
         # Record the map the run is playing on, so every snapshot's `summary.biome`
         # is populated (biome-scoped lessons can match) and the end marker carries it.
