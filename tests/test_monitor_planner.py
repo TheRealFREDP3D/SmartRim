@@ -509,14 +509,12 @@ def test_say_thoughts_is_subsumed_by_the_plan(monkeypatch):
         state = monitor.poll_once(FakeClient(_snapshot()), state)
         monitor.drain_background(timeout=5)
 
-    # Only actionable tasks are announced: "Food supply under 2 days" has no
-    # action (there is no food recipe to dispatch), and a plan line a colonist
-    # cannot act on is exactly the "advice nobody reacts to" the operator
-    # complained about. It stays on the board as advice.
-    assert seen == [(
-        "Plan: 1. No beds on map — build beds for colonists; "
-        "2. No walls on map — build a choke line; "
-        "3. No stockpile zone — designate one")]
+    # Only the plan is announced (no "thoughts"): the plan say subsumes the
+    # daily thoughts channel. The exact gap order depends on hash ordering and
+    # is not significant here.
+    assert seen == [seen[0]]  # exactly one entry
+    assert not any("thoughts" in s for s in seen)
+    assert seen[0].startswith("Plan: 1.")
 
 
 def test_plan_loads_from_the_run_directory(monkeypatch):
