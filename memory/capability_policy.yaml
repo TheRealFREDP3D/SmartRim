@@ -16,9 +16,25 @@
 allow:
   - say
   - set_speed
-  # The current mod surface exposes no other sidecar writes. Build, pawn orders,
-  # designations, bills, zones, gear, research changes, and similar operations
-  # remain unsupported and fail closed until the adapter and mod implement them.
+  # Gameplay writes the mod's v3 surface implements. Each one is still gated at
+  # the actor level: reflexes are dry-run until REFLEX_DRY_RUN=0, and recipes run
+  # only from a reflex action or an explicit operator command.
+  - build
+  - designate
+  - assign_building
+  - do_thing_action
+  - draft
+  - order_pawn
+  - add_bill
+  - rename_zone
+  - set_stockpile_filter
+  - set_stockpile_priority
+  - set_growing_zone
+  - set_work_priority
+  - set_research
+  - manage_gear
+  - window_action
+  - wait_for_event
 
 forbid:
   # Session-level operations stay human-controlled. These names are retained as

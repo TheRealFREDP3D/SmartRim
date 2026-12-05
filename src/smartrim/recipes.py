@@ -1213,6 +1213,20 @@ def validate_recipe(recipe, registry=None):
     return errors
 
 
+def validate_shipped(registry, directory=None):
+    """``{recipe_id: [errors]}`` for shipped recipes this catalog cannot run.
+
+    Startup calls this once so a missing mod RPC surfaces as a loud warning at
+    launch instead of as a half-built room in the middle of a raid.
+    """
+    problems = {}
+    for recipe in load_recipes(directory).values():
+        errors = validate_recipe(recipe, registry)
+        if errors:
+            problems[recipe.id] = errors
+    return problems
+
+
 def _validate_needs(recipe, errors):
     """``needs:`` declares what must be true before the recipe may run."""
     needs = recipe.needs or {}
@@ -1528,6 +1542,27 @@ def run_recipe(recipe, client=None, actor="reflex", dry_run=None, registry=None,
     # Policy can only make a run drier: an explicit dry_run=True always wins,
     # and a recipe whose policy is dry-run never executes a write.
     dry = (recipe.policy != RECIPE_POLICY_ALLOW) or bool(dry_run)
+    # Validate before the first read. A recipe that names a tool the mod does not
+    # have (or one policy forbids) used to fail halfway through a room: the walls
+    # got built and the door never did. Refusing the whole run is the honest
+    # answer, and the error names the step.
+    problems = validate_recipe(recipe, reg) if reg is not None else []
+    if problems:
+        return {
+            "recipe": recipe.id,
+            "correlation_id": correlation_id,
+            "ok": False,
+            "executed": False,
+            "dry_run": dry,
+            "last_error": "invalid recipe",
+            "partial_success": False,
+            "detail": "invalid recipe: " + "; ".join(problems),
+            "calls": [],
+            "intents": [],
+            "reads": 0,
+            "noop": False,
+            "validation_errors": problems,
+        }
     ctx = _Context(client or _default_client(), actor, reg, dry,
                    run_id=config.resolve_run_id(), correlation_id=correlation_id)
     scope = {}
@@ -1618,4 +1653,5 @@ __all__ = [
     "run_recipe",
     "run_recipe_id",
     "validate_recipe",
+    "validate_shipped",
 ]

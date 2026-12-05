@@ -11,6 +11,7 @@ namespace SmartRimMod
         private string _counselorMode = "off";
         internal bool _serverEnabled = true;
         private float _windowTransparency = 0.5f; // 50% default
+        private int _snoozeSeconds = 900; // "Later" re-prompts after 15 minutes
         private Dictionary<string, string> _mapCounselorModes = new Dictionary<string, string>();
         private Dictionary<string, string> _mapCachedSummaries = new Dictionary<string, string>();
         private Dictionary<string, long> _mapSummaryTicks = new Dictionary<string, long>();
@@ -33,12 +34,19 @@ namespace SmartRimMod
             set => _windowTransparency = Mathf.Clamp01(value);
         }
 
+        public int SnoozeSeconds
+        {
+            get => _snoozeSeconds;
+            set => _snoozeSeconds = Mathf.Clamp(value, 60, 86400);
+        }
+
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Values.Look(ref _counselorMode, "counselorMode", "off");
             Scribe_Values.Look(ref _serverEnabled, "serverEnabled", true);
             Scribe_Values.Look(ref _windowTransparency, "windowTransparency", 0.5f);
+            Scribe_Values.Look(ref _snoozeSeconds, "snoozeSeconds", 900);
             
             Scribe_Collections.Look(ref _mapCounselorModes, "mapCounselorModes", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref _mapCachedSummaries, "mapCachedSummaries", LookMode.Value, LookMode.Value);

@@ -18,7 +18,7 @@ class SmartRimError(Exception):
     """Transport or mod-RPC failure."""
 
 
-API_VERSION = 2
+API_VERSION = 3
 REQUIRED_METHODS = frozenset({
     "mod.health",
     "state.summary",
@@ -36,6 +36,34 @@ REQUIRED_METHODS = frozenset({
     "time.now",
     "time.set_speed",
     "ui.show_message",
+    # Gameplay write/read surface added in API v3. A v2 mod cannot answer any of
+    # these, and a recipe that calls one would fail halfway through a room.
+    "game.build",
+    "game.designate",
+    "game.assign_building",
+    "game.do_thing_action",
+    "game.draft",
+    "game.order_pawn",
+    "game.add_bill",
+    "game.list_bills",
+    "game.rename_zone",
+    "game.set_stockpile_filter",
+    "game.set_stockpile_priority",
+    "game.set_growing_zone",
+    "game.set_work_priority",
+    "game.set_research",
+    "game.manage_gear",
+    "game.inspect_thing",
+    "game.get_area",
+    "game.list_unmanaged_items",
+    "game.room_graph",
+    "game.get_resource_readout",
+    "game.list_windows",
+    "game.window_action",
+    "game.screenshot",
+    "game.save_game",
+    "game.read_letter",
+    "game.wait_for_event",
 })
 
 
@@ -81,7 +109,147 @@ TOOLS = [
     _tool("list_wildlife", "Wild animals on the map"),
     _tool("say", "Display an in-game message", {"text": {"type": "string"}}, ["text"]),
     _tool("set_speed", "Pause or unpause the game", {"action": {"type": "string"}}, ["action"]),
+
+    # --- gameplay writes -------------------------------------------------
+    # These are the tools the shipped recipes and the reflex layer already
+    # name. The mod implements each one; the registry still decides whether it
+    # may run (see memory/capability_policy.yaml).
+    _tool("build", "Place construction blueprints", {
+        "def": {"type": "string"},
+        "x": {"type": "integer"}, "z": {"type": "integer"},
+        "minX": {"type": "integer"}, "minZ": {"type": "integer"},
+        "maxX": {"type": "integer"}, "maxZ": {"type": "integer"},
+        "fill": {"type": "string", "enum": ["filled", "outline"]},
+        "stuff": {"type": "string"}, "rot": {"type": "integer"},
+    }, ["def"]),
+    _tool("designate", "Apply a game designator to cells or a rectangle", {
+        "designator": {"type": "string"},
+        "x": {"type": "integer"}, "z": {"type": "integer"},
+        "minX": {"type": "integer"}, "minZ": {"type": "integer"},
+        "maxX": {"type": "integer"}, "maxZ": {"type": "integer"},
+    }, ["designator"]),
+    _tool("assign_building", "List, assign, or unassign an assignable building", {
+        "id": {"type": "string"}, "building": {"type": "string"},
+        "pawn": {"type": "string"},
+        "action": {"type": "string", "enum": ["list", "assign", "unassign"]},
+    }),
+    _tool("do_thing_action", "Run a thing's gizmo action by label", {
+        "id": {"type": "string"}, "label": {"type": "string"},
+    }, ["id", "label"]),
+    _tool("draft", "Draft or undraft colonists", {
+        "action": {"type": "string", "enum": ["draft", "undraft"]},
+        "ids": {"type": ["string", "array"]},
+        "id": {"type": ["string", "array"]},
+    }, ["action"]),
+    _tool("order_pawn", "List a pawn's orders at a target, or run one", {
+        "id": {"type": "string"}, "targetId": {"type": "string"},
+        "x": {"type": "integer"}, "z": {"type": "integer"},
+        "command": {"type": "string"},
+    }, ["id"]),
+    _tool("add_bill", "Add a production bill to a work table", {
+        "id": {"type": "string"}, "recipe": {"type": "string"},
+        "repeatMode": {"type": "string",
+                       "enum": ["forever", "repeatCount", "targetCount"]},
+        "count": {"type": "integer"}, "targetCount": {"type": "integer"},
+    }, ["id", "recipe"]),
+    _tool("list_bills", "Bills on one work table, or every table", {
+        "id": {"type": "string"},
+    }),
+    _tool("rename_zone", "Rename a zone", {
+        "id": {"type": "integer"}, "name": {"type": "string"},
+    }, ["id", "name"]),
+    _tool("set_stockpile_filter", "Allow or disallow item categories in a stockpile", {
+        "id": {"type": "integer"},
+        "allow": {"type": ["string", "array"]},
+        "disallow": {"type": ["string", "array"]},
+        "disallowAll": {"type": "boolean"},
+    }, ["id"]),
+    _tool("set_stockpile_priority", "Set a stockpile's storage priority", {
+        "id": {"type": "integer"}, "priority": {"type": "string"},
+    }, ["id", "priority"]),
+    _tool("set_growing_zone", "Choose the plant in a growing zone", {
+        "id": {"type": "integer"}, "plant": {"type": "string"},
+    }, ["id", "plant"]),
+    _tool("set_work_priority", "Set one work type's priority for a colonist", {
+        "name": {"type": "string"}, "id": {"type": "string"},
+        "workType": {"type": "string"}, "priority": {"type": "integer"},
+    }, ["workType", "priority"]),
+    _tool("set_research", "Set the current research project", {
+        "project": {"type": "string"},
+    }, ["project"]),
+    _tool("manage_gear", "Order a colonist to equip or wear an item", {
+        "id": {"type": "string"}, "name": {"type": "string"},
+        "op": {"type": "string", "enum": ["equip", "wear"]},
+        "item": {"type": "string"},
+    }, ["op", "item"]),
+    _tool("inspect_thing", "One thing's details by id or cell", {
+        "id": {"type": "string"}, "x": {"type": "integer"}, "z": {"type": "integer"},
+    }),
+    _tool("get_area", "Render or summarize a map rectangle", {
+        "minX": {"type": "integer"}, "minZ": {"type": "integer"},
+        "maxX": {"type": "integer"}, "maxZ": {"type": "integer"},
+        "render": {"type": "string", "enum": ["summary", "ascii"]},
+        "layer": {"type": "string",
+                  "enum": ["terrain", "fertility", "zones"]},
+        "scale": {"type": "integer", "minimum": 1, "maximum": 32},
+        "summary": {"type": "boolean"},
+    }),
+    _tool("list_unmanaged_items", "Ground items that are not in storage", {
+        "limit": {"type": "integer"}, "forbidden": {"type": "boolean"},
+        "confirm": {"type": "boolean"},
+    }),
+    _tool("room_graph", "Rooms, their role, doors, temperature, and reachability", {
+        "stats": {"type": "boolean"},
+    }),
+    _tool("get_resource_readout", "Resource counts in the readout's shape"),
+    _tool("list_windows", "Open UI windows"),
+    _tool("window_action", "Act on an open UI window", {
+        "index": {"type": "integer"}, "close": {"type": "boolean"},
+    }, ["index"]),
+    _tool("screenshot", "Take a screenshot and return its path", {
+        "include_ui": {"type": "boolean"},
+        "x": {"type": "integer"}, "z": {"type": "integer"},
+        "w": {"type": "integer"}, "h": {"type": "integer"},
+    }),
+    _tool("save_game", "Save the colony", {"name": {"type": "string"}}),
+    _tool("read_letter", "Open a letter", {"id": {"type": "string"}}, ["id"]),
+    _tool("wait_for_event", "Run game time until a letter or the limit", {
+        "maxGameHours": {"type": "number", "minimum": 0, "maximum": 24},
+        "pause": {"type": "string", "enum": ["always", "never", "major"]},
+    }),
 ]
+
+
+# Tool name -> mod RPC. Every gameplay tool is a thin passthrough; the shape
+# checks live in the game, and the policy gate lives in the registry.
+_TOOL_RPCS = {
+    "build": "game.build",
+    "designate": "game.designate",
+    "assign_building": "game.assign_building",
+    "do_thing_action": "game.do_thing_action",
+    "draft": "game.draft",
+    "order_pawn": "game.order_pawn",
+    "add_bill": "game.add_bill",
+    "list_bills": "game.list_bills",
+    "rename_zone": "game.rename_zone",
+    "set_stockpile_filter": "game.set_stockpile_filter",
+    "set_stockpile_priority": "game.set_stockpile_priority",
+    "set_growing_zone": "game.set_growing_zone",
+    "set_work_priority": "game.set_work_priority",
+    "set_research": "game.set_research",
+    "manage_gear": "game.manage_gear",
+    "inspect_thing": "game.inspect_thing",
+    "get_area": "game.get_area",
+    "list_unmanaged_items": "game.list_unmanaged_items",
+    "room_graph": "game.room_graph",
+    "get_resource_readout": "game.get_resource_readout",
+    "list_windows": "game.list_windows",
+    "window_action": "game.window_action",
+    "screenshot": "game.screenshot",
+    "save_game": "game.save_game",
+    "read_letter": "game.read_letter",
+    "wait_for_event": "game.wait_for_event",
+}
 
 
 class SmartRimClient:
@@ -206,6 +374,12 @@ class SmartRimClient:
     def dismiss_player_task(self, task_id: str) -> dict[str, Any]:
         return self._rpc("tasks.player.dismiss", {"id": task_id})
 
+    def rate_player_task(self, task_id: str, rating: str, note: str | None = None) -> dict[str, Any]:
+        params: dict[str, Any] = {"id": task_id, "rating": rating}
+        if note:
+            params["note"] = note
+        return self._rpc("tasks.player.rate", params)
+
     def drain_task_events(self, max_events: int = 100) -> dict[str, Any]:
         return self._rpc("tasks.events.drain", {"max": max_events})
 
@@ -227,6 +401,19 @@ class SmartRimClient:
             row["mood"] = self._percent(row.get("mood"))
             colonists.append(row)
         return colonists
+
+    def _call_game(self, method: str, params: dict, *, timeout: float = 30.0) -> dict:
+        """Run one gameplay RPC, keeping the mod's refusal as a result.
+
+        A rejected placement or a missing pawn is an *answer* the caller needs
+        (the reason goes into the audit trail and the reflex log), not a
+        transport failure, so it is returned as ``{"ok": False, "error": ...}``
+        instead of raised.
+        """
+        try:
+            return self._rpc(method, params, timeout=timeout)
+        except SmartRimError as exc:
+            return {"ok": False, "error": str(exc)}
 
     def _call_tool_raw(self, name: str, arguments: dict[str, Any] | None = None) -> dict:
         args = dict(arguments or {})
@@ -338,5 +525,17 @@ class SmartRimClient:
                 raise SmartRimError("SmartRim mod did not select pause speed")
             if action == "unpause" and speed.lower() == "paused":
                 raise SmartRimError("SmartRim mod did not restore a running speed")
+            return result
+        rpc = _TOOL_RPCS.get(name)
+        if rpc is not None:
+            if name == "save_game" and not args.get("name"):
+                args.pop("name", None)
+            timeout = 300.0 if name == "wait_for_event" else 30.0
+            result = self._call_game(rpc, args, timeout=timeout)
+            if name == "screenshot" and any(key in args for key in ("x", "z", "w", "h")):
+                # The mod captures the whole screen; region framing was dropped
+                # with the old transport. Say so instead of pretending.
+                result = {**result, "region_ignored": True,
+                          "note": "region framing is unsupported; captured the full screen"}
             return result
         return {"error": f"unsupported SmartRim tool: {name}"}

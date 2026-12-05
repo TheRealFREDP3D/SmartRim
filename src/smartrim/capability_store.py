@@ -173,7 +173,7 @@ def promote(proposal_id, registry=None, directory=None, allow=False,
     os.replace(tmp, target)
     with contextlib.suppress(OSError):
         os.remove(proposal.path)
-    detail = f"promoted {proposal.id} -> {os.path.relpath(target, config.BASE_DIR)}"
+    detail = f"promoted {proposal.id} -> {config.display_path(target)}"
     if not allow:
         detail += " (policy: dry-run; flip to allow to run it live)"
     return True, detail

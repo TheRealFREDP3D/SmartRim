@@ -8,6 +8,7 @@ what the agent actually saw.
 """
 
 import json
+import os
 
 import pytest
 
@@ -289,6 +290,15 @@ class TestSharedVerdictHelper:
         outcomes._apply_verdict_counters(blueprint, "failed")
         assert lesson["confidence"] == blueprint["confidence"] == 0.15
         assert lesson["times_failed"] == blueprint["times_failed"] == 1
+
+
+def test_display_path_survives_a_different_windows_drive(monkeypatch):
+    """A CI checkout on D: and a tmp_path on C: must not raise from a message."""
+    def _different_drive(*_args, **_kwargs):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+
+    monkeypatch.setattr(config.os.path, "relpath", _different_drive)
+    assert config.display_path(r"C:\temp\thing") == os.path.abspath(r"C:\temp\thing")
 
 
 class TestEditableFieldSets:

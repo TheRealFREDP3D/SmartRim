@@ -48,7 +48,7 @@ namespace SmartRimMod
                         ["serverEnabled"] = SmartRimModClass.Settings.ServerEnabled,
                         ["frameCount"] = MainThreadQueue.FrameCount,
                         ["mainThreadAlive"] = MainThreadQueue.MainThreadAlive,
-                        ["apiVersion"] = 2,
+                        ["apiVersion"] = 3,
                         ["capabilities"] = capabilities,
                     };
 

@@ -50,6 +50,7 @@ namespace SmartRimMod
             public string AcceptedAt { get; set; } = "";
             public string ResolvedAt { get; set; } = "";
             public string Rating { get; set; } = "";
+            public string RatingNote { get; set; } = "";
             public bool ReportedToTasklist { get; set; }
             public string CreatedAt { get; set; } = "";
             public string UpdatedAt { get; set; } = "";
@@ -67,6 +68,7 @@ namespace SmartRimMod
             RpcRegistry.Register("tasks.player.accept", PlayerAcceptTask);
             RpcRegistry.Register("tasks.player.reject", PlayerRejectTask);
             RpcRegistry.Register("tasks.player.dismiss", PlayerDismissTask);
+            RpcRegistry.Register("tasks.player.rate", PlayerRateTask);
             RpcRegistry.Register("tasks.events.drain", DrainTaskEvents);
         }
 
@@ -164,6 +166,7 @@ namespace SmartRimMod
                 AcceptedAt = obj["acceptedAt"]?.ToString() ?? obj["accepted_at"]?.ToString() ?? "",
                 ResolvedAt = obj["resolvedAt"]?.ToString() ?? obj["resolved_at"]?.ToString() ?? "",
                 Rating = obj["rating"]?.ToString() ?? "",
+                RatingNote = obj["ratingNote"]?.ToString() ?? obj["rating_note"]?.ToString() ?? "",
                 ReportedToTasklist = obj["reportedToTasklist"]?.Value<bool?>() ?? obj["reported_to_tasklist"]?.Value<bool?>() ?? false,
                 CreatedAt = obj["createdAt"]?.ToString() ?? obj["created_at"]?.ToString() ?? "",
                 UpdatedAt = obj["updatedAt"]?.ToString() ?? obj["updated_at"]?.ToString() ?? "",
@@ -245,6 +248,7 @@ namespace SmartRimMod
                 ["acceptedAt"] = t.AcceptedAt,
                 ["resolvedAt"] = t.ResolvedAt,
                 ["rating"] = t.Rating,
+                ["ratingNote"] = t.RatingNote,
                 ["reportedToTasklist"] = t.ReportedToTasklist,
                 ["createdAt"] = t.CreatedAt,
                 ["updatedAt"] = t.UpdatedAt,
@@ -496,6 +500,7 @@ namespace SmartRimMod
             public string? Rationale;
             public string? AdviceId;
             public string? Rating;
+            public string? RatingNote;
             public int? TtlSeconds;
             public string? ExpiresAt;
             public bool? ReportedToTasklist;
@@ -518,6 +523,7 @@ namespace SmartRimMod
             if (patch["rationale"] != null) data.Rationale = patch["rationale"]?.ToString() ?? "";
             if (patch["adviceId"] != null || patch["advice_id"] != null) data.AdviceId = patch["adviceId"]?.ToString() ?? patch["advice_id"]?.ToString() ?? "";
             if (patch["rating"] != null) data.Rating = patch["rating"]?.ToString() ?? "";
+            if (patch["ratingNote"] != null || patch["rating_note"] != null) data.RatingNote = patch["ratingNote"]?.ToString() ?? patch["rating_note"]?.ToString() ?? "";
 
             if (patch["ttlSeconds"] != null || patch["ttl_seconds"] != null)
             {
@@ -578,6 +584,7 @@ namespace SmartRimMod
             if (patch.Rationale != null) task.Rationale = patch.Rationale;
             if (patch.AdviceId != null) task.AdviceId = patch.AdviceId;
             if (patch.Rating != null) task.Rating = patch.Rating;
+            if (patch.RatingNote != null) task.RatingNote = patch.RatingNote;
             if (patch.TtlSeconds.HasValue) task.TtlSeconds = patch.TtlSeconds.Value;
             if (patch.ExpiresAt != null) task.ExpiresAt = patch.ExpiresAt;
             if (patch.ReportedToTasklist.HasValue) task.ReportedToTasklist = patch.ReportedToTasklist.Value;
@@ -669,6 +676,7 @@ namespace SmartRimMod
                 ["detail"] = task.Rationale ?? "",
                 ["reportedToTasklist"] = task.ReportedToTasklist,
                 ["rating"] = task.Rating ?? "",
+                ["ratingNote"] = task.RatingNote ?? "",
             };
             _taskEvents.Add(evt);
             if (_taskEvents.Count > _maxTaskEvents)
@@ -752,6 +760,97 @@ namespace SmartRimMod
             return TransitionPlayerTask(id ?? "", "dismissed", "player");
         }
 
+        private static JObject PlayerRateTask(JObject @params)
+        {
+            string? id = @params?["id"]?.ToString() ?? @params?["taskId"]?.ToString();
+            if (string.IsNullOrWhiteSpace(id))
+                return RpcRegistry.ErrorResponse("Missing task id");
+
+            string rating = (@params?["rating"]?.ToString() ?? "").Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(rating))
+                return RpcRegistry.ErrorResponse("Missing rating");
+
+            string newState = rating switch
+            {
+                "yes" => "resolved",
+                "helpful" => "resolved",
+                "no" => "unrelated",
+                "harmful" => "unrelated",
+                "not_sure" => "resolved",
+                "neutral" => "resolved",
+                "later" => "active", // snooze, not a verdict
+                _ => ""
+            };
+            if (string.IsNullOrWhiteSpace(newState))
+                return RpcRegistry.ErrorResponse($"Invalid rating: {rating}");
+
+            string? note = @params?["note"]?.ToString() ?? @params?["ratingNote"]?.ToString();
+
+            var result = MainThreadQueue.Run(() =>
+            {
+                long tick = SafeGameTick();
+                lock (_lock)
+                {
+                    ExpirePlayerTasksLocked();
+                    var task = _playerTasks.FirstOrDefault(t => t.Id == id);
+                    if (task == null)
+                        return RpcRegistry.ErrorResponse($"Player task not found: {id}");
+
+                    // Terminal tasks are sticky: a repeated rating must not
+                    // resurrect a resolved/unrelated/dismissed/expired task.
+                    if (IsTerminal(task.State ?? "") || IsTerminal(task.Status ?? ""))
+                    {
+                        return RpcRegistry.SuccessResponse(new JObject
+                        {
+                            ["updated"] = false,
+                            ["idempotent"] = true,
+                            ["task"] = TaskToJObject(task)
+                        });
+                    }
+
+                    string previousState = task.State ?? "";
+                    task.Rating = rating;
+                    if (!string.IsNullOrWhiteSpace(note))
+                        task.RatingNote = note ?? "";
+
+                    if (rating == "later")
+                    {
+                        // Snooze: go back to active and suppress re-prompting until
+                        // ExpiresAt. The detector treats a future ExpiresAt as "do
+                        // not ask again yet" rather than a TTL.
+                        int snooze = SmartRimModClass.Settings?.SnoozeSeconds ?? 900;
+                        task.State = "active";
+                        task.Status = "active";
+                        task.Done = false;
+                        task.ResolvedAt = "";
+                        task.TtlSeconds = snooze;
+                        task.ExpiresAt = DateTime.UtcNow.AddSeconds(snooze).ToString("o");
+                        task.UpdatedAt = DateTime.UtcNow.ToString("o");
+                        RecordTaskEventLocked(task, "advice.snoozed", previousState, "player");
+                        _lastUpdateTick = tick;
+                        return RpcRegistry.SuccessResponse(new JObject
+                        {
+                            ["updated"] = true,
+                            ["snoozedUntil"] = task.ExpiresAt,
+                            ["task"] = TaskToJObject(task)
+                        });
+                    }
+
+                    var patch = new PatchData { HasState = true, State = newState };
+                    if (newState == "resolved" || newState == "unrelated")
+                        patch.ReportedToTasklist = false;
+                    ApplyPatch(task, patch);
+                    task.UpdatedAt = DateTime.UtcNow.ToString("o");
+                    task.Done = IsTerminal(task.State ?? "") || IsTerminal(task.Status ?? "");
+
+                    RecordTaskEventLocked(task, "advice.rated", previousState, "player");
+                    _lastUpdateTick = tick;
+                    return RpcRegistry.SuccessResponse(new JObject { ["updated"] = true, ["task"] = TaskToJObject(task) });
+                }
+            }, 10000);
+            return result as JObject ?? RpcRegistry.ErrorResponse("Main thread queue returned null");
+        }
+
         internal static bool IsAlertTaskActive(string label)
         {
             string id = DeterministicId("alert", (label ?? "").Trim().ToLowerInvariant());
@@ -798,7 +897,7 @@ namespace SmartRimMod
             var err = res?["error"]?.ToString() ?? "";
             if (!string.IsNullOrEmpty(err) && err.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
                 return TransitionPlayerTask(id, "active", "player", reportedToTasklist: true);
-            return res;
+            return res ?? RpcRegistry.ErrorResponse("Internal error: null response");
         }
 
         private static JObject DrainTaskEvents(JObject @params)
@@ -834,6 +933,16 @@ namespace SmartRimMod
         internal static void PlayerDismissTaskRpc(string taskId)
         {
             TransitionPlayerTask(taskId, "dismissed", "player");
+        }
+
+        internal static void PlayerRateTaskRpc(string taskId, string rating, string? note = null)
+        {
+            PlayerRateTask(new JObject
+            {
+                ["id"] = taskId,
+                ["rating"] = rating,
+                ["note"] = note ?? ""
+            });
         }
 
         internal static List<TaskEntry> TasksForUi()

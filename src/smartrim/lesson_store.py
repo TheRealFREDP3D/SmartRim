@@ -85,7 +85,17 @@ def _atomic_write_text(path, content: str) -> None:
             os.fsync(fh.fileno())
         with contextlib.suppress(OSError):
             os.chmod(tmp_path, os.stat(path).st_mode)
-        os.replace(tmp_path, path)
+        # Windows can briefly deny the replace while another process (or a
+        # scanner) still holds the destination open. Retry a few times before
+        # giving up so concurrent appenders do not flake.
+        for attempt in range(6):
+            try:
+                os.replace(tmp_path, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
         tmp_path = None
         # fsync the directory where the platform supports it so the replace is
         # durable as well as atomic. Some filesystems reject directory fsync.

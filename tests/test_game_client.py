@@ -83,7 +83,8 @@ def test_set_speed_rejects_unknown_actions_before_rpc(monkeypatch):
 def test_unsupported_write_fails_closed_without_rpc(monkeypatch):
     client, calls = _client(monkeypatch, {})
     monkeypatch.setattr(registry, "_DEFAULT", None)
-    result = client.call_tool("build", {"def": "Bed", "x": 0, "z": 0})
+    # Not in the supported catalog: it must be refused before any transport.
+    result = client.call_tool("teleport_pawn", {"id": "Human1"})
     assert result["executed"] is False
     assert result["error"] == "unknown tool"
     assert calls == []
