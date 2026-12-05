@@ -941,7 +941,7 @@ It is possible for animals which have been lost or sold to reappear later as par
 
 Nuzzling[edit]
 
-Occasionally, some animals can nuzzle colonists, giving the colonist +4 Nuzzled thought for 1 day or +6 Nuzzled thought for 1 day [test]. Animals can nuzzle anyone regardless of handling skill unless they are a psychopath or inhumanized .
+Occasionally, some animals can nuzzle colonists, giving the colonist +4 Nuzzled thought for 1 day or +6 Nuzzled thought for 1 day, if a pawn has a nuzzled thought that is providing +4 they cannot gain the +6 buff and vice versa. Animals can nuzzle anyone regardless of handling skill unless they are a psychopath or inhumanized .
 
 The following animals can nuzzle:
 
@@ -1692,7 +1692,7 @@ Slaughtering[edit]
 
 This section is a stub. You can help RimWorld Wiki by expanding it. Reason: This section is included in the Butchery project - there are a number of factors that are in need of verification and potentially addition to this section. See that page for details.
 
- Tamed animals may be slaughtered selecting the animal and clicking the Slaughter button, or by using the Slaughter tool from the Orders menu. An animal marked in this way will be slaughtered by an animal handler. The handler need not be equipped with a weapon but must be capable of violence. This job takes&#160;???[How long?] to perform and instantly kills the animal - the animal will not resist, flee, or fight. You can also set up an auto-slaughter order in the animals tab, configurable to limit the amount of male, female, and pregnant animals in a pen.
+ Tamed animals may be slaughtered selecting the animal and clicking the Slaughter button, or by using the Slaughter tool from the Orders menu. An animal marked in this way will be slaughtered by an animal handler. The handler need not be equipped with a weapon but must be capable of violence. This job takes 180&#160;ticks (3&#160;secs) to perform and instantly kills the animal - the animal will not resist, flee, or fight. You can also set up an auto-slaughter order in the animals tab, configurable to limit the amount of male, female, and pregnant animals in a pen.
 
 Animals killed through damage suffer a 66% multiplier to Meat Amount and Leather Amount. Slaughtering, throat slitting a downed-but-not-injured animal as a hunting task, the "euthanize by cut" operation, and the Animal Sacrifice ritual all result in a careful slaughter and avoid the 66% modifier.
 
@@ -4896,13 +4896,11 @@ Barkskin &#8226; Berrymaker &#8226; Carrier &#8226; Clawer &#8226; Gaumaker &#82
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Animal_husbandry&oldid=184272#Taming"
+Retrieved from "https://rimworldwiki.com/index.php?title=Animal_husbandry&oldid=184467#Taming"
 
  Categories: - Stubs
 - Pages to be rewritten
 - Creatures
-
-Hidden category: - Pages that need fact checking
 
  
 
@@ -5071,7 +5069,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 2 October 2026, at 18:46.
+ - This page was last edited on 21 October 2026, at 18:44.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

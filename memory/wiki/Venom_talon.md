@@ -95,7 +95,7 @@ RewardStandardLowFreq
 techHediffsTags
 AdvancedWeapon
 tradeTags
-ImplantEmpireCommon 
+ImplantEmpireCommon, TechHediff 
  
 
 A venom talon gives a pawn that's been implanted with it an attack with 15% AP, 7.33 DPS, and inflicts 1.5% toxic buildup per point of damage.
@@ -220,7 +220,7 @@ Grenadier armor &#8226; Phoenix armor
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Venom_talon&oldid=179518"
+Retrieved from "https://rimworldwiki.com/index.php?title=Venom_talon&oldid=184672"
 
  Categories: - Royalty
 - Stubs
@@ -397,7 +397,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 16 April 2026, at 23:59.
+ - This page was last edited on 12 November 2026, at 16:07.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

@@ -4126,7 +4126,7 @@ Nonchalance Toxifier generator
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Genes&oldid=184104#Robust"
+Retrieved from "https://rimworldwiki.com/index.php?title=Genes&oldid=184765#Robust"
 
  Categories: - Biotech
 - Pages to be recoded
@@ -4303,7 +4303,7 @@ Hidden categories: - Pages that need fact checking
  
 
  
- - This page was last edited on 24 September 2026, at 15:24.
+ - This page was last edited on 22 November 2026, at 00:28.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

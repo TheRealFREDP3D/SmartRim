@@ -1336,7 +1336,9 @@ This event may also be triggered on any biomes with the draw animals psychic rit
 
 Party[edit]
 
-One of your colonists will throw a party around a party spot, or if unavailable, a gather spot (table or campfire). Colonists will continually get mood buffs the longer they attend a party.[Detail] Each stack adds +0.8 to mood, lasts 10 days and stacks up to 10 times, for a max buff of +8 mood. In addition, a party provides many social opportunities. They will usually have beers and smokeleaf joints, if available, and eat meals even when not hungry.
+One of your colonists will throw a party around a party spot, or if unavailable, a gather spot (table or campfire). The party will last for 2 to 6 hours (5,000 to 15,000 ticks). At the end of the party each colonist will get the thought 'Attended party' with a mood buff proportional to the time they spent at the party, with a maximum of +8. The mood lasts 10 days and stacks up to 10 times.
+
+In addition, a party provides recreation of the social type and many social opportunities. Colonists will usually have beers and smokeleaf joints, if available, and eat meals even when not hungry, provided they are present in the party room. 
 
 Pawns that don't attend won't get mood buffs. Players may have to draft and undraft pawns to get them out of work. If too many pawns, or the hosting pawn are drafted at once, or if a raid happens, then the party will be called off.
 
@@ -2576,7 +2578,7 @@ Version history[edit]
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Events&oldid=183482#Psychic_drone"
+Retrieved from "https://rimworldwiki.com/index.php?title=Events&oldid=184519#Psychic_drone"
 
  Categories: - Stubs
 - Royalty
@@ -2752,7 +2754,7 @@ Hidden categories: - Pages that need fact checking
  
 
  
- - This page was last edited on 23 August 2026, at 21:40.
+ - This page was last edited on 31 October 2026, at 23:11.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

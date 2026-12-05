@@ -307,7 +307,7 @@ Assuming a healthy, but otherwise unaugmented pawn, the bonuses from consuming g
 
 Drug dependency[edit]
 
-The Go-juice dependency gene, found in hussars, completely removes the chance of normal addiction and overdose. But at 5 days without the drug, the pawn will incur severe penalties. At the least, dependency is less severe than actual addiction or withdrawal.
+The Go-juice dependency gene, found in hussars, completely removes the chance of normal addiction. But at 5 days without the drug, the pawn will incur severe penalties. At the least, dependency is less severe than actual addiction or withdrawal.
 
 Each dose of go-juice requires &#160;2&#160;Neutroamine, &#160;1&#160;Yayo to create. A stack of 50 neutroamine, worth &#160;300 before Trade Price Improvement and difficulty, can last a single pawn for 125 days, or just over 2 years. With 0 Social skill in Losing is Fun, this price increases to &#160;504. In practice, this supply will end up being somewhat shorter if you want to use go-juice for combat or work purposes. Meanwhile, psychoid/yayo can be grown inside your colony. A drug-dependent pawn will survive for up to 60 days without the drug, usually more than enough time to form a caravan or find an orbital trader.
 
@@ -361,7 +361,7 @@ Ghoul resurrection serum &#8226; Juggernaut serum &#8226; Metalblood serum &#822
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Go-juice&oldid=183259"
+Retrieved from "https://rimworldwiki.com/index.php?title=Go-juice&oldid=184796"
 
  Categories: - Drug
 - Hard Drug
@@ -535,7 +535,7 @@ Hidden category: - Articles verified for 1.3.3387
  
 
  
- - This page was last edited on 21 August 2026, at 09:07.
+ - This page was last edited on 24 November 2026, at 01:03.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

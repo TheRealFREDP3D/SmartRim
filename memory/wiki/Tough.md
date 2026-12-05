@@ -732,7 +732,7 @@ NAME feels alienated and misunderstood by other human beings. S/He will get a co
 50% chance of receiving the mental inspiration "Inspired creativity" after a mood-caused mental break other than Catatonia or Run wild ends.
 −8 Tortured artist thought (permanent)
 + : Gains the Morbid meditation focus type.
-NOTE: Inspirations from this trait cannot be triggered by mental breaks caused by any reason other than mood, e.g. psychic insanity lances, psycasts, genes, void terror, or even randomly-induced mental breaks from other traits. Cube sculpting and tomes are the sole exceptions to this rule. Ending the mental break early by arresting the colonist will not grant Inspired creativity.
+NOTE: Inspirations from this trait cannot be triggered by mental breaks caused by any reason other than mood, e.g. psychic insanity lances, psycasts, genes, void terror, or even randomly-induced mental breaks from other traits. Cube sculpting and tomes are the sole exceptions to this rule. Ending the mental break early by arresting or downing with EMP the colonist will not grant Inspired creativity. Punching it until pain shock will however grant Inspired creativity, although at a risk of killing it.
 
 -
 
@@ -1335,13 +1335,6 @@ NAME is a peculiar person who seems fixated on horrendous ideas. Talking to him/
 
 − : Only ever selects the "strange chat" type when doing random social interactions, giving −2 OTHER rambling thought for 1 day to any non-deaf, non-inhumanized pawns in 9.9 cells radius. Unlike most other interaction types, strange chats can be performed without an explicit recipient. Non-inhumanized recipients gain −3 opinion of the initiator for 1 day. Talking capacity of 0% prevents rambling.
 + : Gains the Morbid meditation focus type.
-Always and only spawns on creepjoiners with the "Disturbing" downside, which is precluded by the "Joybringer" benefit.
-
-Void fascination
-
-NAME is strangely intrigued by unnatural entities and is easily enthralled by them.
-
-+ : Negates all mood penalties for: Imprisoned with entity, Monster by my bed
 +6 Captured entity thought while there is at least one captured entity in the colony
 Only possible extreme mental break is entity liberator
 − : Entity liberation breaks randomly occur with an MTB of 60 days
@@ -1457,7 +1450,7 @@ Version history[edit]
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Traits&oldid=184197#Tough"
+Retrieved from "https://rimworldwiki.com/index.php?title=Traits&oldid=184813#Tough"
 
  Categories: - Pages to be moved
 - Characters
@@ -1631,7 +1624,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 1 October 2026, at 01:46.
+ - This page was last edited on 4 December 2026, at 14:35.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

@@ -414,7 +414,7 @@ Animals all have three different life stages - baby, juvenile and adult. The gro
 
 The rate at which growth increases is influenced by saturation: If saturation is below the first 'hunger mark' ie: hungry, then growth rate is halved. If saturation is below the second 'hunger mark' ie: ravenously hungry, then growth rate is quartered. If saturation is at 0 ie: starving, then growth is completely halted. Malnutrition itself has no impact on growth rate at all.
 
-Eventually, they reach their final body size and fertility in the final life stage, adulthood. Only upon reaching adulthood can animals produce wool or milk. Eggs may be laid by juveniles.[Verify]
+Eventually, they reach their final body size and fertility in the final life stage, adulthood. Only upon reaching adulthood can animals produce wool or milk.
 
 Baby Bird
 Baby
@@ -515,11 +515,9 @@ Barkskin &#8226; Berrymaker &#8226; Carrier &#8226; Clawer &#8226; Gaumaker &#82
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Animals&oldid=181866"
+Retrieved from "https://rimworldwiki.com/index.php?title=Animals&oldid=184463"
 
  Category: - Creatures
-
-Hidden category: - Pages that need fact checking
 
  
 
@@ -688,7 +686,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 7 July 2026, at 20:55.
+ - This page was last edited on 21 October 2026, at 16:07.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

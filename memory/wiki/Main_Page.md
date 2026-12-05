@@ -42,7 +42,7 @@ RimWorld Wiki
  RimWorld is an indie space colony management game developed by Ludeon&#160;Studios, a Canadian-based game studio founded by Tynan&#160;Sylvester.
  Read more about the game at About RimWorld.
 
-The current stable versions are 1.6.4850 and 1.23, and a complete version history can be found via the Version history page.
+The current stable versions are 1.7.5028 and 1.23, and a complete version history can be found via the Version history page.
 
 For info on releases, see the Ludeon development blog and Double Eleven Patch Feed respectively.
 
@@ -51,7 +51,7 @@ It is recommended to read about Wiki basics and our Style guide.
 
 You can find current wiki projects in the Community Portal, the #wiki-suggestions channel on Discord, and the To&#160;do&#160;list.
 
-Please report things that may require administrator attention to the Admin Noticeboard. We are currently maintaining 2,827 articles.
+Please report things that may require administrator attention to the Admin Noticeboard. We are currently maintaining 2,828 articles.
 
 &#9642;&#160; Steam Page
 &#9642;&#160; Console Edition Page

@@ -130,9 +130,11 @@ Contents
 
 - 6.2.1 Word of Trust
 
+- 6.2.2 Brainwipe
+
 - 7 Tips
 
-- 7.1 Mood regulation
+- 7.1 Prisoner control
 
 - 7.2 Changing ideoligion
 
@@ -154,7 +156,7 @@ Unwaveringly loyal[edit]
 
 Unwaveringly loyal prisoners are unable to be recruited to your colony, and do not have resistance to lower. They are otherwise the same as regular prisoners, including the ability to become a slave. Unwaveringly loyal pawns without a faction will be described as "not recruitable".
 
-Unwaveringly loyal prisoners can be recruited after undergoing the Brainwipe psychic ritual. Additionally, if an unwaveringly loyal pawn joins your colony through any means, they will lose their unwavering loyalty. Thus, unwaveringly loyal pawns from a temporary faction (such as the refugee faction ) or no faction can be recruited by enslaving them, which makes them a member of the player's faction, and then emancipating them, which makes them a normal member of the player's colony. Friendly shamblers also automatically join the player's faction, which will remove the unwavering loyalty of a prisoner, though they will have to brought back to life with a resurrector mech serum to be recruited as a normal colonist.
+Unwaveringly loyal prisoners can be recruited after undergoing the Brainwipe psychic ritual. Additionally, if an unwaveringly loyal pawn joins the player's colony through any means, they will lose their unwavering loyalty. Note that enslaving unwaveringly loyal pawns does not remove unwavering loyalty because they don't actually join the player's faction. Friendly shamblers do automatically join the player's faction, which will remove the unwavering loyalty of a prisoner, though they will have to brought back to life with a resurrector mech serum to be recruited as a normal colonist.
 
 Unwavering loyalty can be disabled in the storyteller settings. Note that the enabling unwaveringly loyal pawns decreases the percentage of raiders that are automatically killed on downing to almost exactly make up for the percentage of pawns that are now unrecruitable - this means that the number of recruitable prisoners remains constant with either option, but the total number of prisoners increases with unwaveringly loyal enabled. This is pure benefit if the player only intends to recruit from the pool of randomly downed raiders, however if the player was willing to specifically target good pawns for safe-downing and recruitment, such as through bleed kiting or psychic shock lance, then some portion of those previously recruitable pawns will instead be loyal and thus unavailable.
 
@@ -390,13 +392,19 @@ Word of Trust[edit]
 
 The Word of trust psycast will reduce resistance by 12, multiplied directly by the prisoner's Psychic Sensitivity and no other factors.
 
+Brainwipe[edit]
+
+The brainwipe psychic ritual sets a prisoner's resistance and will to 0, while also removing unwavering loyalty.
+
 Tips[edit]
 
-Mood regulation[edit]
+Prisoner control[edit]
 
 This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Only some mental breaks are available to prisoners. Which? Expand on how that affects strategy and options.
 
-Increasing mood makes prisoners easier to recruit, and less likely to go berserk. If you want to increase prisoner mood, you can do the following:
+Capable prisoners will attempt prison breaks, and if their mood is low they can also undergo certain mental breaks, the most notable being berserk. Each escape attempt or berserk is annoying at best and risks permanent injury.
+
+Improving mood does not reduce the chance of a prison break, but does make prisoners easier to recruit and less likely to go berserk. The following methods can be used to boost mood:
 
 - Give prisoners separate rooms, preferably one that isn't cramped.
 
@@ -405,6 +413,12 @@ Increasing mood makes prisoners easier to recruit, and less likely to go berserk
 - Increase the impressiveness of a room with sculptures, stone tiles, etc.
 
 - Give the prisoner fine meals, lavish meals, or even drugs.
+
+Removing both of a prisoner's legs - by first installing peg legs, then removing them - will prevent both mental beaks and prison breaks. However, as this cripples the prisoner, it isn't recommended to do this for intended recruits unless the colony can afford to replace the legs later. It also prevents prisoners from using a nutrient paste dispenser on their own, forcing wardens to manually deliver meals.
+
+The dead calm gene completely prevents violent mental breaks and prison breaks, with less downsides than leg removal, making it trivial to contain prisoners indefinitely.
+
+If a prisoner is located in orbit or in an underground map, prison breaks cannot happen.
 
 Changing ideoligion[edit]
 
@@ -486,7 +500,7 @@ Version history[edit]
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Prisoner&oldid=182026"
+Retrieved from "https://rimworldwiki.com/index.php?title=Prisoner&oldid=184795"
 
  Categories: - Pages that need images
 - Stubs
@@ -661,7 +675,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 14 July 2026, at 17:04.
+ - This page was last edited on 22 November 2026, at 05:35.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

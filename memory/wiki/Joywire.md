@@ -135,9 +135,9 @@ For non-traditional methods, see the Analysis section.
 
 Analysis[edit]
 
-Joywires are most useful when a pawn's productivity simply does not matter. For example, a lategame colony can use a joywire and psychic harmonizer to spread a mood buff to other colonists. This works best if the colonist is already disabled, and even better if comatose - see the Psychic harmonizer page for details. A joywire can also be installed into Royal quest guests without penalty. Conceited nobles will not do work, and the implant keeps them happy even if you neglect some of their royal needs.
+Joywires are most useful when a pawn's productivity simply does not matter. For example, a lategame colony can use a joywire and psychic harmonizer to spread a mood buff to other colonists. This works best if the colonist is already disabled, and even better if comatose - see the Psychic harmonizer page for details. A joywire can also be installed into Royal quest guests without penalty. Conceited nobles will not do work, and the implant keeps them happy even if some of their royal needs are neglected.
 
-Otherwise, implanting a joywire on a colonist is generally a bad idea. The debuff is hefty; even cleaning, hauling, and walking are performed −20% slower. In combat, joywires reduce accuracy and increases the chance to die from consciousness loss. While the +30 mood buff is substantial, increasing mood can be done with many other ways, such as a social drug policy, fine or lavish meals, and beautiful rooms. Joywires could be useful for less useful colonists with Depressive or other traits that will cause mental breaks. But, if the other means of mood management aren't sufficient, it may be wiser to just abandon them.
+Otherwise, implanting a joywire on a colonist is generally a bad idea. The debuff is hefty; even cleaning, hauling, and walking are performed −20% slower. In combat, joywires reduce accuracy and increases the chance to die from consciousness loss. While the +30 mood buff is substantial, increasing mood can be done with many other ways, such as a social drug policy, fine or lavish meals, and beautiful rooms. Joywires could be useful for less useful colonists with Depressive or other traits that will cause mental breaks, but if a joywire is necessary and no other alternative is enough, it may be wiser to just abandon them.
 
 Luciferium can offset the stat penalty, bringing Consciousness to 95%. While it's still −20% Consciousness compared to an ordinary luciferium addict, note that certain stats (like Moving) only scale up to 100% Consciousness. Therefore, the penalty is somewhat smaller compared to a non-drugged pawn gaining a joywire. Of course, you should have some means of obtaining luciferium, like a reliable Outlander trade faction. A neural supercharger is analogous as a stat increase, though doesn't have the same costs as luciferium.
 
@@ -153,7 +153,7 @@ Removal[edit]
 
 While you cannot traditionally remove the joywire, it is possible to remove it indirectly by destroying the head of the implanted pawn and then resurrecting the pawn using a resurrector mech serum or death refusal. 
 
-This is not without issues however. First, consistently destroying the head can be difficult. With the Ideology DLC, extracting the skull from a dead pawn will do this reliably and safely, but without it, the best way is allow colonists or animals to eat sections of the corpse, at the risk of consuming the entire body and permanently losing the pawn. Furthermore, no matter how successful the head removal, using a mech serum still still runs the risk of dementia, blindness, and resurrection psychosis. Death refusal avoids these downsides but has its own constraints.
+This is not without issues however. First, consistently destroying the head can be difficult without DLC options. With the Ideology DLC, extracting the skull from a dead pawn will do this reliably and safely; a subcore ripscanner can also do the trick. Otherwise, luciferium withdrawal can kill the pawn via brain destruction at the cost of permanent addiction, or the corpse can be eaten at the risk of consuming the entire body and permanently losing the pawn. Furthermore, no matter how successful the head removal, using a mech serum still still runs the risk of dementia, blindness, and resurrection psychosis. Death refusal avoids these downsides but has its own constraints.
 
 Trivia[edit]
 
@@ -197,7 +197,7 @@ Scyther blade &#8226; Psychic silencer
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Joywire&oldid=183742"
+Retrieved from "https://rimworldwiki.com/index.php?title=Joywire&oldid=184482"
 
  Categories: - Medical Item
 - Body Part
@@ -372,7 +372,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 27 August 2026, at 23:27.
+ - This page was last edited on 24 October 2026, at 01:52.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

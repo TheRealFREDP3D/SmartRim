@@ -100,7 +100,7 @@ RewardStandardLowFreq
 techHediffsTags
 ImplantEmpireCommon, DrillArm
 tradeTags
-ImplantEmpireCommon 
+ImplantEmpireCommon, TechHediff 
  
 
 The drill arm is an artificial body part that provides both the functionality of a normal arm, while also increasing Mining Speed and Deep Drilling Speed but penalises Moving.
@@ -259,7 +259,7 @@ Grenadier armor &#8226; Phoenix armor
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Drill_arm&oldid=160435"
+Retrieved from "https://rimworldwiki.com/index.php?title=Drill_arm&oldid=184666"
 
  Categories: - Royalty
 - Medical Item
@@ -435,7 +435,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 17 March 2025, at 18:31.
+ - This page was last edited on 12 November 2026, at 16:01.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

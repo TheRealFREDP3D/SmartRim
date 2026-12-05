@@ -482,7 +482,7 @@ Comparison[edit]
 
 Compared to the other beds:
 
-- A sleeping spot has worse rest quality than all but low quality stone block and bioferrite beds, inferior comfort to all beds, and unlike all other sleeping options, inflicts a −4 Slept on the ground moodlet[Thought template] for sleeping on the ground. Just the extra hour of work a day from a Normal quality, non-stone bed makes the upgrade from spots well worth it.
+- A sleeping spot has worse rest quality than all but low quality stone block and bioferrite beds, inferior comfort to all beds, and unlike all other sleeping options, inflicts a −4 Slept on ground thought for 1 day for sleeping on the ground. Just the extra hour of work a day from a Normal quality, non-stone bed makes the upgrade from spots well worth it.
 
 - A bedroll is about equal to a standard bed that is one quality level lower, e.g., a normal bed ~= a good bedroll. Therefore, standard beds should be built if available. Bedrolls do not require Complex Furniture researched, although they do require textiles which are much less accessible in the early game in most biomes. Bedrolls have a unique benefit; they can used by caravans to rest, so some bedrolls may be worth keeping even after Complex Furniture. In material scarce biomes like sea ice, textiles from animals and raiders may be more available than materials for beds.
 
@@ -971,13 +971,12 @@ Urn &#8226; Blood torch
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Bed&oldid=183062"
+Retrieved from "https://rimworldwiki.com/index.php?title=Bed&oldid=184426"
 
  Categories: - Furniture
 - Sleep furniture
 
-Hidden categories: - Unverified articles
-- Pages that need fact checking
+Hidden category: - Unverified articles
 
  
 
@@ -1146,7 +1145,7 @@ Hidden categories: - Unverified articles
  
 
  
- - This page was last edited on 15 August 2026, at 12:11.
+ - This page was last edited on 19 October 2026, at 16:48.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

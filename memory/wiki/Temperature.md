@@ -183,7 +183,19 @@ Contents
 
 - 10.1 Passive equalization
 
-- 10.2 Active equalization
+- 10.1.1 Roofs
+
+- 10.1.2 Walls
+
+- 10.2 Buildings
+
+- 10.3 Heat transfer table
+
+- 10.4 Examples
+
+- 10.4.1 Underground freezer improved by expansion
+
+- 10.4.2 Minimizing heat gain through walls in underground base
 
 - 11 Version history
 
@@ -455,71 +467,141 @@ A door can be left permanently open (mark the door to 'hold open' and have a paw
 
 Temperature mechanics[edit]
 
-Equalization calculations happens once every 120 game ticks.
-
-Temperature seems to be measured to an extreme precision.
-
 Passive equalization[edit]
 
-This is equalization via walls and roofs.
+Every 120 ticks, rooms get warmer or colder based on their surroundings (through walls/roofs).
 
-Walls will equalize towards the room on the other side. This can be another fully realized room or simply the outdoors. If the other side is not outdoors, that room will also equalize towards this room. 
+Roofs[edit]
 
-- The material of the walls does not matter. Wood is as insulating as any stone or metal. And unmined rocks are equally effective.
-- A 2nd layer halves the temperature equalization via walls. Extra wall layers have no effect.
+There are 3 basic types of roof:
 
-- Nutrient dispensers are one of the few items working fully like walls for equalization purposes.
+- Thin roof (constructed roof and thin rock): This causes a room's temperature to move towards the outdoor temperature. If the outdoor temperature differs from the room by less than 100&#160;°C (180&#160;°F), the change is proportional to the temperature difference. Beyond that, the room starts losing or gaining heat much faster per additional degree.
 
-- The surface area does matter. Basically, the game is using a 2D variant of the square-cube law, with walls taking the place of "surface area" and room size taking the place of "volume". As such square rooms are the most efficient at keeping temperatures.
-- Furniture lowers the room size and therefore might change the rate of equalization.
+- Unroofed tiles are looked at in relation to the total count of roofed tiles in a room. With at least 1/4 unroofed the room will simply equalize to outdoor temperature. When less than 1/4 of the tiles are unroofed, each unroofed tile causes 14 times more temperature change than if it had thin roof.
 
-Example of equalization values at -9555.208°C[Check] difference for:
+- Thick rock Never adds heat to a room, but can cool it towards 15&#160;°C (59&#160;°F). If the room is above 15&#160;°C (59&#160;°F) and below 115&#160;°C (239&#160;°F), this behaves like thin roof with an outdoor temperature of 15&#160;°C (59&#160;°F). Unlike for thin roof, there isn't a shift in heat lost per additional degree of temperature difference beyond 100&#160;°C (180&#160;°F).
 
-Room
+Because any building has as many roof units as tiles, the rate at which the room's heat changes due to its roof doesn't depend on building size. Since the direct effect of everything else like heaters and coolers scales inversely with room size, a larger room can be said to lose more energy through the roof than a smaller one. How much this matters depends on the type of roof and whether expanding the room can reduce the surface area.
+
+Walls[edit]
+
+ 
+A 41 tile room with 36 equalization squares (12 are counted twice)
+
+ 
+A 49 tile room with 28 equalization squares
+
+ 
+A 52 tile room with 24 equalization squares (8 are counted twice)
+
+Heat is also transferred through external walls of a room. This works by finding equalization squares 2 tiles away from every edge inside the room&#91;1&#93;. These squares are considered external if they don't border the room, and can be seen in green via the 'Draw Rooms' setting in Development mode. A single tile may be counted multiple times if it is 2 tiles away from more than 1 edge, in which case it will cause more heat transfer (and be shown in in brighter green in development mode). See the screenshots to the right for examples of which squares are equalization squares for different shapes of room.
+
+If an equalization square is not in a wall, its room is warmed or cooled towards the temperature at the square. If that square is in a room rather than outdoors, that room will have a matching equalization square in the current one, and so lose or gain a the same amount of heat energy&#91;2&#93;.
+
+If an equalization square is in a wall, its room is warmed or cooled towards the outdoor temperature, at half the rate which would happen if the square were empty and outdoors. This means that rooms with double walls don't care what's on the other side; nor do they care whether the walls are more than 2 thick.
+
+This means that there are 2 ways to conserve temperature using walls:
+
+- Minimize the number of equalization squares
+
+- Make sure every equalization square is inside a room that you want to keep at the same temperature or is a wall
+
+Because tiles next to the room itself aren't considered external walls, squares aren't always the most efficient shape for a room of a given size. The examples on the right increase in efficiency from top to bottom. See Examples for more ways to optimize building shape to minimize equalization squares.
+
+Buildings[edit]
+
+Passive coolers, heaters, geothermal vents, etc. all periodically add or remove energy up to a threshold temperature.
+
+Coolers heat one side and cool the other every 250 ticks. As the temperature gradient they're working against gets steeper, they slowly transfer less heat. 
+
+Vents convey heat between the two faces once every 250 ticks.
+
+Doors are strange creatures - each door is its own room, and the temperature of that room itself doesn't spread to the rooms which can be entered through the door, so often doesn't matter. However, the door's temperature is set to the average of those rooms when the door transfers heat between them like a vent. This happens once every 34 ticks when open, and once every 375 ticks while closed. Each transfer carries 1/14 of the heat that would be transferred by a vent on a tick when the vent transfers heat. This means that over enough ticks, 2 open doors or 20 closed ones would transfer about the same amount of heat as a vent. Doors are also special in that when they border at least 2 rooms, they don't create equalization squares for either of them.
+
+Heat transfer table[edit]
+
+Table of heat transfer rates relative to a single tile of thin roof. All of these scale with the difference between the room's temperature and the target temperature.
+
+Boundary
+Heat Transfer
+Target Temperature
+Notes
+
+Thin roof
+1
+Outdoors
+The transfer rate steadily gets larger (towards 5) if room temperature is more than 100&#160;°C (180&#160;°F) different from outdoors
+
+Thick roof
+1
+15&#160;°C (59&#160;°F)
+Will only cool a room, never warm it
+
+Unroofed (when less than 1/4 of room unroofed)
+14
+Outdoors
+The transfer rate steadily gets larger (towards 70) if room temperature is more than 100&#160;°C (180&#160;°F) different from outdoors
+
 Single wall
+3.4
+Other side of wall
+
 Double wall
+1.7
+Outdoors
 
-1x1
--161.470°C
--81.234°C
+Closed door&#91;3&#93;
+27
+Other side of door
+The other side of a door is not an equalization square, so turning a wall into a wall changes heat transfer by 23.6
 
-2x2
--81.235°C
--40.617°C
+Open door&#91;3&#93;
+290
+Other side of door
 
-3x3
--54.157°C
--27.078°C
+Vent
+550
+Other side of vent
+Unlike doors, the other side of a vent is an equalization square
 
-4x4
--40.618°C
--20.309°C
+Airlock (closed)&#91;3&#93;
+18
+Other side of airlock.
 
-5x5
--32.494°C
--16.247°C
+Airlock (someone walking in and out every hour)&#91;3&#93;
+35 (rough estimate)
+Other side of airlock
 
-6x6
--27.078°C
--13.539°C
+Double Airlock (closed)&#91;3&#93;
+15
+Other side of airlock
 
-7x7
--23.210°C
--11.605°C
+This table is useful for answering questions like "Will my thin-roofed double walled room retain heat better if I make it a tile larger while reducing the number of equalization squares by 1?" (Yes, but making it 2 tiles larger to remove a single equalization square would make it lose heat marginally faster) and "Should I put a vent in my freezer?" (No).
 
-Roof is a major part with equalization with the outdoor temperature. It will always equalize with the outdoor temperature, regardless what the room borders. However, the equalization rate is also constant for all room sizes at the same temperature difference. There are 4 basic types of roof:
+Examples[edit]
 
-- Unroofed tiles are looked at in relation to the total count of roofed tiles in a room. With at least 1/4 unroofed the room will simply equalize to outdoor temperature on the next tick.
+Underground freezer improved by expansion[edit]
 
-- Thin roof (constructed roof and thin rock): at a temperature difference of -9,555.208&#160;°C (-17,199.4&#160;°F) it equalizes by -57.331&#160;°C (-103.2&#160;°F) every 120 ticks.
+ 
 
-- Thick rock does not equalize temperature with the outdoors at all, and has a passive cooling effect if the indoor temperature is 15&#160;°C (59&#160;°F) or above; however this effect is extremely small compared to other sources.
+2 tile protrusions from the edge of a room separated by 2 squares can reduce the effective surface area by up to 66%. In this example, we have a 7x7 freezer which is under a mountain. Being colder than 15&#160;°C (59&#160;°F) means there is no heat transfer through the roof (and no change in heat transfer due to adding more tiles with roofs). With the protrusions, a single cooler can maintain a temperature 9 degrees cooler than the simple square design (-77&#160;°C (-138.6&#160;°F) vs -68&#160;°C (-122.4&#160;°F) relative to outdoors). This is because the extended version has 20 equalization squares vs 28 for the square design.
 
-Active equalization[edit]
+Minimizing heat gain through walls in underground base[edit]
 
-While Vents, Coolers and open doors still keep rooms separated, they also equalize temperature at a very high rate. This rate is unfortunately not shown on any tooltip.
+ 
+External equalization squares marked in green
 
-Torches, Campfires, Heaters and Passive coolers will directly modify the room temperature instead, adding/removing heat every equalization tick as appropriate for their settings/current state.
+ 
+
+In this example, an under-mountain base is using the natural cooling from the thick roof. Heat transfer between rooms isn't a problem because we want them to all be the same temperature, so thin walls internally are better than thick walls which would bring the rooms closer to outdoors. The central corridor is carefully constructed not to have any equalization squares in walls (which would pull in heat from outdoors). This is why there are mined-out squares next to some of the doors and zig-zags in the walls between rooms. It can maintain a temperature around 32&#160;°C (89.6&#160;°F) while outdoors is 70&#160;°C (158&#160;°F). A comparable conventional design with similarly sized rooms only manages to stay near 38&#160;°C (100.4&#160;°F)&#91;4&#93;. For buildings this well insulated, body heat might have a noticeable effect.
+
+- ↑ Doors don't count as edges if they border more than 1 room.
+
+- ↑ Unless that room is a doorway adjacent to some room, in which case the doorway will never use its equalization squares.
+
+- ↑ 3.0 3.1 3.2 3.3 3.4 For this table, all doors are between 2 rooms (or a room and outdoors), have thick roofs above them and any airlock tiles and have walls on the other 2 edges. Exposing more edges of a door to a room increases the rate of heat transfer, and doors adjacent to other doors or more than 2 rooms get complicated. Some situations involving doors and coolers may be sensitive to exactly when (modulo 750 ticks) the heat transfer happens; hence behaving slightly differently even if the same structure is rebuilt identically. 
+
+- ↑ To try and predict these temperatures, we could use the Heat transfer table. The building has 29 equalization squares in walls, and 2 next to the inner part of a double airlock for which most of the heat they lose goes back into the building. This gives a relative transfer rate of 30&#215;1.7+15=66 pulling the temperature towards the outdoors at 70&#160;°C (158&#160;°F). There are 153 tiles of overhead roof pulling towards 15&#160;°C (59&#160;°F) (roof over doors doesn't affect temperature of the rooms). The system should eventually reach an average of these temperatures weighted according to the transfer rate: (66&#215;70&#160;°C (158&#160;°F) + 153&#215;15&#160;°C (59&#160;°F))/(66+153) = 31.5&#160;°C (88.7&#160;°F). The design with rectangular rooms has 55 equalization squares leading to a transfer rate of 55&#215;1.7+15=108.5, and 160 roof tiles, giving a weighted average of (108.5&#215;70&#160;°C (158&#160;°F) + 160&#215;15&#160;°C (59&#160;°F))/(108.5+160) = 37.2&#160;°C (99&#160;°F).
 
 Version history[edit]
 
@@ -539,14 +621,12 @@ Campfire &#8226; Heater &#8226; Cooler &#8226; Passive cooler &#8226; Vent
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Temperature&oldid=184101"
+Retrieved from "https://rimworldwiki.com/index.php?title=Temperature&oldid=184742"
 
  Categories: - Pages to be rewritten
 - Stubs
 - Game mechanics
 - Buildings
-
-Hidden category: - Pages that need fact checking
 
  
 
@@ -715,7 +795,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 17 August 2026, at 00:36.
+ - This page was last edited on 18 November 2026, at 13:05.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 
