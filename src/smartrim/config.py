@@ -182,6 +182,10 @@ MONITOR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.log")
 MONITOR_ERR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.err.log")
 MONITOR_STARTUP_LOCK: str = os.path.join(CONTROL_DIR, "monitor.startup.lock")
 MONITOR_LOCK_FILE: str = os.path.join(CONTROL_DIR, "monitor.lock")
+# Cooperative shutdown. `smartrim monitor stop` creates this file; the poll loop
+# consumes it and returns through its `finally`, so the lock, active.json and the
+# background pool are released instead of dying with TerminateProcess.
+MONITOR_STOP_FILE: str = os.path.join(CONTROL_DIR, "monitor.stop")
 REFLEX_LOCK_FILE: str = os.path.join(CONTROL_DIR, "reflex.lock")
 REFLEX_PAUSE_FILE: str = os.path.join(CONTROL_DIR, "reflex_pause.json")
 HUMAN_ACTION_FILE: str = os.path.join(CONTROL_DIR, "last_human_action.json")

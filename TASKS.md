@@ -75,12 +75,14 @@ The previous task list (2026-11-25 review, all items complete) is archived at `.
 - **Done (A):** `SmartRimMod/Source/GameActionMethods.cs` implements 26 `game.*` methods (build, designate, assign_building, do_thing_action, draft, order_pawn, add_bill/list_bills, zone/storage/work/research/gear writes, area + fertility + named-zone renders, room graph, items, windows, screenshot, save, letters, wait-for-event). `mod.health.apiVersion` is 3; `game_client.API_VERSION = 3` and `REQUIRED_METHODS` lists every new method, so a v2 mod is refused. `_call_game` returns refusals as `{"ok": False, "error": ...}` so audit/reflex logs keep the reason. `recipes.run_recipe` validates the whole recipe before its first call (no more half-built rooms) and `validate_shipped` warns at monitor startup. Policy `allow` now names every gameplay write except `save_game` (still `forbid`). New `tests/test_tool_catalog_guard.py` (13 tests) pins src call sites, recipe tools, reflex tools, and the mod transport together. The eight game-flow wrappers (`main_menu` … `edit_starting_pawn`) were deleted as a false surface: the RPC surface begins at a loaded map.
 - **Result:** 1227 tests pass, `python -m ruff check` clean, `dotnet build` 0 warnings/0 errors.
 
-### P0-9 · Graceful monitor stop on Windows [V]
+### P0-9 · Graceful monitor stop on Windows [V] — ✅ done
 
 - **Problem:** `app.cmd_monitor_stop` uses `os.kill(pid, SIGTERM)` → `TerminateProcess`, so the monitor `finally` (`shutdown_background`, `clear_active_run`, `_release_lock`) never runs. Logs show `auto-closed abandoned run … monitor_abort`.
 - **Do:** request shutdown via a control file/pipe the poll loop honors, then wait with a timeout and fall back to a kill; also clean stale `active.json`/lock at startup when the pid is dead.
 - **Acceptance:** stop leaves no stale lock/`active.json`; no `monitor_abort` marker for a normal stop.
 - **Verify:** start → stop → `python -m smartrim.app monitor status` reports stopped; inspect `runtime/control/`.
+- **Done:** `config.MONITOR_STOP_FILE` (`runtime/control/monitor.stop`) is the request; the poll loop consumes it before a poll and inside `_sleep_until_next_poll` (0.25 s slices), then breaks so `finally` releases the lock, clears `active.json` and drains the background pool. `cmd_monitor_stop` writes the request and waits `MONITOR_STOP_TIMEOUT` (default 15 s) before falling back to SIGTERM/SIGKILL, and removes a stranded request. `cmd_monitor_start` clears an `active.json` whose pid is dead and discards a leftover stop request; the monitor does the same discard before allocating a run (watchdog restarts included).
+- **Tests:** `tests/test_monitor_stop.py` (7) covers cooperative exit without signalling, SIGTERM fallback, the no-monitor case, stale `active.json`/stop-file cleanup on start, and the loop helpers.
 
 ### P0-10 · Isolate environment variables in tests [V] — ✅ done (conftest patches dotenv + scrubs provider env)
 

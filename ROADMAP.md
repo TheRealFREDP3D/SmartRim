@@ -12,8 +12,8 @@
 | PR #11 | **Merged** |
 | Phase 1 | Complete and merged |
 | Phase 2 | Resolution detector + fact-check implemented (opt-in via `RESOLUTION_DETECTOR=1`) |
-| P0 block | P0-1…P0-8, P0-10, P0-11 done; **P0-9 open** |
-| Tests | 1227 passed (`python -m pytest -q -o addopts=`) |
+| P0 block | P0-1…P0-11 **all done** |
+| Tests | 1234 passed (`python -m pytest -q -o addopts=`) |
 | Mod build | 0 errors, 0 warnings; **API v3** with 26 `game.*` RPCs |
 | Deployed mod | `D:\Games\Rimworld.v1.6.4850\game\Mods\SmartRimMod` (v3 DLL deployed; RimWorld restart needed) |
 
@@ -39,21 +39,19 @@ run from a reflex action or an explicit operator command).
 - **Write layer (P0-8)**: mod API v3, full tool catalog, pre-flight recipe validation, catalog/recipe/reflex guard tests.
 
 ### Risks / incomplete
-1. **Graceful stop (P0-9)** — Windows stop still `TerminateProcess`; `finally` cleanup never runs.
-2. **No debrief hook** — ratings aren't in `debrief_bundle` yet.
-3. **No metrics** — acceptance/verified-helpful/unrelated rates not reported.
-4. **`memory/wiki_facts.yaml` missing** — debrief facts empty, `verify-facts` exits 1.
-5. **Codacy gate** on PR #12 still failing (external; not yet diagnosed).
+1. **No debrief hook** — ratings aren't in `debrief_bundle` yet.
+2. **No metrics** — acceptance/verified-helpful/unrelated rates not reported.
+3. **`memory/wiki_facts.yaml` missing** — debrief facts empty, `verify-facts` exits 1.
+4. **Codacy gate** on PR #12 still failing (external; not yet diagnosed).
+5. **Phase 1.5 and Phase 2 text below is historical** — both are complete; see the status snapshot and P0 block.
 
 ## 3. Roadmap
 
-### Phase 1.5 — Stabilize (0.5–1 day) — do first
-- Open a PR from `feat/phase1-task-lifecycle` → `master` with the 6 stranded commits; merge.
-- Create `feat/phase2-fact-check` **from updated master**.
-- Fix detector: use `food_days` (compute from resources/colonists or last snapshot), call `update_player_task` directly, add unit tests.
-- Update `.DEV/ROADMAP_TO_v0.5.0.md` progress log + `docs/MOD-API.md` (`tasks.player.rate`, ratings, `verify_pending`).
-
-**Acceptance:** master builds; 1192 tests pass; deployed mod matches master; Activate is instant.
+### Phase 1.5 — Stabilize — ✅ done (P0-1)
+- ~~Open a PR from `feat/phase1-task-lifecycle` → `master` with the 6 stranded commits; merge.~~ (merged `b8bc9ca`)
+- ~~Create `feat/phase2-fact-check` **from updated master**.~~ (PR #12)
+- ~~Fix detector: use `food_days` … add unit tests.~~ (P0-5/P0-6)
+- ~~Update `.DEV/ROADMAP_TO_v0.5.0.md` + `docs/MOD-API.md`.~~ (API v3 documented)
 
 ### Phase 2 — Resolution detection & human fact-check (2–4 days)
 - **Detector v2**: snapshot-diff based (`food_days`, threats, mood, power), confidence score, min active age (e.g. 1 in-game hour), per-task cooldown, dedupe, max prompts/hour.
@@ -83,13 +81,13 @@ run from a reflex action or an explicit operator command).
 - Control MVP + action verification loop + autonomy levels, gated by verified memory.
 
 ## 4. Immediate next actions
-1. **P0-9 — graceful Windows stop**: control-file shutdown honored by the poll loop, timeout + kill fallback, stale `active.json`/lock cleanup at startup.
-2. **Restart RimWorld** so the deployed v3 DLL loads, then smoke-test one read (`room_graph`) and one dry-run write.
+1. **Restart RimWorld** so the deployed v3 DLL loads, then smoke-test one read (`room_graph`) and one dry-run write.
+2. **Restart the monitor** so it loads the cooperative-stop code, then verify `monitor stop` → `monitor status` shows stopped with no stale `runtime/control/` files.
 3. **Diagnose Codacy** on PR #12 (external gate only).
 4. **P1-7 — restore `memory/wiki_facts.yaml`** so debrief facts and `verify-facts` work.
 
 ## 5. Quality gates
 - `python -m ruff check` (CI)
-- `python -m pytest -q -o addopts=` (1227 tests)
+- `python -m pytest -q -o addopts=` (1234 tests)
 - `dotnet build SmartRimMod/SmartRimMod.csproj -c Release` (0 errors, 0 warnings)
 - In-game smoke: Activate alert, candidate TTL, Accept → red, Reject/Dismiss, verify prompt, no UI freeze

@@ -42,6 +42,9 @@ from smartrim.logging_config import get_logger, setup_logging
 
 logger = get_logger(__name__)
 
+# Granularity of the stop-file check while the loop is sleeping.
+STOP_POLL_SECONDS = 0.25
+
 try:
     from smartrim import situation as _situation
 except ImportError:
@@ -2079,6 +2082,40 @@ def _write_run_meta(client: SmartRimClient, run_id: str) -> str | None:
     return path
 
 
+def _stop_requested() -> bool:
+    """True when the operator asked the poll loop to return."""
+    return os.path.exists(config.MONITOR_STOP_FILE)
+
+
+def _consume_stop_request() -> bool:
+    """Remove the stop file, reporting whether one was waiting."""
+    try:
+        os.remove(config.MONITOR_STOP_FILE)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        logger.warning(f"Could not remove {config.MONITOR_STOP_FILE}: {e}")
+        return True
+
+
+def _sleep_until_next_poll(seconds: float) -> bool:
+    """Sleep ``seconds`` in slices; return True once a stop is requested.
+
+    A plain ``time.sleep(POLL_INTERVAL)`` made `monitor stop` wait a whole poll
+    (or fall through to a hard kill) before the loop noticed. Slicing keeps the
+    poll cadence identical while a stop lands within a fraction of a second.
+    """
+    deadline = time.monotonic() + max(0.0, seconds)
+    while True:
+        if _stop_requested():
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(STOP_POLL_SECONDS, remaining))
+
+
 def main() -> None:
     global OBSERVE_ONLY, RUN_ID
     # Configure the root logger before anything else, otherwise every logger.info()
@@ -2089,6 +2126,11 @@ def main() -> None:
     # scan the runtime tree first can otherwise reserve the same run-NNN id.
     if not _acquire_lock():
         return
+    # A request left behind by a process that died before consuming it belongs
+    # to *that* monitor. Discard it before allocating a run, or a fresh start
+    # would shut itself down on its first poll.
+    if _consume_stop_request():
+        logger.info("Discarded a stale stop request from a previous monitor")
     try:
         if RUN_ID == UNSET_RUN_ID:
             RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
@@ -2162,6 +2204,11 @@ def main() -> None:
 
         state = PollResult(last_sig=_load_last_sig())
         while not state.run_ended:
+            # Check before polling too: a stop requested while the previous poll
+            # was running should not cost another full snapshot/LLM cycle.
+            if _consume_stop_request():
+                logger.info("Stop requested by operator; shutting down")
+                break
             state = poll_once(client, state)
             # Optional timelapse capture at configured hours
             try:
@@ -2172,7 +2219,10 @@ def main() -> None:
                     logger.info(f"Timelapse capture: {capture_result}")
             except Exception as e:
                 logger.debug(f"Timelapse capture failed: {e}")
-            time.sleep(POLL_INTERVAL)
+            if _sleep_until_next_poll(POLL_INTERVAL):
+                _consume_stop_request()
+                logger.info("Stop requested by operator; shutting down")
+                break
     finally:
         shutdown_background()
         clear_active_run(pid=os.getpid())
