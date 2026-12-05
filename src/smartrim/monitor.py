@@ -1247,7 +1247,8 @@ def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_
     signatures = _tasks.action_signatures(capability_registry.get_default())
     build_defs = _tasks.build_defs(client)
     projects = _tasks.research_projects(client)
-    gaps = _tasks.collect_gaps(summary, game_state, survey=_survey.latest_survey() if _survey is not None else None)
+    survey = _survey.latest_survey() if _survey is not None else None
+    gaps = _tasks.collect_gaps(summary, game_state, survey=survey)
     board = _tasks.load_board()
     # The advice the player was just shown, drained into this turn: a displayed
     # line the board cannot carry out is the one thing the project exists to fix.
@@ -1265,6 +1266,11 @@ def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_
         "research_projects": projects,
         "alert_signature": _planner_alert_signature(alerts),
         "gap_keys": _tasks.gap_keys(gaps),
+        # Re-read against *this* survey, not whatever is newest later: the
+        # day-roll survey is written off the loop and can land mid-turn, and
+        # comparing the two would discard a valid plan for evidence that did
+        # not change.
+        "survey": survey,
     }
 
 
@@ -1310,8 +1316,7 @@ def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_
             client, status_now, conditions or {}, alerts)
         game_state = _counselor.game_state() if _counselor is not None else {}
         current_gaps = _tasks.collect_gaps(
-            current_summary, game_state,
-            survey=_survey.latest_survey() if _survey is not None else None,
+            current_summary, game_state, survey=pending.get("survey"),
         )
         if (_tasks.gap_keys(current_gaps) != set(pending.get("gap_keys") or ()) or
                 _planner_alert_signature(alerts) != pending.get("alert_signature")):

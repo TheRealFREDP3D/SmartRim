@@ -20,7 +20,10 @@ def _snapshot(hour=6):
                    "programState": "Playing"},
         "conditions": {"date": "3rd of Aprimay, 5500", "hour": hour},
         "colonists": {"colonists": [{"name": "A", "mood": 80, "health": 100}]},
-        "resources": {"resources": []},
+        "resources": {"resources": [
+            {"defName": "MealSimple", "count": 20},
+            {"defName": "WoodLog", "count": 100}
+        ]},
         "alerts": {"activeAlerts": []},
         "research": {},
     }
@@ -325,6 +328,7 @@ def test_a_gap_with_no_capability_becomes_a_proposal(monkeypatch, tmp_path):
 def test_a_gap_with_a_capability_is_not_proposed(monkeypatch, tmp_path):
     """no_beds already has a recipe: proposing another one would be noise."""
     _planner_on(monkeypatch)
+    monkeypatch.setattr(monitor, "_survey", None)
     monkeypatch.setattr(config, "CAPABILITY_PENDING_DIR", str(tmp_path / "pending"))
     monkeypatch.setattr(config, "RECIPES_DIR", str(tmp_path / "recipes"))
     monkeypatch.setattr(capability_registry, "get_default", _dispatch_registry)
@@ -347,7 +351,8 @@ def _counselor_all_covered():
     return type("Counselor", (), {"game_state": staticmethod(
         lambda: {"beds": [{"id": 1}], "walls": [{"id": 1}],
                  "zones": [{"kind": "stockpile", "id": 1}],
-                 "power": {"grids": [{"id": 1}]}})})()
+                 "power": {"grids": [{"id": 1}]},
+                 "resources": {"WoodLog": 100}})})()
 
 
 def test_a_finished_task_teaches_a_lesson(monkeypatch):
