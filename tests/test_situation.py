@@ -55,6 +55,10 @@ class TestBuildThreats(unittest.TestCase):
         threats = build_threats([{"category": "game_alert", "message": "Raid: Pollution Unit", "label": "Raid: Pollution Unit"}])
         self.assertIn("raid_incoming", threats)
 
+    def test_need_defenses_maps_to_danger_high(self):
+        threats = build_threats([{"category": "game_alert", "label": "Need defenses"}])
+        self.assertIn("danger_high", threats)
+
     def test_empty_alerts(self):
         self.assertEqual(build_threats([]), set())
 
@@ -113,12 +117,12 @@ class TestRetrieve(unittest.TestCase):
         self.assertEqual([lesson["id"] for lesson in r1], [lesson["id"] for lesson in r2])
 
     def test_scope_strict(self):
-        # A lesson scoped to Community builder should not appear for Adventure story
+        # A restrictive difficulty scope must match; the wildcard is always valid.
         sit = {"phase": "early_survival", "difficulty": "Adventure story", "storyteller": "Cassandra Classic", "biome": "any", "threats": ["raid_incoming"], "resources": []}
         result = retrieve(sit, self.lessons, limit=10)
         for lesson in result:
             diff = lesson.get("trigger", {}).get("difficulty", [])
-            if diff:
+            if diff and "any" not in diff:
                 self.assertIn("Adventure story", diff)
 
     def test_no_match_returns_empty(self):
