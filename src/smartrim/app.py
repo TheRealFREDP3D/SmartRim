@@ -367,11 +367,16 @@ def cmd_monitor_start(args: argparse.Namespace) -> int:
             _remove_pid_file_if_matches(pid_file, proc.pid)
             return 1
 
+        # The launcher is not always the process that runs the loop: a venv
+        # ``python.exe`` shim re-execs the real interpreter, so ``proc.pid`` can
+        # be a parent that exits with its child. The monitor records the PID it
+        # actually runs as, and stop/status resolve that record, so report it.
+        monitor_pid = _read_pid_file(pid_file) or proc.pid
         if not pid_file.exists():
             with contextlib.suppress(OSError):
                 pid_file.write_text(str(proc.pid), encoding="utf-8")
         mode = "adviser OFF (observe only)" if observe_only else "adviser ON"
-        print(f"Monitor started (PID {proc.pid}, {mode}). Runtime: runtime/<run-id>")
+        print(f"Monitor started (PID {monitor_pid}, {mode}). Runtime: runtime/<run-id>")
         print(f"Log: {log_file}")
         print("Stop with: smartrim monitor stop")
         return 0
@@ -456,6 +461,11 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
                     note="monitor stopped by user",
                 )
                 print(f"Finalized run marker: {active_run_id} (manual_close)")
+        except FileNotFoundError:
+            # The monitor was stopped before its first successful poll, so the
+            # run produced no snapshots, advice or actions. There is nothing to
+            # finalize; reporting that as a failed finalize read as a real error.
+            print(f"Run {active_run_id} never polled (no artifacts); no end marker needed")
         except FileExistsError:
             pass
         except Exception as e:

@@ -107,6 +107,33 @@ def test_stop_does_nothing_when_no_monitor_is_running(tmp_path, monkeypatch, cap
     assert not (control / "monitor.stop").exists()
 
 
+def test_stop_reports_an_empty_run_without_a_red_error(tmp_path, monkeypatch, capsys):
+    """A monitor stopped before its first poll has no artifacts to finalize.
+
+    The run id is already in active.json, so stop used to call close_run, which
+    raises FileNotFoundError and printed a scary "failed to finalize" error for
+    a run that simply never polled (the mod was unreachable).
+    """
+    control = _paths(tmp_path, monkeypatch)
+    (control / "monitor.pid").write_text("4244\n", encoding="utf-8")
+    (control / "active.json").write_text(
+        json.dumps({"run_id": "run-010-adv", "pid": 4244}), encoding="utf-8"
+    )
+    (tmp_path / "runtime" / "run-010-adv").mkdir(parents=True)
+
+    monkeypatch.setattr(app, "_read_pid_file", lambda _path: 4244)
+    monkeypatch.setattr(app, "_verified_monitor_process", lambda _pid: True)
+    monkeypatch.setattr(app, "_pid_alive", lambda _pid: False)
+
+    rc = app.cmd_monitor_stop(_ns())
+
+    out = capsys.readouterr()
+    assert rc == 0
+    assert "never polled" in out.out
+    assert "failed to finalize" not in out.err
+    assert "Monitor stopped" in out.out
+
+
 # ---------------------------------------------------------------------------
 # start: clear state a killed monitor left behind
 # ---------------------------------------------------------------------------
@@ -142,6 +169,43 @@ def test_start_clears_active_run_and_stop_file_left_by_a_dead_monitor(tmp_path, 
     assert not (control / "active.json").exists(), "dead run must not stay active"
     assert not (control / "monitor.stop").exists(), "stale stop must not stop the new run"
     assert "Cleared stale active run" in capsys.readouterr().out
+
+
+def test_start_reports_the_pid_the_monitor_recorded(tmp_path, monkeypatch, capsys):
+    """A venv python shim re-execs the real interpreter.
+
+    ``Popen.pid`` is then the shim, which exits with its child, while the
+    monitor records the PID it actually runs as. stop and status use that
+    record, so start must report it too instead of the shim.
+    """
+    control = _paths(tmp_path, monkeypatch)
+
+    monkeypatch.setattr(app, "_pid_alive", lambda pid: False)
+    monkeypatch.setattr(app, "_acquire_startup_lock", lambda _path: True)
+    monkeypatch.setattr(app, "_release_startup_lock", lambda _path: None)
+    monkeypatch.setattr(app, "_check_import", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(app, "_monitor_preflight", lambda _url: (True, ""))
+    monkeypatch.setattr(app, "_python_exe", lambda: "python")
+
+    class _Proc:
+        pid = 5000
+        returncode = 0
+
+        def poll(self):
+            return None
+
+    def fake_popen(*_a, **_k):
+        # The monitor publishes its own PID once it holds the lock.
+        (control / "monitor.pid").write_text("5001\n", encoding="utf-8")
+        return _Proc()
+
+    monkeypatch.setattr(app.subprocess, "Popen", fake_popen)
+
+    rc = app.cmd_monitor_start(_ns(mod_url=None, observe_only=False, force=True, forwarded=[]))
+
+    assert rc == 0
+    assert "PID 5001" in capsys.readouterr().out
+    assert (control / "monitor.pid").read_text(encoding="utf-8").strip() == "5001"
 
 
 # ---------------------------------------------------------------------------
