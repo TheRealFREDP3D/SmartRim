@@ -73,6 +73,7 @@ def isolate_runtime(tmp_path, monkeypatch):
         "MONITOR_PID_FILE": control / "monitor.pid",
         "MONITOR_STARTUP_LOCK": control / "monitor.startup.lock",
         "MONITOR_LOCK_FILE": control / "monitor.lock",
+        "MONITOR_STOP_FILE": control / "monitor.stop",
         "MONITOR_LOG_FILE": control / "monitor.log",
         "MONITOR_ERR_LOG_FILE": control / "monitor.err.log",
         "REFLEX_LOCK_FILE": control / "reflex.lock",

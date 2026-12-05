@@ -486,6 +486,11 @@ def test_planner_inputs_carry_the_gap_evidence(monkeypatch):
 
 def test_say_thoughts_is_subsumed_by_the_plan(monkeypatch):
     _planner_on(monkeypatch)
+    # Poll 1 rolls the day and queues a survey; poll 2 would then read it back
+    # and add survey:* gaps to the same plan (and their order is a race with the
+    # background worker), so remove the survey from this test entirely. The
+    # survey-to-planner path has its own tests below.
+    monkeypatch.setattr(monitor, "_survey", None)
     monkeypatch.setattr(monitor, "SAY_THOUGHTS", True)
     seen = []
     monkeypatch.setattr(monitor, "_say_thoughts", lambda *a, **kw: seen.append("thoughts"))
