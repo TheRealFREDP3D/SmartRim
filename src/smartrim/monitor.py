@@ -640,6 +640,26 @@ def _advice_context(client, status_now, conditions, alerts):
     return snap_summary, situation, actions, linked
 
 
+def _situation_facts(situation, limit=2):
+    """One or two curated wiki facts for this situation, or [] when unavailable.
+
+    The page list comes from the same phase/threat mapping the debrief bundle
+    uses, so the in-game say and the end-of-run debrief agree on what matters.
+    """
+    if not situation or _situation is None:
+        return []
+    try:
+        from smartrim.debrief_bundle import _select_wiki_pages
+        from smartrim.wiki_store import get_store
+
+        pages = _select_wiki_pages(
+            situation.get("phase"), situation.get("threats") or [], [], limit=4)
+        return get_store().retrieve(pages=pages, limit=limit)
+    except Exception as e:  # display-only: never break the poll loop over a fact lookup
+        logger.debug("situation facts unavailable: %s", e)
+        return []
+
+
 def _say_thoughts(client, status_now, conditions, alerts, day_label):
     """Display the sidecar's reasoning + ranked actions via the in-game say.
 
@@ -685,6 +705,9 @@ def _say_thoughts(client, status_now, conditions, alerts, day_label):
         lines.append("Recommended: none")
     if linked:
         lines.append(f"Lessons: {', '.join(linked)}")
+    facts = _situation_facts(situation)
+    if facts:
+        lines.append("Wiki: " + "; ".join(fact.citation() for fact in facts))
     _say_visible(client, " | ".join(lines))
 
 

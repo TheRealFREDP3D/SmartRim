@@ -831,12 +831,24 @@ def main(argv=None):
         print(json.dumps(sit, indent=2))
     elif cmd == "reindex":
         from smartrim.lesson_store import SqliteLessonStore
+        from smartrim.wiki_store import get_store as get_wiki_store
 
         store = SqliteLessonStore()
         try:
             store.reindex()
         finally:
             store.close()
+        get_wiki_store().reindex()
+    elif cmd == "facts":
+        from smartrim.wiki_store import get_store as get_wiki_store
+
+        store = get_wiki_store()
+        query = " ".join(argv[2:]).strip()
+        facts = store.retrieve(query=query, limit=20) if query else store.retrieve(limit=20)
+        for fact in facts:
+            print(fact.citation())
+        if not facts:
+            print(f"no wiki facts matched: {query or '(all)'}")
     elif cmd == "verify-facts":
         import yaml
 
@@ -1035,7 +1047,7 @@ def main(argv=None):
             print()
     else:
         print(
-            "usage: python -m smartrim.situation validate | render | retrieve <sit.json> | build-situation <snap.json> <alerts.json> | reindex | verify-facts | promote <candidate-file> | lineage <run_id>"
+            "usage: python -m smartrim.situation validate | render | retrieve <sit.json> | build-situation <snap.json> <alerts.json> | reindex | facts <query> | verify-facts | promote <candidate-file> | lineage <run_id>"
         )
 
 

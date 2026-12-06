@@ -40,6 +40,7 @@ memory/wiki/raw/
 
 # Derived lesson query index and cross-process lesson lock; rebuild/remove safely.
 memory/lessons.sqlite
+memory/wiki_facts.sqlite
 memory/*.lock
 memory/archive/**/*.sqlite
 memory/archive/**/*.lock
