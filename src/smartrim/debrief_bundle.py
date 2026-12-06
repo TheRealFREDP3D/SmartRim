@@ -87,6 +87,17 @@ def _load_wiki_facts():
 # Load facts at module init (cached for performance)
 WIKI_FACTS, UNVERIFIED = _load_wiki_facts()
 
+# The curated list is pasted into every debrief prompt. It started at a few
+# dozen facts, but a wiki-wide sweep makes it large enough to crowd out the run
+# evidence itself (the local model's context is 8192 tokens), so cap the block.
+MAX_CURATED_FACTS = 40
+
+
+def _fact_page(fact: str) -> str:
+    """Cited page of a curated fact, lowercased ('' when it has no citation)."""
+    match = re.search(r"\(wiki:([^,)]+)", fact)
+    return match.group(1).strip().lower() if match else ""
+
 OUTPUT_FIELDS = [
     "title", "cause_chain", "trigger", "recommendation", "rationale",
     "source", "wiki_pages_used", "unverified_claims", "confidence",
@@ -353,10 +364,15 @@ def _run_wiki_context(snapshots, advice_records, meta):
 
 def _wiki_section_lines(snapshots, advice_records, meta):
     """Section 3 body: curated facts when present, else selected wiki excerpts."""
-    if WIKI_FACTS:
-        return [f"- {fact}" for fact in WIKI_FACTS]
     phase, threats, keywords = _run_wiki_context(snapshots, advice_records, meta)
     selected = _select_wiki_pages(phase, threats, keywords)
+    if WIKI_FACTS:
+        # Prefer the facts for the pages this run's phase and threats selected,
+        # then cap: a growing fact file must not drown the run's own evidence.
+        wanted = {str(page).strip().lower() for page in selected or () if page}
+        relevant = [fact for fact in WIKI_FACTS if _fact_page(fact) in wanted]
+        chosen = relevant or WIKI_FACTS
+        return [f"- {fact}" for fact in chosen[:MAX_CURATED_FACTS]]
 
     # Some pages are stubs with no prose (Defense is one), so fall back to the
     # next page for the same threat rather than leaving a slot empty.

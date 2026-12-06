@@ -305,6 +305,26 @@ class TestWikiExcerpts(unittest.TestCase):
         text = open(bundle, encoding="utf-8").read()
         self.assertIn("- Curated fact (wiki:Food)", text)
 
+    def test_curated_facts_are_bounded(self):
+        """A wiki-wide fact file must not crowd out the run evidence."""
+        many = [f"Fact {i} (wiki:Page{i})" for i in range(db.MAX_CURATED_FACTS + 25)]
+        with mock.patch.object(db, "WIKI_DIR", self.wiki), \
+             mock.patch.object(db, "WIKI_FACTS", many):
+            bundle, _ = build_bundle(self.snaps, self.debs, "t-bounded", advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        emitted = [line for line in text.splitlines() if line.startswith("- Fact ")]
+        self.assertLessEqual(len(emitted), db.MAX_CURATED_FACTS)
+        self.assertGreater(len(emitted), 0)
+
+    def test_curated_facts_prefer_the_run_pages(self):
+        """Facts for the selected wiki pages win over unrelated ones."""
+        facts = ["Food fact (wiki:Food)", "Unrelated fact (wiki:Unrelated)"]
+        with mock.patch.object(db, "WIKI_DIR", self.wiki), \
+             mock.patch.object(db, "WIKI_FACTS", facts), \
+             mock.patch.object(db, "_select_wiki_pages", lambda *a, **k: ["Food"]):
+            lines = db._wiki_section_lines([], [], {"biome": "TemperateForest"})
+        self.assertEqual(lines, ["- Food fact (wiki:Food)"])
+
     def test_outcome_distinguishes_expected_survival_colony_death(self):
         from smartrim import config
 
