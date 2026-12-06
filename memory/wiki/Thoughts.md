@@ -2404,7 +2404,7 @@ These thoughts are given by (only) these rooms. If a room fills more than one de
 
 - Somewhat Impressive is listed as simply "Impressive"
 
-- As a rule of thumb, a poor quality barracks gives a -5 to mood vs. the equivalent private bedroom, higher quality barracks give -4.
+- Compared to a bedroom of the same impressiveness, a barracks gives -5 to mood, turning into -4 from very impressive onwards.
 
 - Dining room: When a colonist eats in a room. This can simply be any room with a table and chair.
 - Starts from Decent.
@@ -7181,7 +7181,7 @@ Mood (Mental break &#8226; Mental inspiration)
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Thoughts&oldid=183979"
+Retrieved from "https://rimworldwiki.com/index.php?title=Thoughts&oldid=184491"
 
  Categories: - Stubs
 - Game mechanics
@@ -7353,7 +7353,7 @@ Retrieved from "https://rimworldwiki.com/index.php?title=Thoughts&oldid=183979"
  
 
  
- - This page was last edited on 8 September 2026, at 10:57.
+ - This page was last edited on 25 October 2026, at 06:53.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

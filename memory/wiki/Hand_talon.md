@@ -100,7 +100,7 @@ RewardStandardLowFreq
 techHediffsTags
 AdvancedWeapon
 tradeTags
-ImplantEmpireCommon 
+ImplantEmpireCommon, TechHediff 
  
 
 The hand talon is an implant and body part weapon that gives a pawn an extra melee attack. 
@@ -267,7 +267,7 @@ Grenadier armor &#8226; Phoenix armor
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Hand_talon&oldid=173532"
+Retrieved from "https://rimworldwiki.com/index.php?title=Hand_talon&oldid=184668"
 
  Categories: - Royalty
 - Medical Item
@@ -443,7 +443,7 @@ Hidden category: - Articles verified for 1.4.3704
  
 
  
- - This page was last edited on 27 December 2025, at 18:07.
+ - This page was last edited on 12 November 2026, at 16:02.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

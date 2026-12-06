@@ -75,9 +75,7 @@ Resources to make
  Technical
  
 techHediffsTags
-Poor
-tradeTags
-TechHediff 
+Poor 
  
 
 Peg legs are a artificial body part that replaces a pawn's leg. It is the worst kind of leg available, but is better than having a missing leg.
@@ -251,7 +249,7 @@ Scyther blade &#8226; Psychic silencer
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Peg_leg&oldid=176448"
+Retrieved from "https://rimworldwiki.com/index.php?title=Peg_leg&oldid=184692"
 
  Categories: - Medical Item
 - Body Part
@@ -426,7 +424,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 3 March 2026, at 18:49.
+ - This page was last edited on 13 November 2026, at 11:24.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

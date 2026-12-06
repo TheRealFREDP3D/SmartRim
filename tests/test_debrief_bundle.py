@@ -218,12 +218,15 @@ class TestWikiFactsLoading(unittest.TestCase):
         self.assertIsInstance(unverified, list)
 
     def test_wiki_facts_are_populated(self):
-        """Test that WIKI_FACTS and UNVERIFIED are populated from YAML."""
-        # If wiki_facts.yaml exists, should have entries
+        """Test that the curated fact list loads from YAML.
+
+        The split between verified and unverified is content, not a guarantee:
+        a fully reviewed list can legitimately have zero unverified entries, so
+        only the combined count is asserted.
+        """
         import smartrim.debrief_bundle as db
         if os.path.exists(db.WIKI_FACTS_PATH):
-            self.assertGreater(len(WIKI_FACTS), 0)
-            self.assertGreater(len(UNVERIFIED), 0)
+            self.assertGreater(len(WIKI_FACTS) + len(UNVERIFIED), 0)
 
     def test_wiki_facts_format_with_citations(self):
         """Test that verified facts include wiki:citation format."""
@@ -265,6 +268,22 @@ class TestWikiExcerpts(unittest.TestCase):
         with open(os.path.join(self.wiki, f"{name}.md"), "w", encoding="utf-8") as f:
             f.write(body)
 
+    def _store(self, facts):
+        """Patch the fact index with a stub that filters ``facts`` by page."""
+        from smartrim.wiki_store import WikiFact
+
+        class _Stub:
+            def retrieve(self, pages=None, query=None, limit=8, verified_only=True):
+                wanted = {str(page).strip().lower() for page in pages or ()}
+                chosen = [
+                    WikiFact(text=text, pages=pages_)
+                    for text, pages_ in facts
+                    if not wanted or any(page.lower() in wanted for page in pages_)
+                ]
+                return chosen[:limit]
+
+        return mock.patch("smartrim.wiki_store.get_store", lambda: _Stub())
+
     def test_excerpts_are_selected_and_boilerplate_removed(self):
         self._page("Food", (
             "Food - RimWorld Wiki\n\nJump to navigation\n\n"
@@ -297,10 +316,43 @@ class TestWikiExcerpts(unittest.TestCase):
 
     def test_curated_facts_take_precedence(self):
         with mock.patch.object(db, "WIKI_DIR", self.wiki), \
-             mock.patch.object(db, "WIKI_FACTS", ["Curated fact (wiki:Food)"]):
+             mock.patch.object(db, "WIKI_FACTS", ["Curated fact (wiki:Food)"]), \
+             self._store([("Curated fact", ("Food",))]):
             bundle, _ = build_bundle(self.snaps, self.debs, "t-curated", advice_records=[])
         text = open(bundle, encoding="utf-8").read()
         self.assertIn("- Curated fact (wiki:Food)", text)
+
+    def test_curated_facts_are_bounded(self):
+        """A wiki-wide fact file must not crowd out the run evidence."""
+        many = [(f"Fact {i}", ("Food",)) for i in range(db.MAX_CURATED_FACTS + 25)]
+        with mock.patch.object(db, "WIKI_DIR", self.wiki), \
+             mock.patch.object(db, "WIKI_FACTS", ["x"]), \
+             mock.patch.object(db, "_select_wiki_pages", lambda *a, **k: ["Food"]), \
+             self._store(many):
+            bundle, _ = build_bundle(self.snaps, self.debs, "t-bounded", advice_records=[])
+        text = open(bundle, encoding="utf-8").read()
+        emitted = [line for line in text.splitlines() if line.startswith("- Fact ")]
+        self.assertLessEqual(len(emitted), db.MAX_CURATED_FACTS)
+        self.assertGreater(len(emitted), 0)
+
+    def test_curated_facts_prefer_the_run_pages(self):
+        """Facts for the selected wiki pages win over unrelated ones."""
+        with mock.patch.object(db, "WIKI_DIR", self.wiki), \
+             mock.patch.object(db, "WIKI_FACTS", ["x"]), \
+             mock.patch.object(db, "_select_wiki_pages", lambda *a, **k: ["Food"]), \
+             self._store([("Food fact", ("Food",)), ("Unrelated fact", ("Unrelated",))]):
+            lines = db._wiki_section_lines([], [], {"biome": "TemperateForest"})
+        self.assertEqual(lines, ["- Food fact (wiki:Food)"])
+
+    def test_curated_facts_fall_back_to_the_yaml_list(self):
+        """When the index is unavailable the in-memory list still feeds the prompt."""
+        facts = ["Food fact (wiki:Food)", "Unrelated fact (wiki:Unrelated)"]
+        with mock.patch.object(db, "WIKI_DIR", self.wiki), \
+             mock.patch.object(db, "WIKI_FACTS", facts), \
+             mock.patch.object(db, "_select_wiki_pages", lambda *a, **k: ["Food"]), \
+             mock.patch("smartrim.wiki_store.get_store", side_effect=OSError("no index")):
+            lines = db._wiki_section_lines([], [], {"biome": "TemperateForest"})
+        self.assertEqual(lines, ["- Food fact (wiki:Food)"])
 
     def test_outcome_distinguishes_expected_survival_colony_death(self):
         from smartrim import config

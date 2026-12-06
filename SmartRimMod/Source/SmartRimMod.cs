@@ -46,6 +46,7 @@ namespace SmartRimMod
             harmony.PatchAll();
 
             StateMethods.Register();
+            GameActionMethods.Register();
             CounselorMethods.Register();
             TimeMethods.Register();
             UiMethods.Register();

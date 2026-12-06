@@ -132,9 +132,17 @@ If the operation fails, the part will be destroyed.
 
 Analysis[edit]
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing prioirities, combat use etc..
+The Moving boost from a bionic leg is useful for just about any pawn. Moving faster makes work more efficient by reducing travel time, and it improves combat as it makes pawns easier to reposition and better enables kiting. Additionally, the increase in movement leads to an increase in Melee dodge chance, making it a useful part for melee pawns.
 
-For all pawns, but especially pawns with jobs that require a lot of travel, e.g. prioritize growers and haulers who often travel across the map, over researchers who sit in one place. For people who dislike using killboxes, they are useful for kiting. Additionally, the increase in movement leads to an increase in Melee dodge chance, making it a useful part for melee pawns.
+The following types of pawns should be given priority:
+
+- Pawns who are critical to combat or colony function. The movement buff could be the difference between a doctor saving a colonist or not, or a psycaster getting in time to help defend against a raid. The Moving boost can help any pawn escape a pack of manhunters. The Moving boost also helps kiters and melee pawns directly.
+
+- Pawns with jobs that require a lot of travel, such as haulers and growers, as the Moving boost will be more impactful.
+
+- A pawn with a missing leg or a lower-tier leg. Going from a prosthetic leg to a bionic leg on an otherwise healthy pawn results in a +20% Moving increase, compared to +12.5% on a healthy one.
+
+The exact choice is dependent on the colony and playstyle, e.g., a colony played in Base Builder will likely prioritize work efficiency, while a colony relying on labor mechanoids has less need to improve human laborers.
 
 Unlike organic parts, bionic legs don't contain subparts - all damage is taken by the main, 30 HP part, instead of spread throughout bones and toes. This means that a bionic leg is easier to destroy. However, the bionic part never feels pain, never bleeds, and can never lose toes in the first place. Additionally, the possibility of part destruction may be mitigated by heavy armor.
 
@@ -259,10 +267,9 @@ Scyther blade &#8226; Psychic silencer
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Bionic_leg&oldid=178817"
+Retrieved from "https://rimworldwiki.com/index.php?title=Bionic_leg&oldid=184492"
 
- Categories: - Stubs
-- Medical Item
+ Categories: - Medical Item
 - Body Part
 - Artificial Body Part
 
@@ -435,7 +442,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 3 April 2026, at 05:36.
+ - This page was last edited on 25 October 2026, at 13:49.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

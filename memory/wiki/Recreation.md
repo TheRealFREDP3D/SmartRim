@@ -1031,7 +1031,7 @@ Colonists meditate by standing motionless. Meditation is heavily influenced by w
 
 Meditating colonists are incredibly unlikely to initiate random social interactions (MTB 22000 ticks, or 366.67 secs).
 
-Only 50% of pawns are capable of spontaneously choosing to meditate for recreation, pseudorandomly determined using their ID number as a seed. Other pawns will never spontaneously choose to meditate to gain recreation.
+Only 40% of pawns are capable of spontaneously choosing to meditate for recreation, pseudorandomly determined using their ID number as a seed. Other pawns will never spontaneously choose to meditate to gain recreation.
 
 Even though prisoners lack a need for recreation, imprisoned psycasters will still meditate to maintain their psyfocus whenever it falls below their target psyfocus level (50% by default; imprisoned colonists will adhere to whatever target level had been assigned to them by the player, even if as prisoners they lack a visible marker denoting where the target level is). Prisoners do not search for meditation foci outside of whatever room they are in.
 
@@ -1063,7 +1063,7 @@ Praying[edit]
 
 Colonists 'praying' will stand motionless somewhere in their bedroom. If the Ideology DLC is active, colonists will preferentially pray in rooms of worship that are not other pawns' bedrooms.
 
-Only 40% of pawns are capable of spontaneously choosing to pray for recreation, pseudorandomly determined using their ID number as a seed. Other pawns will never spontaneously choose to pray to gain recreation.
+Only 50% of pawns are capable of spontaneously choosing to pray for recreation, pseudorandomly determined using their ID number as a seed. Other pawns will never spontaneously choose to pray to gain recreation.
 
 Reading[edit]
 
@@ -1312,7 +1312,7 @@ Books (Novel &#8226; Schematic &#8226; Textbook &#8226; Tome &#8226; Map) &#8226
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Recreation&oldid=180743"
+Retrieved from "https://rimworldwiki.com/index.php?title=Recreation&oldid=184685"
 
  Categories: - Pages to be rewritten
 - Pages to be recoded
@@ -1489,7 +1489,7 @@ Hidden category: - Pages with graphs
  
 
  
- - This page was last edited on 8 June 2026, at 21:24.
+ - This page was last edited on 12 November 2026, at 19:44.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

@@ -966,7 +966,7 @@ Bloodthirsty Parley[edit]
 
  A sanguophage named <PAWN NAME> is looking for a safe place to meet with 3 other sanguophages where they won't be tracked. Their leader <PAWN NAME> is asking for you to host the meeting at <COLONY NAME>. If you accept, 4 sanguophages will arrive at <COLONY NAME> from different directions. They will spend several hours discussing their secret issues before departing. They promise to give you reward before they leave. You may betray the sanguophages and attack them. Downed sanguophages can be forced to turn one of your colonist into a sanguophage. 
 
- Sanguophages are looking to congregate at your colony. As a sanguophage quest, it will not appear until at least 1 year from colony start, and will have a 3 year cooldown between appearances.
+ Sanguophages are looking to congregate at your colony. This quest requires 500 raid points to occur and has a 200 day cooldown.
 
 When accepting this quest:
 
@@ -1237,9 +1237,13 @@ The above methods can also discover item stashes, bandit camps, and ancient comp
 
 Orbital fugitive[edit]
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: General.
+ A fugitive has hid on an abandoned orbital platform, and the quest giver wants them dead. The reward will be a gravship upgrade, e.g., a fuel optimizer or pilot subpersona core.
 
- A fugitive has hid on an abandoned orbital platform, and the quest giver wants them dead. The reward will be a gravship building, e.g., a fuel optimizer or pilot subpersona core.
+The fugitive will always wear Marine armor and a Marine helmet, with an industrial Weapon equipped, though quality & other apparel will vary. In addition, the fugitive will always be unwaveringly loyal & have the Hussar xenotype if Biotech is installed.
+
+The outlaw will be accompanied by orbital pirates, who wear a Vacsuit & Vacsuit helmet, and have an industrial weapon equipped as well. It is possible for one or more to come with a Marine armor & Marine helmet instead. The number of orbital pirates present on the platform scales up with the colony's wealth when the quest appears.
+
+Only the fugitive must be killed in order to complete the quest. Capturing them will not count. It is also worth noting that both the pirates and the fugitive will never flee, regardless of how many casualties they have suffered.
 
 Survey site[edit]
 
@@ -1491,7 +1495,7 @@ Skill Training &#8226; Permadeath save conversion guide &#8226; Ideology Min-Max
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Quests&oldid=184193"
+Retrieved from "https://rimworldwiki.com/index.php?title=Quests&oldid=184775"
 
  Categories: - Stubs
 - Pages that need images
@@ -1667,7 +1671,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 1 October 2026, at 01:35.
+ - This page was last edited on 27 November 2026, at 14:12.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

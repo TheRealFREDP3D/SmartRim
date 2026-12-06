@@ -1,6 +1,6 @@
 """Import smoke test: every module in src/smartrim must import cleanly.
 
-Catches collapsed/corrupted modules (e.g. counselor.main_menu) and missing
+Catches collapsed/corrupted modules (e.g. counselor.build) and missing
 dependencies early, without needing RimWorld or the SmartRim mod.
 """
 
@@ -58,5 +58,5 @@ def test_counselor_pause_exists():
 
     assert hasattr(counselor, "pause")
     assert callable(counselor.pause)
-    assert hasattr(counselor, "main_menu")
-    assert callable(counselor.main_menu)
+    assert hasattr(counselor, "build")
+    assert callable(counselor.build)

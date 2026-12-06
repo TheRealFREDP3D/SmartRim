@@ -740,7 +740,7 @@ Dementia
 
 - 25% at level 20
 
-A human pawn must be at least 68 years old to get dementia from aging, meaning it can first occur at their 69th birthday. Dementia from other sources including toxic buildup can happen at any age.
+A human pawn must be over 68 years old to get dementia from aging, meaning it can first occur at their 69th birthday. Dementia from other sources including toxic buildup can happen at any age.
 
 Dementia chance
 
@@ -1522,7 +1522,7 @@ Sterilizing a pregnant animal will not terminate the pregnancy.
 
 The sterilization operation requires Medical skill of 3 and 500&#160;ticks (8.33&#160;secs) of work.
 
-Humans with the "Sterilized" health trait can only be healed with a healer mech serum. Pawns can[Will?] receive the sterilized ailment from a failed vasectomy or IUD insertion. It is currently unknown if there are other sources.
+Humans with the "Sterilized" health trait can only be healed with a healer mech serum. Pawns can receive the sterilized ailment from a failed vasectomy, at a 20% chance on failure, or IUD insertion, at a 33.3% chance. It is currently unknown if there are other sources.
 
 Drug damage[edit]
 
@@ -1783,7 +1783,7 @@ Primarily occurs with exposure to toxic fallout, pollution, tox gas, and tox rai
 
 Alternatively, some attacks cause instantaneous increases in toxic buildup severity, such as cobra and waste rat bites, the venom talon, or venom fangs.
 
-A colonist under a roof is protected from toxic fallout and tox rain, and avoiding interaction with the other sources can prevent buildup from them. If they are exposed to toxic fallout, they will accumulate Toxic Buildup at a rate of 40% per day. Pollution will accumulate at the same rate, but cannot be mitigated through roofing. When walking through polluted terrain in caravans, they will accumulate buildup at 20% per day in Moderately Polluted terrain (50%-75% polluted tiles) and 40% per day in Extremely Polluted terrain (above 75%). Buildup from both pollution as well as toxic fallout can stack, meaning a pawn standing in polluted terrain while a toxic fallout can gain 80%/day.[Rate from tox rain?]
+A colonist under a roof is protected from toxic fallout and tox rain, and avoiding interaction with the other sources can prevent buildup from them. If they are exposed to toxic fallout, they will accumulate Toxic Buildup at a rate of 40% per day. Pollution will accumulate at the same rate, but cannot be mitigated through roofing. When walking through polluted terrain in caravans, they will accumulate buildup at 20% per day in Moderately Polluted terrain (50%-75% polluted tiles) and 40% per day in Extremely Polluted terrain (above 75%). Buildup from both pollution as well as toxic fallout or tox rain can stack, meaning a pawn standing in polluted terrain while a toxic fallout can gain 80%/day.
 
 There are two stats that reduce toxic build up stats:
 
@@ -1983,11 +1983,122 @@ This section is a stub. You can help RimWorld Wiki by expanding it. Reason: what
 
 The body attempting to forcefully expunge toxins. Unfortunately for your pawns, this doesn't work in Rimworld.
 
-Vomiting is caused by a wide variety of ailments[List Needed?], some Psycasts, or being hit with an EMP while having the Sterilizing, Reprocessor, or Nuclear stomachs installed.
+Vomiting is caused by a wide variety of ailments, the psychic vertigo Psycast, or being hit with an EMP while having the Sterilizing, Reprocessor, or Nuclear stomachs installed.
 
-A pawn that is vomiting will stop in place, face the side, and begin vomiting. Vomiting lasts a random duration from 300&#160;ticks (5&#160;secs) to 900&#160;ticks (15&#160;secs), and every 150 interval ticks it reduces the pawn's food bar by 0.04 and generates 1 stack of vomit filth on the tile they're facing. Note that this interval tick occurs independently from the beginning of the vomiting duration, and as such the number of times it occurs may not be the simple division of the chose duration divided by 150. As such, between one fewer and one more interval may occur than the the division would indicate. A pawn lying in a bed will not stand up to vomit[Details].
+Source of vomiting from ailment
+Vomit MTB in days
 
-Vomiting will interrupt most tasks, including eating, walking, aiming a weapon, or working at a station, but they will resume the task once they stop vomiting[Mechanics]. For this reason, it is recommended that pawns who are afflicted with an ailment that causes frequent vomiting, such as food poisoning, eat foods like pemmican, as a pawn who vomits while in the middle of eating a normal meal will lose all progress towards consuming it (note that the meal is not wasted), but a pawn eating pemmican will still consume part of the stack. Similarly, they should also avoid long tasks that have their progress reset on being interrupted, such as cooking 4x lavish meals.
+Morning sickness 
+0.075
+
+Minor infant sickness 
+2.5
+
+Major infant sickness 
+1.0
+
+Extreme (78%-87% severity) infant sickness 
+0.75
+
+Extreme (87%+ severity) infant sickness 
+0.5
+
+Scanning sickness 
+1.5
+
+Drunk
+0.75
+
+Hammered
+0.2
+
+Pounding hangover
+0.4
+
+Aesthetic (wearing off)
+4.0
+
+Aesthetic (woozy)
+0.25
+
+Cryptosleep sickness
+0.125
+
+Food poisoning (recovering)
+0.4
+
+Food poisoning (major)
+0.2
+
+Food poisoning (initial)
+0.3
+
+Toxic build-up (moderate)
+5.0
+
+Toxic build-up (serious)
+1.0
+
+Toxic build-up (extreme)
+0.5
+
+Pregnant (early-stage)
+2.5
+
+Pregnant (late-stage)
+2.0
+
+Drug overdose (minor)
+0.3
+
+Resurrection sickness
+0.5
+
+Gut Worms
+1.0
+
+Flu (major)
+1.5
+
+Flu (extreme)
+0.75
+
+Animal Flu (major)
+1.5
+
+Animal Flu (extreme)
+0.75
+
+Malaria (major)
+1.5
+
+Malaria (extreme)
+0.75
+
+Sleeping sickness (major)
+3.5
+
+Extreme sleeping sickness (Between 87.5%-93.75% severity)
+1.75
+
+Extreme sleeping sickness (93.75%+ severity)
+1
+
+Biosculpting sickness 
+0.125
+
+Grav Nausea 
+0.125
+
+Blood rot (major) 
+1.5
+
+Blood rot (extreme) 
+0.75
+
+A pawn that is vomiting will stop in place, face the side, and begin vomiting. Vomiting lasts a random duration from 300&#160;ticks (5&#160;secs) to 900&#160;ticks (15&#160;secs), and every 150 interval ticks it reduces the pawn's food bar by 0.04 and generates 1 stack of vomit filth on the tile they're facing. Note that this interval tick occurs independently from the beginning of the vomiting duration, and as such the number of times it occurs may not be the simple division of the chose duration divided by 150. As such, between one fewer and one more interval may occur than the the division would indicate. A pawn lying in a bed will not stand up to vomit, however this will still wake the pawn up and cause them to start losing sleep until they have finished vomiting.
+
+Vomiting will interrupt most tasks, including eating, walking, aiming a weapon, or working at a station, but they will reserve the task and resume it once they stop vomiting. For this reason, it is recommended that pawns who are afflicted with an ailment that causes frequent vomiting, such as food poisoning, eat foods like pemmican, as a pawn who vomits while in the middle of eating a normal meal will lose all progress towards consuming it (note that the meal is not wasted), but a pawn eating pemmican will still consume part of the stack. Similarly, they should also avoid long tasks that have their progress reset on being interrupted, such as cooking 4x lavish meals.
 
 Crumbling mind[edit]
 
@@ -2288,21 +2399,21 @@ Prevention:
 
 Heart attack[edit]
 
-Heart attacks can randomly occur on any pawn/animal at any time, but they become more frequent as they pass half of their life expectancy (e.g. 40 years in humans), triggered by the birthday event. There must be 2 or more colonists on your colony for this to occur.
+Heart attacks can randomly occur on any pawn/animal at any time, but they become more frequent as they pass 60% of their life expectancy (e.g. 48 years in humans). There must be 2 or more colonists on your colony for this to occur.
 
 The average interval between heart attacks is curved as follows (in days):
 
-- 0-60% of life expectancy: 99,999,999 - 99,999,999
+- 0-60% of life expectancy: 9,999,999 - 9,999,999
 
-- 60-80% of life expectancy: 99,999,999 - 2,500
+- 60-80% of life expectancy: 9,999,999 - 2,500
 
 - 80-100% of life expectancy: 2,500 - 300
 
 Examples of intervals and chances:
 
-- 70% of life expectancy (i.e. 56 in humans): 50,001,249.5 days (approx. 0.00000002% per day)
+- 70% of life expectancy (i.e. 56 in humans): 5,001,249.5 days (approx. 0.00002% per day)
 
-- 90% of life expectancy (i.e. 72 in humans): 1,400 days (approx. 0.000714% per day)
+- 90% of life expectancy (i.e. 72 in humans): 1,400 days (approx. 0.0714% per day)
 
 Stages[edit]
 
@@ -2374,7 +2485,7 @@ Version history[edit]
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Ailments&oldid=183987#Frail"
+Retrieved from "https://rimworldwiki.com/index.php?title=Ailments&oldid=184556#Frail"
 
  Categories: - Pages to be rewritten
 - Stubs
@@ -2550,7 +2661,7 @@ Hidden categories: - Pages that need fact checking
  
 
  
- - This page was last edited on 9 September 2026, at 15:46.
+ - This page was last edited on 3 November 2026, at 19:54.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

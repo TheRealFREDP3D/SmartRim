@@ -65,7 +65,11 @@ def test_a_second_caller_waits_for_the_throttle_window(monkeypatch):
 
     assert not first.is_alive() and not second.is_alive()
     assert not errors, errors
-    assert server.ids == [1, 2, 3]
+    # All three calls (initial + two threads) must complete with distinct IDs.
+    # The exact order depends on thread scheduling; we only require the set.
+    assert set(server.ids) == {1, 2, 3}
+    # The throttle window (delay=0.3) means the second and third calls must be
+    # spaced by at least ~0.25s. Check the time between the last two stamps.
     assert server.stamps[2] - server.stamps[1] >= 0.25
 
 

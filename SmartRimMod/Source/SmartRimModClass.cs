@@ -33,6 +33,11 @@ namespace SmartRimMod
             Settings.WindowTransparency = listing.Slider(Settings.WindowTransparency, 0f, 1f);
 
             listing.GapLine();
+            listing.Label($"Verify prompt snooze (Later): {Settings.SnoozeSeconds / 60f:0.#} min");
+            Settings.SnoozeSeconds = Mathf.RoundToInt(
+                listing.Slider(Settings.SnoozeSeconds, 60f, 3600f));
+
+            listing.GapLine();
             listing.Label("Adjust window transparency (0 = opaque, 1 = fully transparent)");
             
             listing.End();

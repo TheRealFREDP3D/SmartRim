@@ -100,6 +100,23 @@
       "type": ["string", "null"],
       "enum": ["auto:alerts", "human", null],
       "description": "How the cause was set. Absent until automatic backfill or a human override."
-    }
+    },
+    "task_id": { "type": ["string", "null"], "description": "Linked task id when advice is promoted to a player task." },
+    "rating": {
+      "type": ["string", "null"],
+      "enum": ["yes", "no", "not_sure", "later", "helpful", "harmful", "neutral", null],
+      "description": "Player fact-check rating for the advice/task outcome."
+    },
+    "rating_note": { "type": ["string", "null"] },
+    "outcome_signal": {
+      "type": ["string", "null"],
+      "enum": ["positive", "negative", "neutral", "deferred", null],
+      "description": "Mapped learning signal from rating. Stored as evidence; no live lesson mutation."
+    },
+    "resolution_evidence": {
+      "type": ["object", "null"],
+      "description": "Structured evidence shown/used at fact-check time (snapshot deltas, alerts, etc.)."
+    },
+    "fact_checked_at": { "type": ["string", "null"] }
   }
 }

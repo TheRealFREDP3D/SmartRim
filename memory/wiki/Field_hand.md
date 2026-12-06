@@ -100,7 +100,7 @@ RewardStandardLowFreq
 techHediffsTags
 ImplantEmpireCommon, FieldHand
 tradeTags
-ImplantEmpireCommon 
+ImplantEmpireCommon, TechHediff 
  
 
 The field hand is an artificial body part that provides both the functionality of a normal hand, while also increasing plant work speed but penalising Moving.
@@ -620,7 +620,7 @@ Grenadier armor &#8226; Phoenix armor
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Field_hand&oldid=174655"
+Retrieved from "https://rimworldwiki.com/index.php?title=Field_hand&oldid=184667"
 
  Categories: - Royalty
 - Pages to be recoded
@@ -797,7 +797,7 @@ Hidden category: - Unverified articles
  
 
  
- - This page was last edited on 5 February 2026, at 07:06.
+ - This page was last edited on 12 November 2026, at 16:01.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

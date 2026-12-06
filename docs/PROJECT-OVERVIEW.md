@@ -45,7 +45,7 @@ RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py
 | `src/smartrim/` | Main Python package (src layout): 41 top-level modules plus the `tui/` (14 files) and `tools/` (3 files) subpackages. |
 | `schemas/` | JSON schemas for lessons, advice, snapshots, run-end markers. |
 | `tests/` | The pytest suite. |
-| `memory/` | Durable knowledge (tracked: `lessons.jsonl`, `phases.md`, `wiki/*.md`, `capabilities/`, `blueprints/`; derived/gitignored: `lessons.sqlite`, `wiki/raw/`). |
+| `memory/` | Durable knowledge (tracked: `lessons.jsonl`, `wiki_facts.yaml`, `phases.md`, `wiki/*.md`, `capabilities/`, `blueprints/`; derived/gitignored: `lessons.sqlite`, `wiki_facts.sqlite`, `wiki/raw/`). |
 | `runtime/` | Disposable runtime state (gitignored): `control/` (pid, logs, locks, `active.json`) and one `runtime/<run-id>/` per run (snapshots, alerts, advice, actions, debriefs, candidates, timelapse, quests, `tasks.json`, `end.json`). |
 | `docs/local_llm/ollama/` | Modelfiles for tuned Ollama models (`gemma4-e2b-rimworld`, `qwen3-rimworld`). |
 | 
@@ -113,7 +113,7 @@ RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py
   - `rank_actions(...)`, `retrieve(...)` FTS-backed lesson matching.
   - `load_lessons(...)`, `validate_lesson(...)`, `validate_all(...)` (CLI `validate`).
   - `power_has_nets(...)`, `INFRA_GAPS`, `infra_gaps(...)` — the gap detectors shared by the reflex layer and the task board.
-  - `render_markdown(...)`, `load_run_lineage(...)`, `main()` CLI (`validate`, `reindex`, `retrieve`, `render`, `promote`, `lineage`, `verify-facts`).
+  - `render_markdown(...)`, `load_run_lineage(...)`, `main()` CLI (`validate`, `reindex`, `retrieve`, `render`, `facts`, `promote`, `lineage`, `verify-facts`).
 - **Enums:** `_PHASES_ENUM`, `_THREATS_ENUM`, `_RESOURCES_ENUM`, `_DIFFICULTY_ENUM`, `_STORYTELLER_ENUM` — must stay in sync with `schemas/lesson.schema.json`.
 
 ### 3.10 `lesson_store.py` (718 lines)
@@ -196,7 +196,8 @@ RimWorld + SmartRim mod (localhost:8788)  <--ModClient / JSON-RPC-->  monitor.py
 
 ### 5.2 `debrief_bundle.py` (837 lines)
 - **Role:** AI-ready debrief bundle (template-only, no API calls).
-- **Capabilities:** `_load_wiki_facts`, `_parse_day`, `_make_sort_key`, `_colonists`, `_is_valid`, `_day_label`, `_timeline`, `_advice_section`, `_food_units`, `_quest_records`, `_incident_lines`, `_event_digest`, `_load_run_marker`, `_derive_outcome`, `build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=None)`.
+- **Capabilities:** `_load_wiki_facts`, `_facts_for_pages` (page-scoped, capped at `MAX_CURATED_FACTS`, index first and the YAML list as fallback), `_parse_day`, `_make_sort_key`, `_colonists`, `_is_valid`, `_day_label`, `_timeline`, `_advice_section`, `_food_units`, `_quest_records`, `_incident_lines`, `_event_digest`, `_load_run_marker`, `_derive_outcome`, `build_bundle(snapshots_dir, debriefs_dir, run_id, advice_records=None, meta=None)`.
+- **Fact index:** `wiki_store.py` turns `memory/wiki_facts.yaml` into `memory/wiki_facts.sqlite` (structured page lookup + FTS5); the monitor surfaces one or two facts for the situation's pages in its in-game say.
 
 ### 5.3 `debrief_llm.py` (523 lines)
 - **Role:** LLM-backed debrief analysis (replaces manual paste).

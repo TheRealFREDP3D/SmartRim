@@ -319,6 +319,18 @@ A simple meal quickly cooked from a few ingredients.
 
 A simple meal is a meal and the most basic way to prepare raw food for consumption
 
+Carnivore fine meal
+
+A complex dish assembled with care from meat ingredients.
+
+A carnivore fine meal is a variant of the fine meal created out of meat.
+
+Packaged survival meal
+
+A high-quality packaged meal, manufactured for use in survival situations. While it never rots, it can still deteriorate if left outside. Great for traveling.
+
+Packaged survival meals, sometimes abbreviated as 'PSM', are a high-tech never expiring food option. Note that they can still deteriorate.
+
 Fine meal
 
 A complex dish assembled with care from a wide selection of ingredients.
@@ -335,27 +347,9 @@ A complex dish assembled with care from vegetarian ingredients.
 
 A vegetarian fine meal is a variant of the fine meal created from vegetarian ingredients.
 
-Carnivore fine meal
-
-A complex dish assembled with care from meat ingredients.
-
-A carnivore fine meal is a variant of the fine meal created out of meat.
-
-Packaged survival meal
-
-A high-quality packaged meal, manufactured for use in survival situations. While it never rots, it can still deteriorate if left outside. Great for traveling.
-
-Packaged survival meals, sometimes abbreviated as 'PSM', are a high-tech never expiring food option. Note that they can still deteriorate.
-
 Pemmican
 
 A preserved mashed mixture of fat and plant food. Tastes bland, but not offensive. It lasts a very long time without refrigeration. Great for traveling.
-
-Carnivore lavish meal
-
-A masterpiece of the culinary arts, this meal nourishes the body, mind, and soul.
-
-A Carnivore lavish meal is a variant of the lavish meal created out of meat.
 
 Lavish meal
 
@@ -368,6 +362,12 @@ Vegetarian lavish meal
 A masterpiece of the culinary arts, this meal nourishes the body, mind, and soul.
 
 A vegetarian lavish meal is a variant of the lavish meal created from vegetarian products.
+
+Carnivore lavish meal
+
+A masterpiece of the culinary arts, this meal nourishes the body, mind, and soul.
+
+A Carnivore lavish meal is a variant of the lavish meal created out of meat.
 
 Version history[edit]
 

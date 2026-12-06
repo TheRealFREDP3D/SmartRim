@@ -291,9 +291,9 @@ Visitors but not traders, no character with (?) sign overhead.
 
 By inventory[edit]
 
-Note that different merchants tend to only accept items of the general category that they offer - so don't necessarily expect to trade your wooden sculptures for firearms, nor your piles of smokeleaf for televisions, nor your herbal medicine for venison, nor your valuable chinchilla furs for slaves, depending on exactly what type of trader is offering them. This is not true if you travel to a village site to trade, as then there is no "filter" as to what is offered or accepted beyond the general tech-level of that tribe.
+Note that different merchants tend to only accept items of the general category that they offer - so don't necessarily expect to trade your piles of smokeleaf for televisions, nor your herbal medicine for venison, nor your valuable chinchilla furs for slaves, depending on exactly what type of trader is offering them. This is not true if you travel to a village site to trade, as then there is no "filter" as to what is offered or accepted beyond the general tech-level of that tribe.
 
-All traders accept silver, gold, components, insect jelly, art sculpturess,and packaged survival meals, and many will accept pack animals*.
+All traders accept silver, gold, components, insect jelly, art sculptures,and packaged survival meals, and many will accept pack animals*.
 
 (* Combat Suppliers and War Merchants are not interested in pack animals. Note that any trader will not trade for an animal if the current temperature is outside that animal's Comfortable Temperature Range (which can be found in the article on that particular animal).)
 All traders offer components.
@@ -841,7 +841,7 @@ Ranged weapons (neolithic)
 1
 1
 2 - 4 kinds
-Greatbow, Pila, Recurve bow, Short bow, Unique greatbow
+Greatbow, Pila, Recurve bow, Short bow, Flamebow, Unique greatbow
 
 Basic clothing (neolithic)
 
@@ -849,7 +849,7 @@ Basic clothing (neolithic)
 1
 1
 3 - 9 kinds
-Parka, Tribal headdress, Tribalwear, Veil, War mask
+Parka, Tribal headdress, Tribalwear, Veil, War mask, Kid parka, Kid tribalwear
 
 Clothing (neolithic)
 
@@ -857,7 +857,7 @@ Clothing (neolithic)
 1
 1
 1 - 3 kinds
-Parka, Tribalwear, Broadwrap, Burka, Headwrap, Visage mask
+Face mask, Parka, Tribal headdress, Tribalwear, Veil, War mask, Kid parka, Kid tribalwear, Broadwrap, Burka, Headwrap, Visage mask
 
 Artifact
 
@@ -865,7 +865,7 @@ Artifact
 1
 1
 0 - 3 kinds
-Psychic animal pulser, Psychic insanity lance, Psychic shock lance, Psychic soothe pulser, Shard insanity lance
+Psychic animal pulser, Psychic insanity lance, Psychic shock lance, Psychic soothe pulser
 
 Other
 
@@ -900,7 +900,7 @@ Farm and pet animals
 4
 3 - 4 kinds
 Farm animals: Alpaca, Bison, Chicken, Cow, Donkey, Dromedary, Duck, Goat, Goose, Horse, Muffalo, Pig, Sheep, Turkey, Yak (mating pairs will be generated for these)
-Pet animals: Cat, Guinea pig, Husky, Labrador retriever, Yorkshire terrier, Monitor lizard
+Pet animals: Cat, Guinea pig, Husky, Labrador retriever, Yorkshire terrier, Crow, Monitor lizard
 
 Additionally this trader buys the following groups of things:
 
@@ -912,7 +912,7 @@ Things
 Art
 
 ×1
-Grand sculpture, Large sculpture, Small sculpture, Void sculpture, Terror sculpture, Statue
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
 
 Musical instruments
 
@@ -934,7 +934,386 @@ Empire base
 
 This section relates to content added by Royalty (DLC). Please note that it will not be present without the DLC enabled.
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Base Empire Standard.
+This trader buys and sells the following things:
+
+Name
+Price
+Min stock
+Max stock
+
+Silver
+
+N/A
+800
+3000
+
+Component
+
+×1
+20
+70
+
+Advanced component
+
+×1
+8
+16
+
+Steel
+
+×1
+500
+800
+
+Plasteel
+
+×1
+200
+350
+
+Uranium
+
+×1
+80
+300
+
+Cloth
+
+×1
+400
+600
+
+Gold
+
+×1
+100
+200
+
+Neutroamine
+
+×1
+50
+200
+
+Chemfuel
+
+×1
+300
+500
+
+Chocolate
+
+×1
+-30
+70
+
+Glitterworld medicine
+
+×1
+25
+50
+
+Reinforced barrel [A]
+
+×1
+1
+4
+
+Schematic
+
+×1
+1
+1
+
+Slave [B]
+
+×1
+-1
+2
+
+Genepack 
+
+×1
+1
+1
+
+Archite capsule 
+
+×1
+-1
+2
+
+Deathrest capacity serum 
+
+×1
+0
+1
+
+Turret pack 
+
+×1
+-1
+2
+
+Ritual mask 
+
+×1
+-1
+2
+
+Ceremonial hood 
+
+×1
+-1
+2
+
+Tome 
+
+×1
+-2
+1
+
+Techprint 
+
+×1
+2
+3
+
+A Reinforced barrels are not available if the Classic mortars storyteller options is enabled.
+B Availability is subject to Population intent. If the Biotech DLC is enabled, each slave has a 5% chance of being a Highmate.
+Additionally this trader buys and sells the following groups of things:
+
+Group
+Price
+Variety
+Min Stock
+Max Stock
+Items
+
+Textiles [A]
+
+x1
+1 ~ 2 kinds
+400 
+800 
+All textiles except Dread leather and Thrumbomane
+
+Resources [B]
+
+x1
+2 ~ 4 kinds
+400 
+800 
+All resources except Silver, Bioferrite, Gravlite panels, and Vacstone blocks
+
+Raw food [C]
+
+x1
+2 ~ 4 kinds
+400 
+800 
+All raw food except fertilized eggs, Twisted meat and Fish
+
+Meals [D]
+
+x1
+2 ~ 3 kinds
+12 each
+50 each
+Nutrient paste meal, Packaged survival meal, Simple meal, Fine meal, Carnivore fine meal, Vegetarian fine meal, Lavish meal, Carnivore lavish meal, Vegetarian lavish meal
+
+Drugs [E]
+
+x1
+3 ~ 4 kinds
+700 
+1500 
+Beer,&#32;Flake,&#32;Go-juice,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Sentience catalyst, Deathrest capacity serum
+
+Books
+
+x1
+2 ~ 2 kinds
+-2 each
+1 each
+Novel,&#32;Schematic,&#32;Textbook,&#32;Map
+
+Mortar shells [F]
+
+x1
+1 ~ 2 kinds
+20 each
+40 each
+EMP shell,&#32;Firefoam shell,&#32;High-explosive shell,&#32;Incendiary shell,&#32;Smoke shell,&#32;Tox shell
+
+Ranged weapons (spacer) [G]
+
+x1
+3 ~ 6 kinds
+1 each
+1 each
+Charge lance,&#32;Charge rifle
+
+Melee weapons
+
+x1
+3 ~ 4 kinds
+1 each
+2 each
+Breach axe,&#32;Club,&#32;Gladius,&#32;Ikwa,&#32;Knife,&#32;Longsword,&#32;Mace,&#32;Spear,&#32;Axe,&#32;Eltex staff,&#32;Monosword,&#32;Persona monosword,&#32;Persona plasmasword,&#32;Persona zeushammer,&#32;Plasmasword,&#32;Warhammer,&#32;Zeushammer
+
+Psychic weapons 
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Eltex staff
+
+Ultratech weapons 
+
+x1
+1 ~ 2 kinds
+1 each
+1 each
+Monosword,&#32;Plasmasword,&#32;Zeushammer
+
+Persona weapons 
+
+x1
+1 kind
+1 each
+1 each
+Persona monosword,&#32;Persona plasmasword,&#32;Persona zeushammer
+
+Armor (high tech) [H]
+
+x1
+2 ~ 4 kinds
+2 each
+4 each
+Marine armor,&#32;Marine helmet,&#32;Recon armor,&#32;Recon helmet,&#32;Kid vacsuit,&#32;Vacsuit,&#32;Vacsuit helmet,&#32;Cataphract armor,&#32;Cataphract helmet,&#32;Grenadier armor,&#32;Gunlink,&#32;Locust armor,&#32;Phoenix armor,&#32;Prestige cataphract armor,&#32;Prestige cataphract helmet,&#32;Prestige marine armor,&#32;Prestige marine helmet,&#32;Prestige recon armor,&#32;Prestige recon helmet
+
+Clothing (royal)
+
+x1
+3 ~ 4 kinds
+1 each
+1 each
+Cape,&#32;Beret,&#32;Coronet,&#32;Corset,&#32;Crown,&#32;Formal shirt,&#32;Formal vest,&#32;Ladies hat,&#32;Prestige robe,&#32;Stellic crown,&#32;Top hat
+
+Psychic apparel 
+
+x1
+2 ~ 3 kinds
+1 each
+3 each
+Eltex helmet,&#32;Eltex robe,&#32;Eltex shirt,&#32;Eltex skullcap,&#32;Eltex vest
+
+Implants (common)
+
+x1
+2 ~ 3 kinds
+1 each
+3 each
+Vacskin gland,&#32;Aesthetic nose,&#32;Aesthetic shaper,&#32;Armorskin gland,&#32;Circadian assistant,&#32;Circadian half-cycler,&#32;Coagulator,&#32;Drill arm,&#32;Elbow blade,&#32;Field hand,&#32;Gastro-analyzer,&#32;Hand talon,&#32;Healing enhancer,&#32;Immunoenhancer,&#32;Knee spike,&#32;Learning assistant,&#32;Love enhancer,&#32;Mindscrew,&#32;Neurocalculator,&#32;Nuclear stomach,&#32;Reprocessor stomach,&#32;Sterilizing stomach,&#32;Stoneskin gland,&#32;Toughskin gland,&#32;Venom fangs,&#32;Venom talon
+
+Implants (royal)
+
+x1
+2 ~ 3 kinds
+1 each
+3 each
+Psychic harmonizer,&#32;Psychic reader,&#32;Psychic sensitizer
+
+Artifact
+
+x1
+1 ~ 4 kinds
+1 each
+1 each
+Psychic animal pulser,&#32;Psychic insanity lance,&#32;Psychic shock lance,&#32;Psychic soothe pulser
+
+Exotic items [I]
+
+x1
+1 - 4 kinds
+1 each
+2 each
+Doomsday rocket launcher, Elephant tusk, Hyperweave (stock 100-200), Skilltrainer, Thrumbo horn, Triple rocket launcher, Disruptor flare pack, Mastodon tusk, Sentience catalyst, Jump pack, Low-shield pack, Psytrainer, Shield core
+
+Psytrainers 
+
+x1
+2 ~ 2 kinds
+0 each
+2 each
+Psytrainer
+
+Serums 
+
+x1
+4 kinds
+-3 each
+1 each
+Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum
+
+Animals (farm, uncommon, exotic)
+
+x1
+1 ~ 2 kinds
+2 total
+5 total
+Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca,&#32;Bison,&#32;Caribou,&#32;Chicken,&#32;Cow,&#32;Donkey,&#32;Dromedary,&#32;Duck,&#32;Elk,&#32;Goat,&#32;Goose,&#32;Horse,&#32;Muffalo,&#32;Pig,&#32;Sheep,&#32;Turkey,&#32;Yak
+Uncommon animals: Alphabeaver,&#32;Arctic wolf,&#32;Boomalope,&#32;Boomrat,&#32;Capybara,&#32;Cassowary,&#32;Chinchilla,&#32;Cobra,&#32;Cougar,&#32;Donkey,&#32;Elephant,&#32;Emu,&#32;Grizzly bear,&#32;Guinea pig,&#32;Iguana,&#32;Lynx,&#32;Megasloth,&#32;Monkey,&#32;Ostrich,&#32;Panther,&#32;Polar bear,&#32;Rhinoceros,&#32;Timber wolf,&#32;Tortoise,&#32;Warg,&#32;Alligator,&#32;Armadillo,&#32;Badger,&#32;Bog hound,&#32;Bullfrog,&#32;Colossus toad,&#32;Flamingo,&#32;Gorilla,&#32;Greatwolf,&#32;Hermit crab,&#32;Heron,&#32;Hippo,&#32;Lava snail,&#32;Macaw,&#32;Mastodon,&#32;Megavole,&#32;Monitor lizard,&#32;Moose,&#32;Muskox,&#32;Otter,&#32;Panda,&#32;Peafowl,&#32;Penguin,&#32;Porcupine,&#32;Scimitar cat... further results
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+A Will also buy: Thrumbomane.
+B Will NOT buy: Stone blocks.
+C Will also buy: Twisted meat, Fish.
+D Will ONLY buy: Packaged survival meal.
+E Will also buy: Ambrosia, Healer mech serum, Resurrector mech serum, Ghoul resurrection serum, Psilocap.
+F Will also buy: Antigrain warhead.
+G Will also buy: Unique charge lance,&#32;Unique charge rifle.
+H Will also buy: Integrator headset,&#32;Mechcommander helmet,&#32;Mechlord helmet,&#32;Mechlord suit.
+I Will also buy: Healer mech serum, Orbital bombardment targeter, Orbital power beam targeter, Persona core, Resurrector mech serum, Techprof subpersona core, Tornado generator, Control pack, Alpha thrumbo horn, Orbital mech cluster targeter
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Psylink neuroformer 
+
+×1
+Psylink neuroformer
+
+Special utilities 
+
+×1
+Biomutation lance, Biomutation pulser, Deadlife pack, Shard animal pulser, Shard insanity lance, Shard shock lance
+
+Other
+
+×1
+Deadlife shell, Shard, Bioferrite, Revenant spine
 
 Land convoys[edit]
 
@@ -943,6 +1322,8 @@ Trade caravans have a moderate amount of items to buy and silver to trade with. 
 Outlander caravans[edit]
 
 Outlander bulk goods trader
+
+This trader buys and sells the following things:
 
 Name
 Price
@@ -973,6 +1354,12 @@ x1
 250
 400
 
+Cloth
+
+x1
+250
+400
+
 Chemfuel
 
 x1
@@ -988,22 +1375,59 @@ x1
 Beer
 
 x1
--100
-100
+-100 
+100 
 
 Chocolate
 
 x1
-10
-40
+10 
+40 
 
-Reinforced barrel
+Dye
+
+x1
+15
+20
+
+Reinforced barrel [A]
 
 x1
 1
 4
 
-Groups of items:
+Textbook
+
+x1
+0
+2
+
+Schematic
+
+x1
+1
+1
+
+Novel
+
+x1
+1
+1
+
+Ritual mask 
+
+×1
+-1
+2
+
+Ceremonial hood 
+
+×1
+-1
+2
+
+A Reinforced barrels are not available if the Classic mortars storyteller options is enabled.
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
@@ -1012,45 +1436,29 @@ Min Stock
 Max Stock
 Items
 
-Raw food
+Raw food [A]
 
 x1
 3 kinds
-150 
-600 
-All except fertilized eggs
+150 each
+600 each
+All raw food except fertilized eggs, Twisted meat and Fish
 
-Textiles
-
-x1
-?
-?
-?
-All Textiles
-
-Food
+Basic clothing
 
 x1
-?
-?
-?
-Chocolate, Kibble, Pemmican
-
-Drugs
-
-x1
-?
-?
-?
-All drugs
-
-Clothing
-
-x1
-10 kinds
+7 kinds
 1 each
 1 each
-All clothing
+Bowler hat,&#32;Button-down shirt,&#32;Cowboy hat,&#32;Duster,&#32;Hood,&#32;Jacket,&#32;Pants,&#32;Parka,&#32;Robe,&#32;T-shirt,&#32;Tribal headdress,&#32;Tuque,&#32;Veil,&#32;War mask,&#32;Lab coat,&#32;Kid pants,&#32;Kid parka,&#32;Kid romper,&#32;Kid shirt,&#32;Kid tribalwear
+
+Clothing [B]
+
+x1
+3 kinds
+1 each
+1 each
+Bowler hat,&#32;Button-down shirt,&#32;Cowboy hat,&#32;Duster,&#32;Face mask,&#32;Firefoam pop pack,&#32;Flak jacket,&#32;Flak pants,&#32;Hood,&#32;Jacket,&#32;Pants,&#32;Parka,&#32;Plate armor,&#32;Psychic foil helmet,&#32;Robe,&#32;Simple helmet,&#32;Smokepop pack,&#32;T-shirt,&#32;Tornado generator,&#32;Tribal headdress,&#32;Tuque,&#32;Veil,&#32;War mask,&#32;Lab coat,&#32;Turret pack,&#32;Cape,&#32;Control pack,&#32;Gas mask,&#32;Heavy bandolier,&#32;Kid helmet,&#32;Kid pants,&#32;Kid parka,&#32;Kid romper,&#32;Kid shirt,&#32;Kid tribalwear,&#32;Sash,&#32;Tox pack,&#32;Authority cap,&#32;Blindfold,&#32;Broadwrap,&#32;Burka,&#32;Flophat,&#32;Headwrap,&#32;Shadecone,&#32;Slave body strap,&#32;Slave collar,&#32;Slicecap,&#32;Tailcap,&#32;Torture crown,&#32;Visage mask,&#32;Hunter pack,&#32;Beret,&#32;Coronet,&#32;Corset,&#32;Crown,&#32;Eltex helmet,&#32;Eltex robe,&#32;Eltex shirt,&#32;Eltex skullcap,&#32;Eltex vest,&#32;Formal shirt,&#32;Formal vest,&#32;Gunlink,&#32;Jump pack,&#32;Ladies hat,&#32;Prestige robe,&#32;Stellic crown,&#32;Top hat
 
 Furniture
 
@@ -1060,18 +1468,66 @@ x1
 1 each
 All furniture
 
-Animals
+Animals (farm) [C][D]
 
 x1
 1 kind
-3 each
-4 each
-Farm and pet animals with a wildness of max. 70%.
+3 total
+4 total
+Animals with up to 70% wildness. Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca,&#32;Bison,&#32;Chicken,&#32;Cow,&#32;Donkey,&#32;Dromedary,&#32;Duck,&#32;Goat,&#32;Goose,&#32;Horse,&#32;Muffalo,&#32;Pig,&#32;Sheep,&#32;Turkey,&#32;Yak
 
-Buys art and musical instruments.
+A Will also buy: Twisted meat, Fish.
+B Will also buy: Tribalwear, Array headset, Airwire headset, Cerebrex node.
+C Will only sell animals who are comfortable in both the current temperature and the average temperature for the current season.
+D Will also buy: Caribou,&#32;Elk.
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Textiles
+
+x1
+All textiles except Dread leather
+
+Drugs
+
+x1
+All drugs: Ambrosia,&#32;Beer,&#32;Flake,&#32;Go-juice,&#32;Healer mech serum,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Resurrector mech serum,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Deathrest capacity serum,&#32;Psilocap,&#32;Sentience catalyst
+
+Other
+
+x1
+Kibble, Pemmican
+
  
 
 Outlander combat supplier
+
+This trader buys and sells the following things:
 
 Name
 Price
@@ -1096,7 +1552,13 @@ x1
 1
 1
 
-Groups of items:
+Genepack 
+
+x1
+1
+1
+
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
@@ -1105,13 +1567,13 @@ Min Stock
 Max Stock
 Items
 
-Ranged weapons
+Ranged weapons [A]
 
 x1
-? kinds
-5 each
-5 each
-All ranged weapons
+5 kinds
+1 each
+1 each
+Assault rifle,&#32;Autopistol,&#32;Bolt-action rifle,&#32;Chain shotgun,&#32;Charge lance,&#32;Charge rifle,&#32;Doomsday rocket launcher,&#32;EMP grenades,&#32;EMP launcher,&#32;Frag grenades,&#32;Greatbow,&#32;Heavy SMG,&#32;Incendiary launcher,&#32;LMG,&#32;Machine pistol,&#32;Minigun,&#32;Molotov cocktails,&#32;Pila,&#32;Pump shotgun,&#32;Recurve bow,&#32;Revolver,&#32;Short bow,&#32;Smoke launcher,&#32;Sniper rifle,&#32;Triple rocket launcher,&#32;Hellcat rifle,&#32;Incinerator,&#32;Flamebow,&#32;Tox grenades,&#32;Toxbomb launcher,&#32;Beam repeater
 
 Melee weapons
 
@@ -1119,15 +1581,15 @@ x1
 6 kinds
 1 each
 1 each
-All melee weapons
+Breach axe,&#32;Club,&#32;Gladius,&#32;Ikwa,&#32;Knife,&#32;Longsword,&#32;Mace,&#32;Spear,&#32;Axe,&#32;Eltex staff,&#32;Monosword,&#32;Plasmasword,&#32;Warhammer,&#32;Zeushammer
 
-Mortar shells
+Mortar shells [B]
 
 x1
 1 - 2 kinds
 3 each
 15 each
-All mortar shells except antigrain warhead
+EMP shell,&#32;Firefoam shell,&#32;High-explosive shell,&#32;Incendiary shell,&#32;Smoke shell,&#32;Tox shell
 
 Armor
 
@@ -1135,12 +1597,52 @@ x1
 5 kinds
 1 each
 1 each
-All armor
+Flak helmet,&#32;Flak jacket,&#32;Flak pants,&#32;Flak vest,&#32;Marine armor,&#32;Marine helmet,&#32;Plate armor,&#32;Recon armor,&#32;Recon helmet,&#32;Shield belt,&#32;Simple helmet,&#32;Smokepop pack,&#32;War mask,&#32;Heavy bandolier,&#32;Kid helmet,&#32;Kid vacsuit,&#32;Sash,&#32;Tailcap,&#32;Visage mask,&#32;Vacsuit,&#32;Vacsuit helmet,&#32;Cataphract armor,&#32;Cataphract helmet,&#32;Grenadier armor,&#32;Locust armor,&#32;Low-shield pack,&#32;Phoenix armor,&#32;Prestige cataphract armor,&#32;Prestige cataphract helmet,&#32;Prestige marine armor,&#32;Prestige marine helmet,&#32;Prestige recon armor,&#32;Prestige recon helmet
 
-Buys art, high tech armor, musical instruments and drugs.
+A Will also buy: unique weapons.
+B Will also buy: Antigrain warhead.
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Drugs
+
+×1
+All drugs: Ambrosia,&#32;Beer,&#32;Flake,&#32;Go-juice,&#32;Healer mech serum,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Resurrector mech serum,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Deathrest capacity serum,&#32;Psilocap,&#32;Sentience catalyst
+
+Hi-tech armor
+
+×1
+This category overlaps the buy/sell armor group above. The trader can buy but not sell the following things: Integrator headset,&#32;Mechcommander helmet,&#32;Mechlord helmet,&#32;Mechlord suit,&#32;Gunlink
+
+Horax weapons
+
+×1
+Nerve spiker
+
  
 
 Outlander slaver
+
+This trader buys and sells the following things:
 
 Name
 Price
@@ -1165,40 +1667,94 @@ x1
 2
 4
 
-Groups of items:
+Genepack 
+
+x1
+1
+1
+
+Ritual mask 
+
+x1
+-1
+2
+
+Ceremonial hood 
+
+x1
+-1
+2
+
+Turret pack 
+
+x1
+-1
+2
+
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
 Variety
 Min Stock
 Max Stock
-Items
+Things
 
-Drugs
-
-x1
-2 - 4 kinds
-600 
-1000 
-All drugs
-
-Mortar shells
+Drugs [A]
 
 x1
-1 - 2 kinds
+2 ~ 4 kinds
+600 each
+1000 each
+Beer,&#32;Flake,&#32;Go-juice,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Deathrest capacity serum,&#32;Sentience catalyst
+
+Mortar shells [B]
+
+x1
+-1 ~ 2 kinds
 1 each
 10 each
-All mortar shells except antigrain warhead
+EMP shell,&#32;Firefoam shell,&#32;High-explosive shell,&#32;Incendiary shell,&#32;Smoke shell,&#32;Tox shell
 
-Animals
+Animals (combat) [C]
 
 x1
-1 - 2 kinds
-1 each
-3 each
-All animals with TradeTag AnimalFighter
+1 ~ 2 kinds
+1 total
+3 total
+Combat animals: Arctic wolf,&#32;Boomalope,&#32;Boomrat,&#32;Cobra,&#32;Cougar,&#32;Grizzly bear,&#32;Lynx,&#32;Megasloth,&#32;Panther,&#32;Polar bear,&#32;Rhinoceros,&#32;Timber wolf,&#32;Warg,&#32;Toxalope,&#32;Greatwolf,&#32;Scimitar cat,&#32;Tiger
 
-Buys art and musical instruments.
+A Will also buy: Ambrosia, Healer mech serum, Resurrector mech serum, Ghoul resurrection serum, Psilocap.
+B Will also buy: Antigrain warhead.
+C Will only sell animals who are comfortable in both the current temperature and the average temperature for the current season.
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (uncommon, exotic)
+
+×1
+Uncommon animals: Alphabeaver,&#32;Arctic wolf,&#32;Boomalope,&#32;Boomrat,&#32;Capybara,&#32;Cassowary,&#32;Chinchilla,&#32;Cobra,&#32;Cougar,&#32;Donkey,&#32;Elephant,&#32;Emu,&#32;Grizzly bear,&#32;Guinea pig,&#32;Iguana,&#32;Lynx,&#32;Megasloth,&#32;Monkey,&#32;Ostrich,&#32;Panther,&#32;Polar bear,&#32;Rhinoceros,&#32;Timber wolf,&#32;Tortoise,&#32;Warg,&#32;Alligator,&#32;Armadillo,&#32;Badger,&#32;Bog hound,&#32;Bullfrog,&#32;Colossus toad,&#32;Flamingo,&#32;Gorilla,&#32;Greatwolf,&#32;Hermit crab,&#32;Heron,&#32;Hippo,&#32;Lava snail,&#32;Macaw,&#32;Mastodon,&#32;Megavole,&#32;Monitor lizard,&#32;Moose,&#32;Muskox,&#32;Otter,&#32;Panda,&#32;Peafowl,&#32;Penguin,&#32;Porcupine,&#32;Scimitar cat... further results
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
  
 
 Outlander exotic goods trader
@@ -1339,13 +1895,13 @@ Cloth
 
 ×1
 100
-300
+350
 
 Pemmican
 
 ×1
-500
-1000
+250
+300
 
 Herbal medicine
 
@@ -1373,79 +1929,129 @@ Ceremonial hood
 
 Additionally this trader buys and sells the following groups of things:
 
+Group
+Price
+Variety
+Min stock
+Max stock
+Things
+
+Textiles [A]
+
+×1
+2 kinds
+200 each
+600 each
+Alpaca wool,&#32;Bearskin,&#32;Birdskin,&#32;Bison wool,&#32;Bluefur,&#32;Camelhide,&#32;Chinchilla fur,&#32;Cloth,&#32;Devilstrand,&#32;Dog leather,&#32;Elephant leather,&#32;Foxfur,&#32;Guinea pig fur,&#32;Heavy fur,&#32;Human leather,&#32;Hyperweave,&#32;Lightleather,&#32;Lizardskin,&#32;Megasloth wool,&#32;Muffalo wool,&#32;Panthera fur,&#32;Patchleather,&#32;Pigskin,&#32;Plainleather,&#32;Rhinoceros leather,&#32;Sheep wool,&#32;Synthread,&#32;Thrumbofur,&#32;Wolfskin,&#32;Armadillo leather,&#32;Hippo leather,&#32;Mastodon leather,&#32;Mastodon wool,&#32;Mink fur,&#32;Muskox wool,&#32;Sealskin
+
+Raw food [B]
+
+×1
+4 kinds
+400 each
+600 each
+All raw food except fertilized eggs, Twisted meat and Fish
+
+Basic clothing (neolithic) [C]
+
+×1
+7 kinds
+1 each
+1 each
+Parka,&#32;Tribal headdress,&#32;Veil,&#32;War mask,&#32;Kid parka,&#32;Kid tribalwear
+
+Clothing (neolithic) [D]
+
+×1
+3 kinds
+1 each
+1 each
+Face mask,&#32;Parka,&#32;Tribal headdress,&#32;Veil,&#32;War mask,&#32;Kid parka,&#32;Kid tribalwear,&#32;Broadwrap,&#32;Burka,&#32;Headwrap,&#32;Visage mask
+
+Animals (farm) [E][F]
+
+×1
+2 kinds
+3 total
+4 total
+Animals with up to 70% wildness. Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca,&#32;Bison,&#32;Chicken,&#32;Cow,&#32;Donkey,&#32;Dromedary,&#32;Duck,&#32;Goat,&#32;Goose,&#32;Horse,&#32;Muffalo,&#32;Pig,&#32;Sheep,&#32;Turkey,&#32;Yak
+
+A Will also buy: Thrumbomane.
+B Will also buy: Twisted meat, Fish.
+C Will also buy: Tribalwear.
+D Will also buy: non-neolithic clothing.
+E Will only sell animals who are comfortable in both the current temperature and the average temperature for the current season.
+F Will also buy: Caribou,&#32;Elk.
+Additionally this trader buys the following groups of things:
+
 Group /
 Trade tag
 Price
-Min stock
-Max stock
-Variety
 Things
 
-Textiles
+Animals (exotic)
 
 ×1
-200 
-600 
-2 kinds
-Alpaca wool, Bearskin, Birdskin, Bison wool, Bluefur, Camelhide, Chinchilla fur, Cloth, Devilstrand, Dog leather, Elephant leather, Foxfur, Guinea pig fur, Heavy fur, Human leather, Hyperweave, Lightleather, Lizardskin, Megasloth wool, Muffalo wool, Panthera fur, Patchleather, Pigskin, Plainleather, Rhinoceros leather, Sheep wool, Synthread, Thrumbofur, Wolfskin, Armadillo leather, Hippo leather, Mastodon leather, Mastodon wool, Mink fur, Muskox wool, Sealskin, Thrumbomane
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
 
-Raw food
+Art
 
 ×1
-400 
-600 
-4 kinds
-Agave fruit, Berries, Chicken egg (unfert.), Corn, Duck egg (unfert.), Goose egg (unfert.), Hay, Human meat, Insect jelly, Insect meat, Meat, Milk, Potatoes, Raw fungus, Rice, Twisted meat, Toxfish, Toxipotatoes, Alligator egg (unfert.), Bass, Bluebird egg (unfert.), Bluefish, Catfish, Cod, Crow egg (unfert.), Dogfish, Fish, Flounder, Frostfish, Guppy, Heron egg (unfert.), Macaw egg (unfert.), Marlin, Monitor lizard egg (unfert.), Peafowl egg (unfert.), Penguin egg (unfert.), Piranha, Quail egg (unfert.), Salmon, Sea turtle egg (unfert.), Sparrow egg (unfert.), Swan egg (unfert.), Tilapia, Tuna, Vulture egg (unfert.)
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
 
-Drugs (neolithic)
+Musical instruments
 
 ×1
-[???]
-???
-??? kinds
-Ambrosia, Beer, Psychite tea, Smokeleaf joint, Psilocap
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
 
-Basic clothing (neolithic)
+Expensive simple
 
 ×1
-[???] 
-??? 
-??? kinds
-Parka, Tribal headdress, Tribalwear, Veil, War mask
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
 
-Clothing (neolithic)
+Drugs
 
 ×1
-[???] 
-??? 
-3 kinds
-Parka, Tribalwear, Broadwrap, Burka, Headwrap, Visage mask
+All drugs: Ambrosia,&#32;Beer,&#32;Flake,&#32;Go-juice,&#32;Healer mech serum,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Resurrector mech serum,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Deathrest capacity serum,&#32;Psilocap,&#32;Sentience catalyst
 
 Other
 
 ×1
-[???]
-???
-???
 Chocolate, Kibble
 
-Additionally this trader sells the following groups of things:
+Neolithic slaver
 
-Group /
-Trade tag
+This trader buys and sells the following things:
+
+Name
 Price
 Min stock
 Max stock
-Variety
-Things
 
-Farm animals
+Silver
+
+N/A
+750
+1200
+
+Pemmican
 
 ×1
+150
+300
+
+Herbal medicine
+
+×1
+10
+20
+
+Slave
+
+x1
 2
 4
-2 kinds
-Farm animals: Alpaca, Bison, Chicken, Cow, Donkey, Dromedary, Duck, Goat, Goose, Horse, Muffalo, Pig, Sheep, Turkey, Yak (mating pairs will be generated for these)
 
 Additionally this trader buys the following groups of things:
 
@@ -1457,29 +2063,293 @@ Things
 Art
 
 ×1
-Grand sculpture, Large sculpture, Small sculpture, Void sculpture, Terror sculpture, Statue
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
 
 Musical instruments
 
 ×1
-Drum, Harp, Harpsichord, Piano
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
 
 Expensive simple
 
 ×1
 Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
 
-Neolithic slaver
-
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Caravan Neolithic Slaver.
-
 Shaman merchant
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Caravan Neolithic Shaman Merchant.
+This trader buys and sells the following things:
+
+Name
+Price
+Min stock
+Max stock
+
+Silver
+
+N/A
+750
+1200
+
+Pemmican
+
+×1
+150
+300
+
+Plasteel
+
+×1
+50
+150
+
+Gold
+
+×1
+30
+60
+
+Neutroamine
+
+×1
+25
+100
+
+Bioferrite
+
+×1
+20
+40
+
+Tome
+
+×1
+0
+1
+
+Harbinger seed
+
+×1
+0
+1
+
+Additionally this trader buys and sells the following groups of things:
+
+Group
+Price
+Variety
+Min Stock
+Max Stock
+Items
+
+Medicine (neolithic) [A]
+
+x1
+1 kind
+1
+2
+Herbal medicine
+
+Drugs (neolithic) [B]
+
+x1
+1 kind
+300 
+700 
+Beer,&#32;Psychite tea,&#32;Smokeleaf joint
+
+Artifacts
+
+x1
+3 kinds
+1 each
+1 each
+Psychic animal pulser,&#32;Psychic insanity lance,&#32;Psychic shock lance,&#32;Psychic soothe pulser
+
+Animals (farm)
+
+x1
+1 - 2 kinds
+3 total
+4 total
+Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca,&#32;Bison,&#32;Caribou,&#32;Chicken,&#32;Cow,&#32;Donkey,&#32;Dromedary,&#32;Duck,&#32;Elk,&#32;Goat,&#32;Goose,&#32;Horse,&#32;Muffalo,&#32;Pig,&#32;Sheep,&#32;Turkey,&#32;Yak
+
+Serums 
+
+x1
+4 kinds
+-3 each
+1 each
+Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum
+
+A Will also buy: Medicine, Glitterworld medicine
+B Will also buy: Ambrosia,&#32;Flake,&#32;Go-juice,&#32;Healer mech serum,&#32;Luciferium,&#32;Penoxycyline,&#32;Resurrector mech serum,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Psilocap
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Animal parts
+
+×1
+Elephant tusk,&#32;Thrumbo horn,&#32;Alpha thrumbo horn,&#32;Mastodon tusk
+
+Special utilities
+
+×1
+Biomutation lance,&#32;Biomutation pulser,&#32;Deadlife pack,&#32;Shard animal pulser,&#32;Shard insanity lance,&#32;Shard shock lance
+
+Other
+
+×1
+Deadlife shell, Shard, Bioferrite, Revenant spine
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
 
 War merchant
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Caravan Neolithic War Merchant.
+This trader buys and sells the following things:
+
+Name
+Price
+Min stock
+Max stock
+
+Silver
+
+N/A
+750
+1200
+
+Pemmican
+
+×1
+150
+300
+
+Herbal medicine
+
+×1
+15
+30
+
+Ritual mask 
+
+×1
+-1
+2
+
+Ceremonial hood 
+
+×1
+-1
+2
+
+Additionally this trader buys and sells the following groups of things:
+
+Group /
+Trade tag
+Price
+Variety
+Min stock
+Max stock
+Things
+
+Ranged weapons (neolithic) [A]
+
+×1
+4 kinds
+1 each
+1 each
+Greatbow,&#32;Pila,&#32;Recurve bow,&#32;Short bow,&#32;Flamebow
+
+Melee weapons (neolithic) [B]
+
+×1
+4 kinds
+1 each
+1 each
+Breach axe,&#32;Club,&#32;Ikwa,&#32;Knife,&#32;Spear
+
+Basic clothing (neolithic)
+
+×1
+7 kinds
+1 each
+1 each
+Parka,&#32;Tribal headdress,&#32;Veil,&#32;War mask,&#32;Kid parka,&#32;Kid tribalwear
+
+Clothing (neolithic) [C]
+
+×1
+3 kinds
+1 each
+1 each
+Face mask,&#32;Parka,&#32;Tribal headdress,&#32;Veil,&#32;War mask,&#32;Kid parka,&#32;Kid tribalwear,&#32;Broadwrap,&#32;Burka,&#32;Headwrap,&#32;Visage mask
+
+Animals (combat) [D]
+
+x1
+2 kinds
+3 total
+4 total
+Combat animals: Arctic wolf,&#32;Boomalope,&#32;Boomrat,&#32;Cobra,&#32;Cougar,&#32;Grizzly bear,&#32;Lynx,&#32;Megasloth,&#32;Panther,&#32;Polar bear,&#32;Rhinoceros,&#32;Timber wolf,&#32;Warg,&#32;Toxalope,&#32;Greatwolf,&#32;Scimitar cat,&#32;Tiger
+
+A Will also buy non-neolithic ranged weapons and unique weapons.
+B Will also buy non-neolithic melee weapons, excluding persona weapons.
+C Will also buy: Tribalwear and non-neolithic clothing.
+D Will only sell animals who are comfortable in both the current temperature and the average temperature for the current season.
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+Drugs
+
+×1
+All drugs: Ambrosia,&#32;Beer,&#32;Flake,&#32;Go-juice,&#32;Healer mech serum,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Resurrector mech serum,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Deathrest capacity serum,&#32;Psilocap,&#32;Sentience catalyst
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
 
 Empire caravans[edit]
 
@@ -1487,7 +2357,218 @@ Imperial trader caravan
 
 This section relates to content added by Royalty (DLC). Please note that it will not be present without the DLC enabled.
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Empire Caravan Trader General.
+This trader buys and sells the following things:
+
+Name
+Price
+Min stock
+Max stock
+
+Silver
+
+N/A
+750
+1200
+
+Component
+
+×1
+3
+7
+
+Advanced component
+
+×1
+3
+7
+
+Steel
+
+×1
+250
+400
+
+Cloth
+
+×1
+250
+400
+
+Glitterworld medicine
+
+×1
+8
+16
+
+Reinforced barrel [A]
+
+×1
+1
+4
+
+Textbook
+
+×1
+0
+2
+
+Schematic
+
+×1
+1
+1
+
+Novel
+
+×1
+1
+1
+
+Genepack 
+
+×1
+1
+2
+
+Techprint 
+
+×1
+1
+1
+
+A Reinforced barrels are not available if the Classic mortars storyteller options is enabled.
+Additionally this trader buys and sells the following groups of things:
+
+Group
+Price
+Variety
+Min Stock
+Max Stock
+Items
+
+Mortar shells [A]
+
+x1
+1 ~ 2 kinds
+10 each
+20 each
+EMP shell,&#32;Firefoam shell,&#32;High-explosive shell,&#32;Incendiary shell,&#32;Smoke shell,&#32;Tox shell
+
+Ranged weapons [B]
+
+x1
+1 ~ 3 kinds
+1 each
+1 each
+Spacer guns: Charge lance,&#32;Charge rifle
+
+Psychic weapons 
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Eltex staff
+
+Armor (high tech) [C]
+
+x1
+0 ~ 2 kinds
+1 each
+2 each
+Marine armor,&#32;Marine helmet,&#32;Recon armor,&#32;Recon helmet,&#32;Kid vacsuit,&#32;Vacsuit,&#32;Vacsuit helmet,&#32;Cataphract armor,&#32;Cataphract helmet,&#32;Grenadier armor,&#32;Gunlink,&#32;Locust armor,&#32;Phoenix armor,&#32;Prestige cataphract armor,&#32;Prestige cataphract helmet,&#32;Prestige marine armor,&#32;Prestige marine helmet,&#32;Prestige recon armor,&#32;Prestige recon helmet
+
+Clothing (Royal)
+
+x1
+1 ~ 3 kinds
+1 each
+1 each
+Cape,&#32;Beret,&#32;Coronet,&#32;Corset,&#32;Crown,&#32;Formal shirt,&#32;Formal vest,&#32;Ladies hat,&#32;Prestige robe,&#32;Stellic crown,&#32;Top hat
+
+Psychic apparel 
+
+x1
+2 ~ 3 kinds
+1 each
+3 each
+Eltex helmet,&#32;Eltex robe,&#32;Eltex shirt,&#32;Eltex skullcap,&#32;Eltex vest
+
+Implants (common)
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Vacskin gland,&#32;Aesthetic nose,&#32;Aesthetic shaper,&#32;Armorskin gland,&#32;Circadian assistant,&#32;Circadian half-cycler,&#32;Coagulator,&#32;Drill arm,&#32;Elbow blade,&#32;Field hand,&#32;Gastro-analyzer,&#32;Hand talon,&#32;Healing enhancer,&#32;Immunoenhancer,&#32;Knee spike,&#32;Learning assistant,&#32;Love enhancer,&#32;Mindscrew,&#32;Neurocalculator,&#32;Nuclear stomach,&#32;Reprocessor stomach,&#32;Sterilizing stomach,&#32;Stoneskin gland,&#32;Toughskin gland,&#32;Venom fangs,&#32;Venom talon
+
+Implants (royal)
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Psychic harmonizer,&#32;Psychic reader,&#32;Psychic sensitizer
+
+Animals (farm, uncommon) [D]
+
+x1
+2 ~ 2 kinds
+3 total
+4 total
+Animals with up to 70% wildness. Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca,&#32;Bison,&#32;Chicken,&#32;Cow,&#32;Donkey,&#32;Dromedary,&#32;Duck,&#32;Goat,&#32;Goose,&#32;Horse,&#32;Muffalo,&#32;Pig,&#32;Sheep,&#32;Turkey,&#32;Yak
+Uncommon animals: Boomalope,&#32;Chinchilla,&#32;Donkey,&#32;Guinea pig,&#32;Iguana,&#32;Monkey,&#32;Warg,&#32;Bog hound,&#32;Colossus toad,&#32;Flamingo,&#32;Gorilla,&#32;Heron,&#32;Lava snail,&#32;Macaw,&#32;Megavole,&#32;Monitor lizard,&#32;Otter,&#32;Panda,&#32;Peafowl,&#32;Penguin,&#32;Sea lion,&#32;Seal,&#32;Swan,&#32;Vulture
+
+A Will also buy: Antigrain warhead.
+B Will also buy: Unique charge lance,&#32;Unique charge rifle.
+C Will also buy: Integrator headset,&#32;Mechcommander helmet,&#32;Mechlord helmet,&#32;Mechlord suit.
+D Will also buy farm and uncommon animals with wildness over 70%:
+- Farm animals: Caribou,&#32;Elk
+
+- Uncommon animals: Alphabeaver,&#32;Arctic wolf,&#32;Boomrat,&#32;Capybara,&#32;Cassowary,&#32;Cobra,&#32;Cougar,&#32;Elephant,&#32;Emu,&#32;Grizzly bear,&#32;Lynx,&#32;Megasloth,&#32;Ostrich,&#32;Panther,&#32;Polar bear,&#32;Rhinoceros,&#32;Timber wolf,&#32;Tortoise,&#32;Alligator,&#32;Armadillo,&#32;Badger,&#32;Bullfrog,&#32;Greatwolf,&#32;Hermit crab,&#32;Hippo,&#32;Mastodon,&#32;Moose,&#32;Muskox,&#32;Porcupine,&#32;Scimitar cat,&#32;Sea turtle,&#32;Stone crab,&#32;Tiger,&#32;Walrus,&#32;Wolverine
+
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo,&#32;Alpha thrumbo
+
+Drugs
+
+×1
+Ambrosia,&#32;Beer,&#32;Flake,&#32;Go-juice,&#32;Luciferium,&#32;Penoxycyline,&#32;Psychite tea,&#32;Smokeleaf joint,&#32;Wake-up,&#32;Yayo,&#32;Ghoul resurrection serum,&#32;Juggernaut serum,&#32;Metalblood serum,&#32;Mind-numb serum,&#32;Voidsight serum,&#32;Psilocap,&#32;Sentience catalyst, Deathrest capacity serum, Healer mech serum, Resurrector mech serum
+
+Resources
+
+×1
+All resources except Stone blocks, Silver, Bioferrite, and Gravlite panels
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Art
+
+×1
+Grand sculpture,&#32;Large sculpture,&#32;Small sculpture,&#32;Terror sculpture,&#32;Statue
+
+Musical instruments
+
+×1
+Drum,&#32;Harp,&#32;Harpsichord,&#32;Piano
+
+Psylink neuroformer 
+
+×1
+Psylink neuroformer
 
 Royal tribute collector 
 
@@ -1702,6 +2783,8 @@ Note that you can only trade items within the trade beacon's range, with the exc
 
 Orbital bulk goods trader
 
+This trader buys and sells the following things:
+
 Name
 Price
 Min Stock
@@ -1718,6 +2801,12 @@ Component
 x1
 15
 30
+
+Advanced component
+
+x1
+1
+2
 
 Steel
 
@@ -1745,7 +2834,7 @@ x1
 
 Medicine
 
-x2
+x1
 20
 30
 
@@ -1770,16 +2859,59 @@ x1
 Chocolate
 
 x1
--70
-100
+-70 
+100 
 
 Beer
 
 x1
--70
-100
+-70 
+200 
 
-Groups of items:
+Dye
+
+x1
+30
+60
+
+Gravlite panel 
+
+x1
+-15
+80
+
+Textbook
+
+x1
+1
+2
+
+Schematic
+
+x1
+1
+1
+
+Novel
+
+x1
+1
+1
+
+Ritual mask [A]
+
+x1
+-1
+2
+
+Ceremonial hood [B]
+
+x1
+-1
+2
+
+A B Ritual masks and ceremonial hoods are generated twice, so the maximum stock is actually 4 in each case, although with a low chance.
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
@@ -1788,37 +2920,61 @@ Min Stock
 Max Stock
 Items
 
-Textiles
+Textiles [A]
 
 x1
 1 - 2 kinds
 2200 
 4000 
-All Textiles
+All textiles except Dread leather and Thrumbomane
 
-Resources
-
-x1
-2 - 4 kinds
-800 
-1500 
-All resources except silver
-
-Raw food
+Resources [B]
 
 x1
 2 - 4 kinds
 800 
 1500 
-All except fertilized eggs
+All resources except Silver, Bioferrite, Gravlite panels, and Vacstone blocks
 
-Meals
+Raw food [C]
+
+x1
+2 - 4 kinds
+800 
+1500 
+All raw food except fertilized eggs, Twisted meat and Fish
+
+Meals [D]
 
 x1
 1 - 2 kinds
 15 each
 30 each
-All meals
+Nutrient paste meal, Packaged survival meal, Simple meal, Fine meal, Carnivore fine meal, Vegetarian fine meal, Lavish meal, Carnivore lavish meal, Vegetarian lavish meal
+
+Drugs [E]
+
+x1
+2 - 4 kinds
+1000 
+2000 
+Beer, Flake, Go-juice, Luciferium, Penoxycyline, Psychite tea, Smokeleaf joint, Wake-up, Yayo, Juggernaut serum, Metalblood serum, Mind-numb serum, Voidsight serum, Sentience catalyst, Deathrest capacity serum
+
+Basic clothing [F]
+
+x1
+7 - 15 kinds
+1 each
+1 each
+Bowler hat, Button-down shirt, Cowboy hat, Duster, Hood, Jacket, Pants, Parka, Robe, T-shirt, Tribal headdress, Tuque, Veil, War mask, Lab coat, Kid pants, Kid parka, Kid romper, Kid shirt, Kid tribalwear
+
+Clothing [G]
+
+x1
+3 - 5 kinds
+1 each
+1 each
+Bowler hat, Button-down shirt, Cowboy hat, Duster, Face mask, Firefoam pop pack, Flak jacket, Flak pants, Hood, Jacket, Pants, Parka, Plate armor, Psychic foil helmet, Robe, Simple helmet, Smokepop pack, T-shirt, Tornado generator, Tribal headdress, Tuque, Veil, War mask, Lab coat, Turret pack, Cape, Control pack, Gas mask, Heavy bandolier, Kid helmet, Kid pants, Kid parka, Kid romper, Kid shirt, Kid tribalwear, Sash, Tox pack, Authority cap, Blindfold, Broadwrap, Burka, Flophat, Headwrap, Shadecone, Slave body strap, Slave collar, Slicecap, Tailcap, Torture crown, Visage mask, Hunter pack, Beret, Coronet, Corset, Crown, Eltex helmet, Eltex robe, Eltex shirt, Eltex skullcap, Eltex vest, Formal shirt, Formal vest, Gunlink, Jump pack, Ladies hat, Prestige robe, Stellic crown, Top hat
 
 Furniture
 
@@ -1828,38 +2984,69 @@ x1
 2 each
 All furniture
 
-Clothing
-
-x1
-10 - 20 kinds
-1 each
-1 each
-All clothing
-
-Drugs
+Animals (farm, pet) [H]
 
 x1
 2 - 4 kinds
-1000 
-2000 
-All drugs
+10 total
+20 total
+Animals with up to 70% wildness. Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca, Bison, Chicken, Cow, Donkey, Dromedary, Duck, Goat, Goose, Horse, Muffalo, Pig, Sheep, Turkey, Yak
+Pet animals: Cat, Guinea pig, Husky, Labrador retriever, Yorkshire terrier, Crow, Monitor lizard
 
-Animals
+A Will also buy: Thrumbomane.
+B Will NOT buy: Stone blocks.
+C Will also buy: Twisted meat, Fish.
+D Will ONLY buy: Packaged survival meal.
+E Will also buy: Ambrosia, Healer mech serum, Resurrector mech serum, Ghoul resurrection serum, Psilocap.
+F Will also buy: Tribalwear.
+G Will also buy: Tribalwear, Array headset, Airwire headset, Cerebrex node.
+H Will also buy: Caribou, Elk.
+Additionally this trader buys the following groups of things:
 
-x1
-2 - 4 kinds
-10 each
-20 each
-Animals with wildness below 70%
+Group /
+Trade tag
+Price
+Things
 
-Commonality: 2
+Art
+
+×1
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
+
+Musical instruments
+
+×1
+Drum, Harp, Harpsichord, Piano
+
+Gravship upgrades
+
+×1
+Fuel optimizer, Gravlite panel, Gravship shield generator, Pilot subpersona core
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo, Alpha thrumbo
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Other
+
+×1
+Chocolate, Kibble, Pemmican
 
 Orbital combat supplier
 
+This trader buys and sells the following things:
+
 Name
 Price
-Min Stock
-Max Stock
+Min stock
+Max stock
 
 Silver
 
@@ -1869,60 +3056,125 @@ N/A
 
 Component
 
-x2
+×1
 5
 10
 
 Medicine
 
-x1
+×1
 30
 50
 
-Groups of items:
+Reinforced barrel [A]
 
-Group
+×1
+5
+10
+
+Techprint 
+
+×1
+1
+1
+
+Genepack 
+
+×1
+1
+2
+
+Shuttle engine 
+
+×1
+0
+1
+
+A Reinforced barrels are not available if the Classic mortars storyteller options is enabled.
+Additionally this trader buys and sells the following groups of things:
+
+Group /
+Trade tag
 Price
+Min stock
+Max stock
 Variety
-Min Stock
-Max Stock
-Items
+Things
 
-Mortar shells
+Ranged weapons [A]
 
-x1
-1 - 2 kinds
-20 each
-40 each
-All mortar shells except antigrain warhead
-
-Ranged weapons
-
-x1
-5 - 6 kinds
-1 each
-1 each
-All ranged weapons
+×1
+1
+1
+10 - 14 kinds
+Assault rifle, Autopistol, Bolt-action rifle, Chain shotgun, Charge lance, Charge rifle, Doomsday rocket launcher, EMP grenades, EMP launcher, Frag grenades, Greatbow, Heavy SMG, Incendiary launcher, LMG, Machine pistol, Minigun, Molotov cocktails, Pila, Pump shotgun, Recurve bow, Revolver, Short bow, Smoke launcher, Sniper rifle, Triple rocket launcher, Hellcat rifle, Incinerator, Flamebow, Tox grenades, Toxbomb launcher, Beam repeater
 
 Melee weapons
 
-x1
+×1
+2
+3
 5 - 6 kinds
-2 each
-3 each
-All melee weapons
+Breach axe, Club, Gladius, Ikwa, Knife, Longsword, Mace, Spear, Axe, Eltex staff, Monosword, Plasmasword, Warhammer, Zeushammer
+
+Mortar shells [B]
+
+×1
+20
+40
+1 - 2 kinds
+EMP shell, Firefoam shell, High-explosive shell, Incendiary shell, Smoke shell, Tox shell
 
 Armor
 
-x1
+×1
+1
+1
 8 - 10 kinds
-1 each
-1 each
-All armor
+Flak helmet, Flak jacket, Flak pants, Flak vest, Marine armor, Marine helmet, Plate armor, Recon armor, Recon helmet, Shield belt, Simple helmet, Smokepop pack, War mask, Heavy bandolier, Kid helmet, Kid vacsuit, Sash, Tailcap, Visage mask, Vacsuit, Vacsuit helmet, Cataphract armor, Cataphract helmet, Grenadier armor, Locust armor, Low-shield pack, Phoenix armor, Prestige cataphract armor, Prestige cataphract helmet, Prestige marine armor, Prestige marine helmet, Prestige recon armor, Prestige recon helmet
 
-Commonality: 1
+A This trader will also buy unique weapons.
+B This trader will also buy antigrain warheads.
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Drugs
+
+×1
+Ambrosia, Beer, Flake, Go-juice, Luciferium, Penoxycyline, Psychite tea, Smokeleaf joint, Wake-up, Yayo, Ghoul resurrection serum, Juggernaut serum, Metalblood serum, Mind-numb serum, Voidsight serum, Psilocap, Sentience catalyst, Deathrest capacity serum, Healer mech serum, Resurrector mech serum
+
+Art
+
+×1
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
+
+Musical instruments
+
+×1
+Drum, Harp, Harpsichord, Piano
+
+Horax weapons
+
+×1
+Nerve spiker
+
+Gravship upgrades
+
+×1
+Fuel optimizer, Gravlite panel, Gravship shield generator, Pilot subpersona core
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
 
 Orbital exotic goods trader
+
+This trader buys and sells the following things:
 
 Name
 Price
@@ -1937,9 +3189,15 @@ N/A
 
 Component
 
-x2
+x1
 5
 30
+
+Advanced component
+
+x1
+3
+8
 
 Gold
 
@@ -1965,13 +3223,79 @@ x1
 100
 500
 
+Textbook
+
+x1
+1
+2
+
+Schematic
+
+x1
+1
+1
+
+Novel
+
+x1
+1
+1
+
 Telescope
 
 x1
 1
 1
 
-Groups of items:
+Techprint 
+
+×1
+3
+3
+
+Genepack 
+
+×1
+3
+5
+
+Archite capsule 
+
+×1
+1
+2
+
+Deathrest capacity serum 
+
+×1
+1
+1
+
+Polux seed 
+
+×1
+0
+1
+
+Bioferrite 
+
+x1
+25
+150
+
+Tome 
+
+x1
+1
+1
+
+Shuttle engine 
+
+×1
+0
+1
+
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
@@ -1980,21 +3304,21 @@ Min Stock
 Max Stock
 Items
 
-Drugs
+Drugs [A]
 
 x1
 3 - 4 kinds
 2000 
 3000 
-All drugs
+Beer, Flake, Go-juice, Luciferium, Penoxycyline, Psychite tea, Smokeleaf joint, Wake-up, Yayo, Juggernaut serum, Metalblood serum, Mind-numb serum, Voidsight serum, Sentience catalyst, Deathrest capacity serum
 
-Exotic items
+Exotic items [B]
 
 x1
 3 - 5 kinds
 1 each
 2 each
-Rare items
+Advanced component, Doomsday rocket launcher, Elephant tusk, Glitterworld medicine, Hyperweave, Luciferium, Psytrainer, Skilltrainer, Thrumbo horn, Triple rocket launcher, Disruptor flare pack, Mastodon tusk, Sentience catalyst, Jump pack, Low-shield pack, Shield core
 
 Body parts/ Implants
 
@@ -2002,7 +3326,7 @@ x1
 3 - 5 kinds
 1 each
 1 each
-All body parts or implants
+Archotech arm, Archotech eye, Archotech leg, Bionic arm, Bionic ear, Bionic eye, Bionic heart, Bionic jaw, Bionic leg, Bionic spine, Bionic stomach, Bionic tongue, Cochlear implant, Death acidifier, Heart, Joywire, Kidney, Liver, Lung, Painstopper, Power claw, Prosthetic arm, Prosthetic heart, Prosthetic leg, Detoxifier kidney, Detoxifier lung, Pilot assistant, Vacskin gland, Aesthetic nose, Aesthetic shaper, Armorskin gland, Circadian assistant, Circadian half-cycler, Coagulator, Drill arm, Elbow blade, Field hand, Gastro-analyzer, Hand talon, Healing enhancer, Immunoenhancer, Knee spike, Learning assistant, Love enhancer, Mindscrew, Neurocalculator, Nuclear stomach, Psychic harmonizer, Psychic reader, Psychic sensitizer, Reprocessor stomach, Sterilizing stomach, Stoneskin gland, Toughskin gland, Venom fangs, Venom talon
 
 Artifacts
 
@@ -2010,7 +3334,7 @@ x1
 2 - 4 kinds
 1 each
 1 each
-All artifacts
+Psychic animal pulser, Psychic insanity lance, Psychic shock lance, Psychic soothe pulser
 
 Art
 
@@ -2018,7 +3342,7 @@ x1
 4 - 8 kinds
 1 each
 1 each
-Sculptures
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
 
 Televisions
 
@@ -2028,25 +3352,92 @@ x1
 1 each
 Tube television, Flatscreen television, Megascreen television
 
-Furniture
-
-x1
-1 - 4 kinds
-1 each
-2 each
-All furniture
-
-Animals
+Animals (farm, combat, uncommon)
 
 x1
 1 - 2 kinds
-2 each
-3 each
-Animals with wildness above 60%
+2 total
+3 total
+Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca, Bison, Caribou, Chicken, Cow, Donkey, Dromedary, Duck, Elk, Goat, Goose, Horse, Muffalo, Pig, Sheep, Turkey, Yak
+Combat animals: Arctic wolf, Boomalope, Boomrat, Cobra, Cougar, Grizzly bear, Lynx, Megasloth, Panther, Polar bear, Rhinoceros, Timber wolf, Warg, Toxalope, Greatwolf, Scimitar cat, Tiger
+Uncommon animals: Alphabeaver, Arctic wolf, Boomalope, Boomrat, Capybara, Cassowary, Chinchilla, Cobra, Cougar, Donkey, Elephant, Emu, Grizzly bear, Guinea pig, Iguana, Lynx, Megasloth, Monkey, Ostrich, Panther, Polar bear, Rhinoceros, Timber wolf, Tortoise, Warg, Alligator, Armadillo, Badger, Bog hound, Bullfrog, Colossus toad, Flamingo, Gorilla, Greatwolf, Hermit crab, Heron, Hippo, Lava snail, Macaw, Mastodon, Megavole, Monitor lizard, Moose, Muskox, Otter, Panda, Peafowl, Penguin, Porcupine, Scimitar cat, Sea lion, Sea turtle, Seal, Stone crab, Swan, Tiger, Vulture, Walrus, Wolverine
 
-Commonality: 1
+Serums 
+
+x1
+4 kinds
+-3 each
+1 each
+Juggernaut serum, Metalblood serum, Mind-numb serum
+
+A Will also buy: Ambrosia, Healer mech serum, Resurrector mech serum, Ghoul resurrection serum, Psilocap
+B Will also buy: Healer mech serum, Orbital bombardment targeter, Orbital power beam targeter, Persona core, Resurrector mech serum, Techprof subpersona core, Tornado generator, Control pack, Alpha thrumbo horn, Orbital mech cluster targeter
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo, Alpha thrumbo
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Art
+
+×1
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
+
+Exotic buildings
+
+×1
+Infinite chemreactor, Psychic emanator, Vanometric power cell
+
+Musical instruments
+
+×1
+Drum, Harp, Harpsichord, Piano
+
+Other
+
+×1
+Chocolate, Deadlife shell, Shard, Bioferrite, Revenant spine
+
+Gravship upgrades 
+
+×1
+Fuel optimizer, Gravlite panel, Gravship shield generator, Pilot subpersona core
+
+Implants (common)
+
+×1
+Vacskin gland, Aesthetic nose, Aesthetic shaper, Armorskin gland, Circadian assistant, Circadian half-cycler, Coagulator, Drill arm, Elbow blade, Field hand, Gastro-analyzer, Hand talon, Healing enhancer, Immunoenhancer, Knee spike, Learning assistant, Love enhancer, Mindscrew, Neurocalculator, Nuclear stomach, Reprocessor stomach, Sterilizing stomach, Stoneskin gland, Toughskin gland, Venom fangs, Venom talon
+
+Implants (royal)
+
+×1
+Psychic harmonizer, Psychic reader, Psychic sensitizer
+
+Psylink neuroformer 
+
+×1
+Psylink neuroformer
+
+Special utilities 
+
+×1
+Biomutation lance, Biomutation pulser, Deadlife pack, Shard animal pulser, Shard insanity lance, Shard shock lance
 
 Slave ship
+
+This trader buys and sells the following things:
 
 Name
 Price
@@ -2061,7 +3452,7 @@ N/A
 
 Component
 
-x2
+x1
 5
 10
 
@@ -2073,23 +3464,59 @@ x1
 
 Medicine
 
-x2
+x1
 5
 15
 
 Neutroamine
 
-x2
+x1
 100
 400
 
 Chemfuel
 
-x2
+x1
 50
 200
 
-Groups of items:
+Chocolate
+
+x1
+50
+200
+
+Slave
+
+x1
+2
+4
+
+Genepack 
+
+x1
+1
+2
+
+Turret pack 
+
+x1
+-1
+2
+
+Ritual mask 
+
+x1
+-1
+2
+
+Ceremonial hood 
+
+x1
+-1
+2
+
+Additionally this trader buys and sells the following groups of things:
 
 Group
 Price
@@ -2098,61 +3525,324 @@ Min Stock
 Max Stock
 Items
 
-Slaves
+Ranged weapons [A]
 
 x1
-2 - 3
+-1 ~ 2 kinds
 1 each
 1 each
----
-
-Ranged weapons
-
-x1
--1 - 2 kinds
-1 each
-1 each
-All ranged weapons
+Assault rifle, Autopistol, Bolt-action rifle, Chain shotgun, Charge lance, Charge rifle, Doomsday rocket launcher, EMP grenades, EMP launcher, Frag grenades, Greatbow, Heavy SMG, Incendiary launcher, LMG, Machine pistol, Minigun, Molotov cocktails, Pila, Pump shotgun, Recurve bow, Revolver, Short bow, Smoke launcher, Sniper rifle, Triple rocket launcher, Hellcat rifle, Incinerator, Flamebow, Tox grenades, Toxbomb launcher, Beam repeater
 
 Armor
 
 x1
--2 - 2 kinds
+-2 ~ 2 kinds
 1 each
 1 each
-All armor
+Flak helmet, Flak jacket, Flak pants, Flak vest, Marine armor, Marine helmet, Plate armor, Recon armor, Recon helmet, Shield belt, Simple helmet, Smokepop pack, War mask, Heavy bandolier, Kid helmet, Kid vacsuit, Sash, Tailcap, Visage mask, Vacsuit, Vacsuit helmet, Cataphract armor, Cataphract helmet, Grenadier armor, Locust armor, Low-shield pack, Phoenix armor, Prestige cataphract armor, Prestige cataphract helmet, Prestige marine armor, Prestige marine helmet, Prestige recon armor, Prestige recon helmet
 
 Body parts/ Implants
 
 x1
--4 - 5 kinds
+-4 ~ 5 kinds
 1 each
 1 each
-All body parts or implants
+Archotech arm, Archotech eye, Archotech leg, Bionic arm, Bionic ear, Bionic eye, Bionic heart, Bionic jaw, Bionic leg, Bionic spine, Bionic stomach, Bionic tongue, Cochlear implant, Death acidifier, Heart, Joywire, Kidney, Liver, Lung, Painstopper, Power claw, Prosthetic arm, Prosthetic heart, Prosthetic leg, Detoxifier kidney, Detoxifier lung, Pilot assistant, Vacskin gland, Aesthetic nose, Aesthetic shaper, Armorskin gland, Circadian assistant, Circadian half-cycler, Coagulator, Drill arm, Elbow blade, Field hand, Gastro-analyzer, Hand talon, Healing enhancer, Immunoenhancer, Knee spike, Learning assistant, Love enhancer, Mindscrew, Neurocalculator, Nuclear stomach, Psychic harmonizer, Psychic reader, Psychic sensitizer, Reprocessor stomach, Sterilizing stomach, Stoneskin gland, Toughskin gland, Venom fangs, Venom talon
 
 Artifacts
 
 x1
--5 - 1 kinds
+-5 ~ 1 kinds
 1 each
 1 each
-All artifacts
+Psychic animal pulser, Psychic insanity lance, Psychic shock lance, Psychic soothe pulser
 
-Drugs
+Drugs [B]
 
 x1
-3 - 6 kinds
+3 ~ 6 kinds
 2000 
 3000 
-All drugs
+Beer, Flake, Go-juice, Luciferium, Penoxycyline, Psychite tea, Smokeleaf joint, Wake-up, Yayo, Juggernaut serum, Metalblood serum, Mind-numb serum, Voidsight serum, Sentience catalyst, Deathrest capacity serum
 
-Commonality: 1
+Animals (combat)
+
+x1
+1 - 2 kinds
+1 total
+3 total
+Combat animals: Arctic wolf, Boomalope, Boomrat, Cobra, Cougar, Grizzly bear, Lynx, Megasloth, Panther, Polar bear, Rhinoceros, Timber wolf, Warg, Toxalope, Greatwolf, Scimitar cat, Tiger
+
+A Will also buy: Unique weapons
+B Will also buy: Ambrosia, Healer mech serum, Resurrector mech serum, Ghoul resurrection serum, Psilocap
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (uncommon, exotic)
+
+×1
+Uncommon animals: Alphabeaver, Arctic wolf, Boomalope, Boomrat, Capybara, Cassowary, Chinchilla, Cobra, Cougar, Donkey, Elephant, Emu, Grizzly bear, Guinea pig, Iguana, Lynx, Megasloth, Monkey, Ostrich, Panther, Polar bear, Rhinoceros, Timber wolf, Tortoise, Warg, Alligator, Armadillo, Badger, Bog hound, Bullfrog, Colossus toad, Flamingo, Gorilla, Greatwolf, Hermit crab, Heron, Hippo, Lava snail, Macaw, Mastodon, Megavole, Monitor lizard, Moose, Muskox, Otter, Panda, Peafowl, Penguin, Porcupine, Scimitar cat, Sea lion, Sea turtle, Seal, Stone crab, Swan, Tiger, Vulture, Walrus, Wolverine
+Exotic animals: Thrumbo, Alpha thrumbo
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Art
+
+×1
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
+
+Musical instruments
+
+×1
+Drum, Harp, Harpsichord, Piano
+
+Gravship upgrades 
+
+×1
+Fuel optimizer, Gravlite panel, Gravship shield generator, Pilot subpersona core
+
+Implants (common)
+
+×1
+Vacskin gland, Aesthetic nose, Aesthetic shaper, Armorskin gland, Circadian assistant, Circadian half-cycler, Coagulator, Drill arm, Elbow blade, Field hand, Gastro-analyzer, Hand talon, Healing enhancer, Immunoenhancer, Knee spike, Learning assistant, Love enhancer, Mindscrew, Neurocalculator, Nuclear stomach, Reprocessor stomach, Sterilizing stomach, Stoneskin gland, Toughskin gland, Venom fangs, Venom talon
+
+Implants (royal)
+
+×1
+Psychic harmonizer, Psychic reader, Psychic sensitizer
+
+Psylink neuroformer 
+
+×1
+Psylink neuroformer
 
 Orbital imperial trader 
 
 This section relates to content added by Royalty (DLC). Please note that it will not be present without the DLC enabled.
 
-This section is a stub. You can help RimWorld Wiki by expanding it. Reason: Missing tables on Trader/Orbital Empire.
+This trader buys and sells the following things:
+
+Name
+Price
+Min stock
+Max stock
+
+Silver
+
+N/A
+2000
+4000
+
+Component
+
+×1
+5
+10
+
+Advanced component
+
+×1
+10
+15
+
+Glitterworld medicine
+
+×1
+30
+50
+
+Reinforced barrel [A]
+
+×1
+1
+4
+
+Textbook
+
+×1
+1
+2
+
+Schematic
+
+×1
+1
+1
+
+Novel
+
+×1
+1
+1
+
+Genepack 
+
+×1
+1
+3
+
+Techprint 
+
+×1
+1
+1
+
+A Reinforced barrels are not available if the Classic mortars storyteller options is enabled.
+Additionally this trader buys and sells the following groups of things:
+
+Group
+Price
+Variety
+Min Stock
+Max Stock
+Items
+
+Mortar shells [A]
+
+x1
+1 ~ 2 kinds
+20 each
+40 each
+EMP shell, Firefoam shell, High-explosive shell, Incendiary shell, Smoke shell, Tox shell
+
+Ranged weapons [B]
+
+x1
+3 ~ 6 kinds
+1 each
+1 each
+Spacer guns: Charge lance, Charge rifle
+
+Psychic weapons 
+
+x1
+1 ~ 2 kinds
+1 each
+1 each
+Eltex staff
+
+Ultratech weapons 
+
+x1
+1 ~ 2 kinds
+1 each
+1 each
+Monosword, Plasmasword, Zeushammer
+
+Persona weapons 
+
+x1
+0 ~ 1 kinds
+1 each
+1 each
+Persona monosword, Persona plasmasword, Persona zeushammer
+
+Armor (high tech) [C]
+
+x1
+2 ~ 4 kinds
+1 each
+2 each
+Marine armor, Marine helmet, Recon armor, Recon helmet, Kid vacsuit, Vacsuit, Vacsuit helmet, Cataphract armor, Cataphract helmet, Grenadier armor, Gunlink, Locust armor, Phoenix armor, Prestige cataphract armor, Prestige cataphract helmet, Prestige marine armor, Prestige marine helmet, Prestige recon armor, Prestige recon helmet
+
+Clothing (Royal)
+
+x1
+7 ~ 12 kinds
+1 each
+1 each
+Cape, Beret, Coronet, Corset, Crown, Formal shirt, Formal vest, Ladies hat, Prestige robe, Stellic crown, Top hat
+
+Psychic apparel 
+
+x1
+2 ~ 3 kinds
+1 each
+3 each
+Eltex helmet, Eltex robe, Eltex shirt, Eltex skullcap, Eltex vest
+
+Implants (common)
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Vacskin gland, Aesthetic nose, Aesthetic shaper, Armorskin gland, Circadian assistant, Circadian half-cycler, Coagulator, Drill arm, Elbow blade, Field hand, Gastro-analyzer, Hand talon, Healing enhancer, Immunoenhancer, Knee spike, Learning assistant, Love enhancer, Mindscrew, Neurocalculator, Nuclear stomach, Reprocessor stomach, Sterilizing stomach, Stoneskin gland, Toughskin gland, Venom fangs, Venom talon
+
+Implants (royal)
+
+x1
+1 ~ 2 kinds
+1 each
+2 each
+Psychic harmonizer, Psychic reader, Psychic sensitizer
+
+Animals (farm, uncommon) [D]
+
+x1
+2 ~ 2 kinds
+3 total
+4 total
+Animals with up to 70% wildness. Stock always includes a mating pair of farm animals.
+Farm animals: Alpaca, Bison, Chicken, Cow, Donkey, Dromedary, Duck, Goat, Goose, Horse, Muffalo, Pig, Sheep, Turkey, Yak
+Uncommon animals: Boomalope, Chinchilla, Donkey, Guinea pig, Iguana, Monkey, Warg, Bog hound, Colossus toad, Flamingo, Gorilla, Heron, Lava snail, Macaw, Megavole, Monitor lizard, Otter, Panda, Peafowl, Penguin, Sea lion, Seal, Swan, Vulture
+
+A Will also buy: Antigrain warhead.
+B Will also buy: Unique charge lance, Unique charge rifle.
+C Will also buy: Integrator headset, Mechcommander helmet, Mechlord helmet, Mechlord suit.
+D Will also buy farm and uncommon animals with wildness over 70%:
+- Farm animals: Caribou, Elk
+
+- Uncommon animals: Alphabeaver, Arctic wolf, Boomrat, Capybara, Cassowary, Cobra, Cougar, Elephant, Emu, Grizzly bear, Lynx, Megasloth, Ostrich, Panther, Polar bear, Rhinoceros, Timber wolf, Tortoise, Alligator, Armadillo, Badger, Bullfrog, Greatwolf, Hermit crab, Hippo, Mastodon, Moose, Muskox, Porcupine, Scimitar cat, Sea turtle, Stone crab, Tiger, Walrus, Wolverine
+
+Additionally this trader buys the following groups of things:
+
+Group /
+Trade tag
+Price
+Things
+
+Animals (exotic)
+
+×1
+Exotic animals: Thrumbo, Alpha thrumbo
+
+Drugs
+
+×1
+Ambrosia, Beer, Flake, Go-juice, Luciferium, Penoxycyline, Psychite tea, Smokeleaf joint, Wake-up, Yayo, Ghoul resurrection serum, Juggernaut serum, Metalblood serum, Mind-numb serum, Voidsight serum, Psilocap, Sentience catalyst, Deathrest capacity serum, Healer mech serum, Resurrector mech serum
+
+Resources
+
+×1
+All resources except Stone blocks, Silver, Bioferrite, and Gravlite panels
+
+Expensive simple
+
+×1
+Insect jelly and generally all items that have a market value of at least 15 , excluding apparel, weapons, medicines, and drugs.
+
+Art
+
+×1
+Grand sculpture, Large sculpture, Small sculpture, Terror sculpture, Statue
+
+Musical instruments
+
+×1
+Drum, Harp, Harpsichord, Piano
+
+Psylink neuroformer 
+
+×1
+Psylink neuroformer
 
 Trader behavior[edit]
 
@@ -2361,7 +4051,7 @@ Version history[edit]
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Trade&oldid=184271"
+Retrieved from "https://rimworldwiki.com/index.php?title=Trade&oldid=184828"
 
  Categories: - Pages to be rewritten
 - Stubs
@@ -2536,7 +4226,7 @@ Hidden category: - Pages that need fact checking
  
 
  
- - This page was last edited on 1 October 2026, at 01:29.
+ - This page was last edited on 5 December 2026, at 17:30.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

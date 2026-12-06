@@ -177,7 +177,8 @@ and published in `runtime/control/active.json`. Every other process (TUI,
 dashboard, CLI) resolves the active run from that file instead of guessing.
 
 `memory/` keeps only durable knowledge: `lessons.jsonl`, `lessons.sqlite`
-(derived), `wiki/`, `phases.md`, rubrics, and the `capabilities/` store —
+(derived), `wiki/`, `wiki_facts.yaml`, `wiki_facts.sqlite` (derived), `phases.md`,
+rubrics, and the `capabilities/` store -
 `reflex.yaml` (the reflex whitelist, each action declaring the tools it uses),
 `recipes/*.yaml` (composed actions as data, dry-run unless promoted),
 `pending/`/`rejected/` (capability proposals a human has not judged yet), and

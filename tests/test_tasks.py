@@ -48,11 +48,12 @@ def _registry():
     tools = [
         {"name": "get_status", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "list_things", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "build", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "add_bill", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "save_game", "inputSchema": {"type": "object", "properties": {}}},
     ]
     return CapabilityRegistry(
-        tools=tools, policy={"allow": ["add_bill"], "forbid": ["save_game"]})
+        tools=tools, policy={"allow": ["build", "add_bill"], "forbid": ["save_game"]})
 
 
 def _recipe_dir(tmp_path):

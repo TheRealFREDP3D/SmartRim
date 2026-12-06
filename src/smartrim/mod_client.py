@@ -334,6 +334,16 @@ class ModClient:
         self._raise_if_unsupported_rpc("tasks.player.dismiss", resp)
         return None
 
+    def rate_player_task(self, task_id: str, rating: str, note: str | None = None) -> dict[str, Any] | None:
+        params: dict[str, Any] = {"id": task_id, "rating": rating}
+        if note:
+            params["note"] = note
+        resp = self.call("tasks.player.rate", params)
+        if resp.get("ok"):
+            return resp.get("result")
+        self._raise_if_unsupported_rpc("tasks.player.rate", resp)
+        return None
+
     def drain_task_events(self, max_events: int = 100) -> dict[str, Any] | None:
         resp = self.call("tasks.events.drain", {"max": max_events})
         if resp.get("ok"):

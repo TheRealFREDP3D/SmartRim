@@ -299,7 +299,7 @@ def promote(survey, section, title, description="", tags=None, kind="layout",
     )
     path = save_blueprint(blueprint)
     blueprint.path = path
-    return True, f"promoted {blueprint.id} -> {os.path.relpath(path, config.BASE_DIR)}", blueprint
+    return True, f"promoted {blueprint.id} -> {config.display_path(path)}", blueprint
 
 
 def _favourite_layer(survey):

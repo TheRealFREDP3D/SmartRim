@@ -73,7 +73,7 @@ Warm-Up
 210&#160;ticks (3.5&#160;secs)
 
 Cooldown
-210&#160;ticks (3.5&#160;secs)
+270&#160;ticks (4.5&#160;secs)
 
 Range
 23.9 tile(s)
@@ -237,7 +237,7 @@ Grenadier armor &#8226; Phoenix armor
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Smoke_launcher&oldid=184261"
+Retrieved from "https://rimworldwiki.com/index.php?title=Smoke_launcher&oldid=184597"
 
  Categories: - Pages that need images
 - Stubs
@@ -418,7 +418,7 @@ Hidden categories: - Unverified articles
  
 
  
- - This page was last edited on 6 October 2026, at 10:46.
+ - This page was last edited on 6 November 2026, at 15:53.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

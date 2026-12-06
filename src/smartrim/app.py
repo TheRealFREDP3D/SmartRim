@@ -233,6 +233,27 @@ def _monitor_preflight(mod_url: str) -> tuple[bool, str]:
     return True, ""
 
 
+def _monitor_stop_timeout() -> float:
+    """Seconds to wait for a cooperative shutdown before falling back to a kill."""
+    raw = os.getenv("MONITOR_STOP_TIMEOUT", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return 15.0
+    return max(1.0, min(120.0, value))
+
+
+def _request_monitor_shutdown(stop_file: Path) -> bool:
+    """Ask the poll loop to return through its `finally`; False if unsupported."""
+    try:
+        stop_file.parent.mkdir(parents=True, exist_ok=True)
+        stop_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        return True
+    except OSError as e:
+        _print_err(f"Could not write shutdown request ({e}); falling back to SIGTERM")
+        return False
+
+
 def cmd_monitor_start(args: argparse.Namespace) -> int:
     repo = _repo_root()
     control = Path(config.CONTROL_DIR)
@@ -254,6 +275,24 @@ def cmd_monitor_start(args: argparse.Namespace) -> int:
             return 0
         if existing is not None:
             _remove_pid_file_if_matches(pid_file, existing)
+        # A monitor that was killed outright leaves active.json behind. Other
+        # processes resolve the run from it, so a dead pid must not keep naming
+        # a run that is no longer producing snapshots.
+        active = config.read_active_run()
+        if isinstance(active, dict):
+            recorded_pid = active.get("pid")
+            try:
+                recorded_pid = int(recorded_pid) if recorded_pid is not None else None
+            except (TypeError, ValueError):
+                recorded_pid = None
+            if recorded_pid is not None and not _pid_alive(recorded_pid):
+                config.clear_active_run(pid=recorded_pid)
+                print(f"Cleared stale active run (dead PID {recorded_pid})")
+        # A stop request for a monitor that is already gone must not stop the
+        # one we are about to start. The monitor also discards it on startup;
+        # clearing here keeps the "start" output honest.
+        with contextlib.suppress(OSError):
+            Path(config.MONITOR_STOP_FILE).unlink()
 
         py = _python_exe()
         ok, detail = _check_import("smartrim.monitor", py)
@@ -328,11 +367,16 @@ def cmd_monitor_start(args: argparse.Namespace) -> int:
             _remove_pid_file_if_matches(pid_file, proc.pid)
             return 1
 
+        # The launcher is not always the process that runs the loop: a venv
+        # ``python.exe`` shim re-execs the real interpreter, so ``proc.pid`` can
+        # be a parent that exits with its child. The monitor records the PID it
+        # actually runs as, and stop/status resolve that record, so report it.
+        monitor_pid = _read_pid_file(pid_file) or proc.pid
         if not pid_file.exists():
             with contextlib.suppress(OSError):
                 pid_file.write_text(str(proc.pid), encoding="utf-8")
         mode = "adviser OFF (observe only)" if observe_only else "adviser ON"
-        print(f"Monitor started (PID {proc.pid}, {mode}). Runtime: runtime/<run-id>")
+        print(f"Monitor started (PID {monitor_pid}, {mode}). Runtime: runtime/<run-id>")
         print(f"Log: {log_file}")
         print("Stop with: smartrim monitor stop")
         return 0
@@ -364,15 +408,31 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
             active_run_id = rid
 
     print(f"Stopping monitor (PID {pid})...")
-    try:
-        os.kill(pid, signal.SIGTERM)
-    except OSError as e:
-        _print_err(f"Failed to stop monitor: {e}")
-        return 1
-    for _ in range(20):
-        if not _pid_alive(pid):
-            break
-        time.sleep(0.25)
+    stop_file = Path(config.MONITOR_STOP_FILE)
+    timeout = _monitor_stop_timeout()
+    graceful = _request_monitor_shutdown(stop_file)
+    if graceful:
+        print("Requested a clean shutdown (control file)...")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and _pid_alive(pid):
+            time.sleep(0.1)
+    if _pid_alive(pid):
+        if graceful:
+            _print_err(
+                f"Monitor did not stop within {timeout:.0f}s; falling back to SIGTERM"
+            )
+        if not _verified_monitor_process(pid):
+            _print_err(f"PID {pid} no longer identifies the monitor; leaving it running")
+            return 1
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError as e:
+            _print_err(f"Failed to stop monitor: {e}")
+            return 1
+        for _ in range(20):
+            if not _pid_alive(pid):
+                break
+            time.sleep(0.25)
     if _pid_alive(pid):
         if not _verified_monitor_process(pid):
             _print_err(f"PID {pid} no longer identifies the monitor; leaving it running")
@@ -382,6 +442,10 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
             os.kill(pid, sig)
         except OSError:
             pass
+    # The loop removes the request when it consumes it; a file left here means
+    # the monitor never saw it (old build, hard kill). Do not strand it.
+    with contextlib.suppress(OSError):
+        stop_file.unlink()
     _remove_pid_file_if_matches(pid_file, pid)
 
     if active_run_id:
@@ -397,6 +461,11 @@ def cmd_monitor_stop(args: argparse.Namespace) -> int:
                     note="monitor stopped by user",
                 )
                 print(f"Finalized run marker: {active_run_id} (manual_close)")
+        except FileNotFoundError:
+            # The monitor was stopped before its first successful poll, so the
+            # run produced no snapshots, advice or actions. There is nothing to
+            # finalize; reporting that as a failed finalize read as a real error.
+            print(f"Run {active_run_id} never polled (no artifacts); no end marker needed")
         except FileExistsError:
             pass
         except Exception as e:
@@ -689,7 +758,6 @@ def cmd_watchdog(args: argparse.Namespace) -> int:
         print(f"Watchdog started (detached). Log: {log_file}")
         return 0
 
-    stop_file.unlink(missing_ok=True) if hasattr(Path, "unlink") else None
     with contextlib.suppress(OSError):
         stop_file.unlink()
     _watchdog_log(log_file, f"Watchdog started. RUN_ID={os.getenv('RUN_ID','')}")

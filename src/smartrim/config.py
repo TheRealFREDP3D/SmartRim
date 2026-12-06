@@ -157,6 +157,19 @@ _SOURCE_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 _configured_data_dir = os.getenv("SMARTRIM_DATA_DIR", "").strip()
 BASE_DIR: str = os.path.abspath(_configured_data_dir) if _configured_data_dir else _SOURCE_BASE_DIR
 
+
+def display_path(path) -> str:
+    """A short path for messages, relative to BASE_DIR when that is possible.
+
+    ``os.path.relpath`` raises on Windows when the two paths live on different
+    drives (a CI checkout on ``D:`` and a ``tmp_path`` on ``C:``). A message is
+    not worth an exception, so fall back to the absolute path.
+    """
+    try:
+        return os.path.relpath(path, BASE_DIR)
+    except ValueError:
+        return os.path.abspath(path)
+
 # ---------- Storage layout ----------
 # memory/  = durable knowledge (committed): lessons, wiki cache, docs, rubrics.
 # runtime/ = disposable state, safe to delete: control/ plus one dir per run.
@@ -169,6 +182,10 @@ MONITOR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.log")
 MONITOR_ERR_LOG_FILE: str = os.path.join(CONTROL_DIR, "monitor.err.log")
 MONITOR_STARTUP_LOCK: str = os.path.join(CONTROL_DIR, "monitor.startup.lock")
 MONITOR_LOCK_FILE: str = os.path.join(CONTROL_DIR, "monitor.lock")
+# Cooperative shutdown. `smartrim monitor stop` creates this file; the poll loop
+# consumes it and returns through its `finally`, so the lock, active.json and the
+# background pool are released instead of dying with TerminateProcess.
+MONITOR_STOP_FILE: str = os.path.join(CONTROL_DIR, "monitor.stop")
 REFLEX_LOCK_FILE: str = os.path.join(CONTROL_DIR, "reflex.lock")
 REFLEX_PAUSE_FILE: str = os.path.join(CONTROL_DIR, "reflex_pause.json")
 HUMAN_ACTION_FILE: str = os.path.join(CONTROL_DIR, "last_human_action.json")
@@ -348,7 +365,7 @@ def _pid_alive(pid) -> bool:
         if not handle:
             return False
         try:
-            code = ctypes.c_ulong()
+            code = ctypes.c_ulong(0)
             if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
                 return False
             return code.value == 259  # STILL_ACTIVE

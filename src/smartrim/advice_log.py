@@ -184,6 +184,56 @@ def update_outcome(advice_id, status, outcome_note=None):
     return bool(_mutate(lambda rec: rec.get("advice_id") == advice_id, _set))
 
 
+RATING_OUTCOME_SIGNALS = {
+    "yes": "positive",
+    "helpful": "positive",
+    "no": "negative",
+    "harmful": "negative",
+    "not_sure": "neutral",
+    "neutral": "neutral",
+    "later": "deferred",
+}
+
+
+def set_fact_check(advice_id, rating, *, note=None, evidence=None, task_id=None,
+                   state=None, outcome_note=None, checked_at=None):
+    """Persist a player fact-check rating as evidence (no live lesson mutation)."""
+    rating_norm = str(rating).strip().lower() if rating is not None else None
+    if rating_norm == "":
+        rating_norm = None
+    signal = RATING_OUTCOME_SIGNALS.get(rating_norm)
+
+    def _set(rec):
+        if state:
+            rec["status"] = state
+        elif rating_norm in {"yes", "helpful"}:
+            rec["status"] = "resolved"
+        elif rating_norm in {"no", "harmful"}:
+            rec["status"] = "unrelated"
+        elif rating_norm in {"not_sure", "neutral"}:
+            rec["status"] = "resolved"  # closed as unverified; outcome_signal stays neutral
+        # "later"/deferred keeps current status (usually verify_pending).
+        if rating_norm is not None:
+            rec["rating"] = rating_norm
+        if note is not None:
+            rec["rating_note"] = note
+        if evidence is not None:
+            rec["resolution_evidence"] = evidence
+        if task_id is not None:
+            rec["task_id"] = task_id
+        if signal is not None:
+            rec["outcome_signal"] = signal
+        if outcome_note is not None:
+            rec["outcome_note"] = outcome_note
+        elif rating_norm in {"not_sure", "neutral"}:
+            rec["outcome_note"] = "fact_check:not_sure (unverified)"
+        elif rating_norm == "later":
+            rec["outcome_note"] = "fact_check:later (deferred)"
+        rec["fact_checked_at"] = checked_at or datetime.now().isoformat()
+
+    return bool(_mutate(lambda rec: rec.get("advice_id") == advice_id, _set))
+
+
 def set_event_cause(advice_id, cause):
     def _set(rec):
         rec["event_cause"] = cause

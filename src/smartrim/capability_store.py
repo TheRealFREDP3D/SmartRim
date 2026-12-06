@@ -173,7 +173,7 @@ def promote(proposal_id, registry=None, directory=None, allow=False,
     os.replace(tmp, target)
     with contextlib.suppress(OSError):
         os.remove(proposal.path)
-    detail = f"promoted {proposal.id} -> {os.path.relpath(target, config.BASE_DIR)}"
+    detail = f"promoted {proposal.id} -> {config.display_path(target)}"
     if not allow:
         detail += " (policy: dry-run; flip to allow to run it live)"
     return True, detail
@@ -303,11 +303,15 @@ def propose(gap, registry=None, generate=None, directory=None,
     if generate is None:
         try:
             from smartrim import llm as _llm
-
-            def generate(prompt, **kw):
-                return _llm.generate(prompt, task="reflexion", **kw)
         except ImportError:  # pragma: no cover - llm ships with the package
             return False, "no LLM module available", None
+
+        # Named rather than a same-named nested `def generate`, which read as a
+        # redefinition of the parameter to static analysis.
+        def _generate(prompt, **kw):
+            return _llm.generate(prompt, task="reflexion", **kw)
+
+        generate = _generate
     if not generate:
         return False, "no LLM configured", None
     summary = registry.catalog_summary() if registry is not None else []

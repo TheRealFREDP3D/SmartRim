@@ -19,6 +19,8 @@ advice, debriefs, timelapse, the SQLite index) is derived or disposable.
 | --- | --- | --- |
 | `memory/lessons.jsonl` | **Source of truth.** One JSON object per line, hand-editable | tracked |
 | `memory/lessons.sqlite` | Derived FTS5 query index; auto-rebuilt when the JSONL is newer | ignored |
+| `memory/wiki_facts.yaml` | Curated, verified wiki facts (debrief + in-game say) | tracked |
+| `memory/wiki_facts.sqlite` | Derived page/FTS5 index; auto-rebuilt when the YAML is newer | ignored |
 | `runtime/<run>/candidates/*.jsonl` | LLM-proposed lessons awaiting human review | ignored |
 | `memory/lessons-learned.md` | Human-readable render; never edit by hand | tracked |
 | `schemas/lesson.schema.json` | Field/schema contract | tracked |
@@ -28,7 +30,8 @@ Durable knowledge lives in `memory/`; everything a run produces lives in
 
 The JSONL file is authoritative. If the SQLite index is deleted or stale it is
 rebuilt automatically on the next read, or explicitly with
-`python -m smartrim.situation reindex`.
+`python -m smartrim.situation reindex`. The same command rebuilds the wiki-fact
+index; `python -m smartrim.situation facts <query>` searches it from the CLI.
 
 ---
 

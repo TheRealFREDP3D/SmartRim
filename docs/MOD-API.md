@@ -82,6 +82,13 @@ listed in `READ_METHODS`; write methods are attempted once.
 | Native state | `state.zones`, `state.things` | Zones and filtered map things |
 | Native state | `state.architect`, `state.power` | Architect designators and power-grid status |
 | Time | `time.now`, `time.set_speed` | Read game time; pause or unpause |
+| Gameplay | `game.build`, `game.designate` | Place build blueprints and apply game designators |
+| Gameplay | `game.assign_building`, `game.do_thing_action`, `game.draft`, `game.order_pawn` | Building assignment, gizmo actions, drafting, and right-click orders |
+| Gameplay | `game.add_bill`, `game.list_bills` | Add and read production bills |
+| Gameplay | `game.rename_zone`, `game.set_stockpile_filter`, `game.set_stockpile_priority`, `game.set_growing_zone` | Zone naming, storage filters/priority, and crop choice |
+| Gameplay | `game.set_work_priority`, `game.set_research`, `game.manage_gear` | Work tab, research project, and equip/wear orders |
+| Reads | `game.inspect_thing`, `game.get_area`, `game.list_unmanaged_items`, `game.room_graph`, `game.get_resource_readout` | Thing details, ASCII/summary renders, ground items, room graph, resource readout |
+| Session | `game.list_windows`, `game.window_action`, `game.screenshot`, `game.save_game`, `game.read_letter`, `game.wait_for_event` | UI windows, screenshots, saves, letters, and running game time; `save_game` is `forbid` in the default policy |
 | Counselor | `counselor.mode.get`, `counselor.mode.set` | Read or set `off`, `counselor`, or `full_auto` |
 | Counselor | `counselor.advice.push`, `counselor.advice.get`, `counselor.advice.history` | Push advice with a stable `adviceId`, read latest, or read recent advice history for the continuous Advice Window |
 | Counselor | `counselor.feedback`, `counselor.feedback.get` | Record or read `helpful`/`harmful`/`neutral` feedback (legacy) or v0.5.0 fact-check ratings where supported |
@@ -234,6 +241,69 @@ Each grid contains `id`, `x`, `z`, `hasPowerSource`, `activePowerSource`,
 `current`, `requested`, `consumed`, `produced`, `storedEnergy`,
 `transmitterCount`, `connectorCount`, `batteryCount`, `consumerCount`,
 `poweredConsumers`, and `unpoweredConsumers`.
+
+## Gameplay contracts
+
+These methods were added in API v3. `mod.health`'s `apiVersion` is `3` and its
+`capabilities` list contains every method; a v2 mod cannot answer them, so
+`SmartRimClient.verify_api` refuses to run against one.
+
+### `game.get_area`
+
+Accepts `minX`, `minZ`, `maxX`, `maxZ` (a rectangle; the whole map when omitted),
+`render` (`summary` or `ascii`), `layer` (`terrain`, `fertility`, or `zones`),
+`scale`, and `summary`.
+
+ASCII renders return `grid` (north-first row strings), `ascii` (the same joined
+by newlines), `bounds`, `orientation`, and `legend` (`char -> meaning`). The
+`zones` layer letters each zone and names it in the legend, so a caller can
+recover a named zone's cells. The `fertility` layer uses `.`, `+` (rich soil),
+`=` (fertile), `-` (poor soil), `0` (rock), `~` (water), and `?` (fog). Summary
+renders add `terrainSummary` (`defName -> cells`) and `thingGroups`
+(`[{def, label, count}]`).
+
+### `game.room_graph`
+
+No parameters. Returns `nodes` (also mirrored as `rooms`) with `id`, `role`,
+`outdoors`, `doorCount`, `cellCount`, `openRoofCount`, `touchesMapEdge`,
+`temperature`, and `reachableFromOutside`, plus `problems` (e.g. a room with no
+door). Outdoors is `Room.UsesOutdoorTemperature`, not "has no roof".
+
+### `game.build`
+
+`def` (a `ThingDef`), either `x`/`z` or `minX`/`minZ`/`maxX`/`maxZ`, optional
+`fill` (`filled` default, `outline` for the perimeter), `stuff`, and `rot`
+(defaults to the def's placing rotation). Returns `placed`
+(`[{id, x, z}]`), `failed` (`[{x, z, reason}]`), the counts, and `footprint`.
+A run with nothing placed is an error envelope naming the first reason.
+
+### `game.designate`
+
+`designator` (the `Designator` type name, e.g. `Designator_ZoneAdd_Growing`),
+plus the same cell/rectangle arguments as `build`. Returns the number of cells
+the designator accepted.
+
+### `game.assign_building`
+
+`id` (or `building`) identifies the building; `action` is `list`, `assign`, or
+`unassign` (assign by default when `pawn` is supplied). `list` returns
+`assigned` and `candidates` (each candidate carries `hasOtherAssignment`, from
+`Pawn.ownership.OwnedBed`). Assign/unassign report `{id, pawn}`.
+
+### `game.add_bill` / `game.list_bills`
+
+`game.add_bill` takes `id` (work table), `recipe`, `repeatMode`
+(`forever`, `repeatCount`, `targetCount`), and `count`/`targetCount`. It returns
+the bill's unique id, recipe defName, table id, and repeat mode.
+`game.list_bills` lists every work table's bills (`id`, `recipe`, `label`,
+`suspended`, `workTableId`), optionally filtered by table `id`.
+
+### `game.wait_for_event`
+
+Runs game time until a new letter arrives or `maxGameHours` (0–24) elapses, then
+applies `pause` (`always` default, `major`, or `never`). Returns `tick`,
+`elapsedTicks`, `elapsedHours`, `event`, and `paused`. It resumes a paused game
+first, so it is not a way to "wait" without advancing time.
 
 ## Time control
 

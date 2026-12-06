@@ -120,9 +120,9 @@ The monolith does not appear. Any Anomaly threat can occur, but Anomaly threats 
 
 Anomaly settings[edit]
 
-The frequency of anomaly major threats can be adjusted in the custom difficulty options. The default settings are 8% Anomaly Threats while the monolith is inactive and 30% Anomaly Threats after the monolith has been investigated. These sliders do not affect Minor anomaly incidents like Small Shambler Swarm, Creepjoiner Arrival, and Distress Calls.
+The frequency of Anomaly major threats can be adjusted in the custom difficulty options. The default settings are 8% Anomaly Threats while the monolith is inactive and 30% Anomaly Threats after the monolith has been investigated. Minor Anomaly incidents like Small Shambler Swarm, Creepjoiner Arrival, and Distress Calls are not affected by these sliders, but are affected by the "Anomaly incidents disabled" option.
 
-Ambient Horror is only selectable before the game starts and cannot be changed thereafter. 
+Ambient Horror is only selectable before the game starts and cannot be changed thereafter.
 
 Basic[edit]
 
@@ -408,7 +408,7 @@ There are 11 new tracks totaling 0:59:10 in length.
 
  
 
-Retrieved from "https://rimworldwiki.com/index.php?title=Anomaly_(DLC)&oldid=183520"
+Retrieved from "https://rimworldwiki.com/index.php?title=Anomaly_(DLC)&oldid=184792"
 
  Categories: - Anomaly
 - DLC
@@ -580,7 +580,7 @@ Retrieved from "https://rimworldwiki.com/index.php?title=Anomaly_(DLC)&oldid=183
  
 
  
- - This page was last edited on 24 August 2026, at 04:17.
+ - This page was last edited on 1 December 2026, at 00:51.
 
  - Content is available under CC BY-SA 3.0 unless otherwise noted.
 

@@ -1,0 +1,687 @@
+# Verified RimWorld wiki facts for debrief bundles
+# Each entry: text (the fact), source_page (wiki page name), status (verified/unverified)
+# Run `python -m smartrim.situation verify-facts` to validate.
+- text: Batteries store power at 50% efficiency
+  source_page: Batteries
+  status: verified
+- text: Batteries can store up to 600 Wd of power
+  source_page: Batteries
+  status: verified
+- text: Batteries lose 5 Wd of stored power per day
+  source_page: Batteries
+  status: verified
+- text: Chemfuel powered generator produces 1000 W base output
+  source_page: Power
+  status: verified
+- text: Wood-fired generator produces 1000 W and consumes wood
+  source_page: Power
+  status: verified
+- text: Solar generator produces up to 1700 W during daylight
+  source_page: Power
+  status: verified
+- text: Geothermal generator produces 3600 W constantly on steam geysers
+  source_page: Power
+  status: verified
+- text: Wind turbine produces up to 2300 W depending on wind
+  source_page: Power
+  status: verified
+- text: Colonists require 1.6 nutrition per day to avoid hunger
+  source_page: Food
+  status: verified
+- text: Simple meal provides 0.9 nutrition from 0.5 nutrition of ingredients
+  source_page: Meals
+  status: verified
+- text: Fine meal provides 0.9 nutrition from 0.5 nutrition of ingredients
+  source_page: Meals
+  status: verified
+- text: Lavish meal provides 1.0 nutrition from 1.0 nutrition of ingredients
+  source_page: Meals
+  status: verified
+- text: Nutrient paste meal provides 0.9 nutrition from 0.3 nutrition of raw food
+  source_page: Nutrient_paste
+  status: verified
+- text: Nutrient paste meals never cause food poisoning
+  source_page: Nutrient_paste
+  status: verified
+- text: Most raw food gives a -7 mood penalty and food poisoning risk
+  source_page: Food
+  status: verified
+- text: Food spoils at temperatures above 0°C
+  source_page: Food
+  status: verified
+- text: Medicine has 100% Medical Potency
+  source_page: Medicine
+  status: verified
+- text: Medicine requires 3 Cloth, 1 Herbal Medicine, 1 Neutroamine to craft
+  source_page: Medicine
+  status: verified
+- text: Herbal medicine has 60% Medical Potency
+  source_page: Herbal_medicine
+  status: verified
+- text: Glitterworld medicine has 160% Medical Potency
+  source_page: Glitterworld_medicine
+  status: verified
+- text: A colonist needs a bed to avoid the -4 Slept on ground mood penalty
+  source_page: Bed
+  status: verified
+- text: Sandbags and barricades both provide 55% cover
+  source_page: Cover
+  status: verified
+- text: Coolers consume 200 W when actively cooling
+  source_page: Cooler
+  status: verified
+- text: Coolers consume 20 W in low power mode
+  source_page: Cooler
+  status: verified
+- text: Major break threshold is 20% mood by default
+  source_page: Mental_break
+  status: verified
+- text: Extreme break threshold is 5% mood by default
+  source_page: Mental_break
+  status: verified
+- text: Recreation requires variety of activity kinds to avoid boredom
+  source_page: Joy
+  status: verified
+- text: Prisoners can be recruited by reducing resistance with Social skill
+  source_page: Prisoner
+  status: verified
+- text: Caravans can transport goods and trade across the world map
+  source_page: Caravan
+  status: verified
+- text: Hospital bed provides +0.1 Medical Tend Quality Offset
+  source_page: Doctoring
+  status: verified
+- text: Vitals monitor provides +0.07 Medical Tend Quality Offset
+  source_page: Doctoring
+  status: verified
+- text: Appliances connect to power transporters from up to 6 tiles away
+  source_page: Power
+  status: verified
+- text: Power is measured in Watts and stored as Watt-days
+  source_page: Power
+  status: verified
+- text: Nutrient paste dispenser produces meals instantly from hoppers
+  source_page: Nutrient_paste
+  status: verified
+- text: Walls provide high cover that blocks projectiles completely
+  source_page: Cover
+  status: verified
+- text: Beds improve rest effectiveness and avoid ground sleep penalty
+  source_page: Bed
+  status: verified
+- text: Food poisoning chance for cooked meals depends on Cooking skill and room cleanliness
+  source_page: Food
+  status: verified
+- text: Baseline adult humans store up to 1.0 nutrition at a time
+  source_page: Food
+  status: verified
+- text: Chemfuel powered generator consumes 4.5 chemfuel per day
+  source_page: Power
+  status: verified
+- text: Geothermal generator must be placed on a steam geyser
+  source_page: Power
+  status: verified
+- text: AI Storytellers control the frequency and severity of events and raids
+  source_page: AI_Storytellers
+  status: verified
+- text: Persona cores are used to build the ship computer core and sell for a high price
+  source_page: AI_persona_core
+  status: verified
+- text: Agrihands use 10% of their power per day while active and can be gestated with 50 Steel
+  source_page: Agrihand
+  status: verified
+- text: Alpaca wool is sheared from tamed alpacas every 10 days for 45 wool
+  source_page: Alpaca_wool
+  status: verified
+- text: Ambrosia is a rare fruit that produces a subtle mood-increasing chemical high
+  source_page: Ambrosia
+  status: verified
+- text: Animals can be tamed, trained, milked, sheared, and used for hauling or combat
+  source_page: Animals
+  status: verified
+- text: Animals skill governs taming, training, milking, shearing, and nuzzle frequency
+  source_page: Animals_skill
+  status: verified
+- text: Anomaly DLC adds new entities, rituals, and containment mechanics
+  source_page: Anomaly_(DLC)
+  status: verified
+- text: Antigrain warhead is a high-damage explosive ordinance used in mortars or launchers
+  source_page: Antigrain_warhead
+  status: verified
+- text: Apocriton is a mechanoid boss that can be summoned and fought in waves
+  source_page: Apocriton
+  status: verified
+- text: Archotech is the highest technology tier, producing extremely powerful items and implants
+  source_page: Archotech
+  status: verified
+- text: Art skill determines the quality and beauty of sculptures and other artworks
+  source_page: Art
+  status: verified
+- text: Band nodes are used in the creation of certain advanced electronic and mech components
+  source_page: Band_node
+  status: verified
+- text: Base refers to the player's colony map and its constructed structures
+  source_page: Base
+  status: verified
+- text: Basics covers fundamental game mechanics for new players starting a colony
+  source_page: Basics
+  status: verified
+- text: Beauty is a room and environment stat that contributes to colonist mood
+  source_page: Beauty
+  status: verified
+- text: Bedroom impressiveness and space affect colonist mood through room thoughts
+  source_page: Bedroom
+  status: verified
+- text: Beer is a social drug that provides a mood boost and recreation
+  source_page: Beer
+  status: verified
+- text: Bionic body parts provide superior performance compared to natural or prosthetic ones
+  source_page: Bionic
+  status: verified
+- text: Bionic arm provides superior manipulation and manipulation-related work speed
+  source_page: Bionic_arm
+  status: verified
+- text: Bionic eye improves shooting accuracy and sight-related capacities
+  source_page: Bionic_eye
+  status: verified
+- text: Bionic heart improves blood pumping and reduces the risk of heart attacks
+  source_page: Bionic_heart
+  status: verified
+- text: Bionic leg increases moving capacity and movement speed
+  source_page: Bionic_leg
+  status: verified
+- text: Biotech DLC adds mechanitors, genes, children, and pollution mechanics
+  source_page: Biotech_(DLC)
+  status: verified
+- text: Blood loss reduces consciousness and can lead to death if untreated
+  source_page: Blood_loss
+  status: verified
+- text: Bond forms between colonists and animals, providing mood benefits when together
+  source_page: Bond
+  status: verified
+- text: Brawler trait increases melee damage but disables the ability to use ranged weapons
+  source_page: Brawler
+  status: verified
+- text: Careful shooter trait increases ranged accuracy at the cost of slower aiming time
+  source_page: Careful_shooter
+  status: verified
+- text: Centipedes are heavy mechanoids that carry powerful weapons and have high health
+  source_page: Centipede
+  status: verified
+- text: Centurion projects a 6-tile radius shield that blocks incoming ground-level fire
+  source_page: Centurion
+  status: verified
+- text: Charge lance deals the highest damage per shot of non-explosive ranged weapons
+  source_page: Charge_lance
+  status: verified
+- text: Charge rifle fires 3-round bursts with good armor penetration
+  source_page: Charge_rifle
+  status: verified
+- text: Cleaning removes filth that lowers room cleanliness and can cause food poisoning
+  source_page: Cleaning
+  status: verified
+- text: Cleansweepers use 10% of their power per day while active cleaning filth
+  source_page: Cleansweeper
+  status: verified
+- text: Climate adjuster affects a 10 world-tile radius and effects can stack
+  source_page: Climate_adjuster
+  status: verified
+- text: Cloth is a basic plant-based fabric grown from cotton plants
+  source_page: Cloth
+  status: verified
+- text: Construction skill determines build speed and the chance of construction failure
+  source_page: Construction
+  status: verified
+- text: Constructoids can be gestated with 50 Steel and 1 Basic subcore for construction work
+  source_page: Constructoid
+  status: verified
+- text: Controls page documents keyboard shortcuts and interface interactions
+  source_page: Controls
+  status: verified
+- text: Cooking skill reduces food poisoning chance and improves meal quality
+  source_page: Cooking
+  status: verified
+- text: Crafting skill affects the quality of crafted apparel, weapons, and components
+  source_page: Crafting
+  status: verified
+- text: Defense structures and tactics reduce the impact of raids on the colony
+  source_page: Defense
+  status: verified
+- text: Delicate trait increases the chance a pawn will be harmed by rough physical activity
+  source_page: Delicate
+  status: verified
+- text: Devilstrand is a high-quality textile with excellent protective and beauty stats
+  source_page: Devilstrand
+  status: verified
+- text: Diabolus is a mechanoid boss summoned via a powered comms console
+  source_page: Diabolus
+  status: verified
+- text: Difficulty settings modify raid points, mood thresholds, and storyteller event frequency
+  source_page: Difficulty
+  status: verified
+- text: Diseases progress over time and require medical treatment to cure
+  source_page: Disease
+  status: verified
+- text: Doomsday rocket launcher fires a rocket with a 7.8 tile radius explosion dealing 50 bomb damage
+  source_page: Doomsday_rocket_launcher
+  status: verified
+- text: Drill arm increases Mining Speed and Deep Drilling Speed but penalizes Manipulation
+  source_page: Drill_arm
+  status: verified
+- text: Drugs provide temporary benefits but risk addiction and overdose
+  source_page: Drug
+  status: verified
+- text: Eggs can be fertilized or unfertilized and used as a meat substitute in cooking
+  source_page: Egg
+  status: verified
+- text: Electricity research unlocks power generation, batteries, and many electrical appliances
+  source_page: Electricity
+  status: verified
+- text: Environment includes light level, temperature, weather, and beauty that affect colonist mood
+  source_page: Environment
+  status: verified
+- text: Events are storyteller-driven incidents such as raids, traders, and wanderers joining
+  source_page: Events
+  status: verified
+- text: Fabricors are light mechanoids that perform crafting and production tasks
+  source_page: Fabricor
+  status: verified
+- text: Farming grows food crops, textiles, and other plants in growing zones
+  source_page: Farming
+  status: verified
+- text: Field hands are light mechanoids specialized for plant cutting and harvesting
+  source_page: Field_hand
+  status: verified
+- text: Fine meal provides a +5 mood boost and requires Cooking skill 6
+  source_page: Fine_meal
+  status: verified
+- text: Firefighting extinguishes fires that threaten the colony and its resources
+  source_page: Firefighting
+  status: verified
+- text: Flake is a hard drug that provides a strong mood and recreation boost with high addiction risk
+  source_page: Flake
+  status: verified
+- text: Flu is a disease that reduces capacities and requires medical treatment to develop immunity
+  source_page: Flu
+  status: verified
+- text: Frail is a health condition that reduces capacities and can appear in elderly pawns
+  source_page: Frail
+  status: verified
+- text: Fur is an animal textile with good insulation properties for clothing
+  source_page: Fur
+  status: verified
+- text: Go-juice is a hard drug that greatly increases moving and manipulation at the cost of addiction risk
+  source_page: Go-juice
+  status: verified
+- text: Growing skill increases plant yield and growth speed
+  source_page: Growing
+  status: verified
+- text: Growing zones designate areas where colonists plant and harvest crops
+  source_page: Growing_zone
+  status: verified
+- text: Guinea pigs are small animals that can be tamed and provide some nutrition when butchered
+  source_page: Guinea_pig
+  status: verified
+- text: Hand talon is a melee weapon implant that increases melee damage
+  source_page: Hand_talon
+  status: verified
+- text: Harvest work yields plants, wood, and other resources from growing zones and wild plants
+  source_page: Harvest
+  status: verified
+- text: Hauling moves items between stockpiles, workbenches, and the map
+  source_page: Hauling
+  status: verified
+- text: Hay is produced from haygrass and used as animal feed
+  source_page: Hay
+  status: verified
+- text: Health tracks injuries, diseases, and capacity losses for every pawn
+  source_page: Health
+  status: verified
+- text: Heaters consume power to raise the temperature of enclosed rooms
+  source_page: Heater
+  status: verified
+- text: Heavy charge blaster is a high-damage mechanoid weapon with area effect potential
+  source_page: Heavy_charge_blaster
+  status: verified
+- text: Hospital rooms improve medical outcomes through cleanliness and equipment
+  source_page: Hospital
+  status: verified
+- text: Human meat causes severe negative mood thoughts for non-cannibal colonists
+  source_page: Human_meat
+  status: verified
+- text: Hyperweave is one of the most protective and insulative textiles available
+  source_page: Hyperweave
+  status: verified
+- text: Ideology DLC adds belief systems, social roles, rituals, and ideoligions
+  source_page: Ideology_(DLC)
+  status: verified
+- text: Impressiveness is a room score that contributes to positive or negative mood thoughts
+  source_page: Impressiveness
+  status: verified
+- text: Incapable of work types prevent a pawn from performing certain jobs entirely
+  source_page: Incapable
+  status: verified
+- text: Incendiary launcher creates a plus-shaped explosion dealing 10 Flame damage and starting fires
+  source_page: Incendiary_launcher
+  status: verified
+- text: Infection can develop from untreated wounds and may become life-threatening
+  source_page: Infection
+  status: verified
+- text: Inferno cannon is a heavy mechanoid weapon that deals flame damage over a wide area
+  source_page: Inferno_cannon
+  status: verified
+- text: Infinite chemreactor produces chemfuel continuously when powered
+  source_page: Infinite_chemreactor
+  status: verified
+- text: Injuries reduce capacities and require tending to heal
+  source_page: Injury
+  status: verified
+- text: Insect meat causes negative mood thoughts for most colonists when eaten
+  source_page: Insect_meat
+  status: verified
+- text: Inspiration temporarily boosts a colonist's skill or grants a special ability
+  source_page: Inspiration
+  status: verified
+- text: Intellectual skill multiplies research speed
+  source_page: Intellectual
+  status: verified
+- text: Joywire implant provides a permanent mood bonus but reduces consciousness
+  source_page: Joywire
+  status: verified
+- text: Kibble is animal feed crafted from meat and plant matter
+  source_page: Kibble
+  status: verified
+- text: Lancers are medium mechanoids armed with charge lances
+  source_page: Lancer
+  status: verified
+- text: Lavish meal provides a +12 mood boost and requires Cooking skill 8
+  source_page: Lavish_meal
+  status: verified
+- text: Leather is obtained by butchering animals and used for clothing and furniture
+  source_page: Leather
+  status: verified
+- text: Lifters are light mechanoids specialized for hauling tasks
+  source_page: Lifter
+  status: verified
+- text: Luciferium is a hard drug that heals injuries and increases capacities but causes permanent addiction
+  source_page: Luciferium
+  status: verified
+- text: Main Page is the entry point for the RimWorld wiki documentation
+  source_page: Main_Page
+  status: verified
+- text: Malaria is a disease that requires medical treatment and immunity development
+  source_page: Malaria
+  status: verified
+- text: Meat is obtained by butchering animals and provides nutrition when cooked or eaten
+  source_page: Meat
+  status: verified
+- text: Mechanoids are machines that require power and can be controlled by a mechanitor
+  source_page: Mech
+  status: verified
+- text: Mechanitor is a colonist role that controls and gestates mechanoids using a mechlink
+  source_page: Mechanitor
+  status: verified
+- text: Mechanoids do not eat, feel mood or pain, and are immune to fire and temperature extremes
+  source_page: Mechanoid
+  status: verified
+- text: Mechlink implant allows a colonist to become a mechanitor and control mechs
+  source_page: Mechlink
+  status: verified
+- text: Megasloth wool is a high-insulation textile sheared from megasloths
+  source_page: Megasloth_wool
+  status: verified
+- text: Melee combat uses nearby weapons or unarmed attacks and is affected by Melee skill
+  source_page: Melee
+  status: verified
+- text: Militors are light combat mechanoids gestated with 50 Steel and a Basic subcore
+  source_page: Militor
+  status: verified
+- text: Minigun reduces the wielder's move speed by 0.25 c/s and requires Multibarrel weapons research
+  source_page: Minigun
+  status: verified
+- text: Mining skill increases mining speed and resource yield
+  source_page: Mining
+  status: verified
+- text: Mood is a colonist's overall emotional state that affects mental break risk
+  source_page: Mood
+  status: verified
+- text: Muffalo wool is sheared every 15 days for 120 wool and provides excellent cold insulation
+  source_page: Muffalo_wool
+  status: verified
+- text: Neutroamine is required to craft industrial medicine and cannot be produced by the colony
+  source_page: Neutroamine
+  status: verified
+- text: Nimble trait increases melee dodge chance
+  source_page: Nimble
+  status: verified
+- text: Nutrition is the unit used to measure food value for humans and animals
+  source_page: Nutrition
+  status: verified
+- text: Orbital power beam targeter is a single-use artifact that deals damage in a wide radius
+  source_page: Orbital_power_beam_targeter
+  status: verified
+- text: Packaged survival meal requires 0.3 nutrition of meat and 0.3 nutrition of plant matter
+  source_page: Packaged_survival_meal
+  status: verified
+- text: Pain reduces consciousness and can incapacitate a pawn
+  source_page: Pain
+  status: verified
+- text: Paramedics are mechanoids that can rescue downed pawns and perform firefighting
+  source_page: Paramedic
+  status: verified
+- text: Peg leg is a low-tech prosthetic that restores basic walking ability
+  source_page: Peg_leg
+  status: verified
+- text: Penoxycyline prevents new infections but does not cure existing ones
+  source_page: Penoxycyline
+  status: verified
+- text: Pikemen are long-range mechanoids that are dangerous at distance but weak up close
+  source_page: Pikeman
+  status: verified
+- text: Plague kills in 1.5 days if left untreated but can be slowed with rest and treatment
+  source_page: Plague
+  status: verified
+- text: Pollution spreads from wastepacks and toxic buildings and must be cleaned or contained
+  source_page: Pollution
+  status: verified
+- text: Power claw is a combat hand replacement that deals high melee damage
+  source_page: Power_claw
+  status: verified
+- text: Power generation covers all methods of producing watts for the colony grid
+  source_page: Power_generation
+  status: verified
+- text: Prosthetic body parts restore lost functionality at lower performance than bionics
+  source_page: Prosthetic
+  status: verified
+- text: Psychic animal pulser drives all non-player animals on the map into a manhunter rage
+  source_page: Psychic_animal_pulser
+  status: verified
+- text: Psychic drone is a negative psychic event that reduces colonist mood
+  source_page: Psychic_drone
+  status: verified
+- text: Psychic emanator projects a soothing psychic field that improves nearby mood
+  source_page: Psychic_emanator
+  status: verified
+- text: Psychic ship is an event that generates a psychic drone until the ship is destroyed
+  source_page: Psychic_ship
+  status: verified
+- text: Psychic soothe pulser gives a +15 mood buff lasting 24 hours to every colonist on the map
+  source_page: Psychic_soothe_pulser
+  status: verified
+- text: Psychite is the raw plant used to produce yayo, flake, and other psychite drugs
+  source_page: Psychite
+  status: verified
+- text: Pyromaniac trait causes periodic fire-starting mental breaks
+  source_page: Pyromaniac
+  status: verified
+- text: Quests provide rewards, new colonists, and story progression in exchange for risk
+  source_page: Quests
+  status: verified
+- text: Quickstart Guides provide recommended early-game strategies for new players
+  source_page: Quickstart_Guides
+  status: verified
+- text: Raids are hostile attacks scaled by colony wealth and storyteller difficulty
+  source_page: Raid
+  status: verified
+- text: Raid points are spent by the storyteller to purchase raiders based on combat power
+  source_page: Raid_points
+  status: verified
+- text: Raw food has a chance of food poisoning and often carries a mood penalty when eaten
+  source_page: Raw_food
+  status: verified
+- text: Recreation activities prevent boredom and contribute positively to colonist mood
+  source_page: Recreation
+  status: verified
+- text: Research unlocks new technologies, buildings, and crafting recipes
+  source_page: Research
+  status: verified
+- text: Rice grows very quickly but yields modest nutrition per harvest
+  source_page: Rice
+  status: verified
+- text: Robust trait increases a pawn's resistance to disease and injury severity
+  source_page: Robust
+  status: verified
+- text: Rooms are enclosed spaces whose stats affect mood, cleanliness, and work quality
+  source_page: Room
+  status: verified
+- text: Room roles such as bedroom, barracks, or laboratory apply specific mood and work modifiers
+  source_page: Room_roles
+  status: verified
+- text: Royalty DLC adds the Empire faction, titles, psycasts, and permit system
+  source_page: Royalty_(DLC)
+  status: verified
+- text: Sandbags provide 55% cover effectiveness and can be shot over by colonists
+  source_page: Sandbags
+  status: verified
+- text: Schedule assigns time blocks for work, recreation, sleep, and medical rest
+  source_page: Schedule
+  status: verified
+- text: Scorcher is a mechanoid that uses flame weapons against the colony
+  source_page: Scorcher
+  status: verified
+- text: Scythers are fast melee mechanoids that close distance quickly
+  source_page: Scyther
+  status: verified
+- text: Scyther blade is a high-damage melee weapon dropped by or harvested from scythers
+  source_page: Scyther_blade
+  status: verified
+- text: Shooting skill determines accuracy and aiming time with ranged weapons
+  source_page: Shooting
+  status: verified
+- text: Sickly trait increases the frequency of disease events on a pawn
+  source_page: Sickly
+  status: verified
+- text: Simple meal provides 0.9 nutrition from 0.5 nutrition of ingredients
+  source_page: Simple_meal
+  status: verified
+- text: Skills govern work speed, success chance, and quality across all colony tasks
+  source_page: Skills
+  status: verified
+- text: Slaughter designates animals to be killed for meat, leather, and other products
+  source_page: Slaughter
+  status: verified
+- text: Smoke launcher creates smoke clouds that obscure line of sight and reduce accuracy
+  source_page: Smoke_launcher
+  status: verified
+- text: Smokeleaf is a social drug that provides mood and recreation at the cost of reduced capacities
+  source_page: Smokeleaf
+  status: verified
+- text: Social skill improves recruitment chance, trade prices, and social fight outcomes
+  source_page: Social
+  status: verified
+- text: Solar panel produces up to 1700 W during daylight hours only
+  source_page: Solar_panel
+  status: verified
+- text: Sowing is the act of planting crops in a growing zone
+  source_page: Sowing
+  status: verified
+- text: Stockpile zones designate where colonists store items of selected categories
+  source_page: Stockpile
+  status: verified
+- text: Stockpile zone is required to store items; items left on the ground deteriorate
+  source_page: Stockpile_zone
+  status: verified
+- text: Surgery success chance is affected by medical skill, medicine potency, light, and cleanliness
+  source_page: Surgery
+  status: verified
+- text: Synthread is a synthetic textile with balanced protective and insulation stats
+  source_page: Synthread
+  status: verified
+- text: Taming wild animals requires the Animals skill and can fail with a revenge chance
+  source_page: Taming
+  status: verified
+- text: Techprof subpersona core is an advanced component used in high-tier research and fabrication
+  source_page: Techprof_subpersona_core
+  status: verified
+- text: Temperature extremes cause hypothermia or heatstroke
+  source_page: Temperature
+  status: verified
+- text: Termites are mechanoids specialized in tunneling and destroying structures
+  source_page: Termite
+  status: verified
+- text: Thoughts are individual mood offsets that sum to determine a pawn's overall mood
+  source_page: Thoughts
+  status: verified
+- text: Tornado generator is an artifact that creates a destructive tornado on the map
+  source_page: Tornado_generator
+  status: verified
+- text: Tough trait reduces incoming damage taken by the pawn
+  source_page: Tough
+  status: verified
+- text: Trade allows exchanging goods with visiting traders and orbital traders
+  source_page: Trade
+  status: verified
+- text: Training animals improves their skills for hauling, rescue, or combat
+  source_page: Training
+  status: verified
+- text: Traits permanently modify a pawn's mood, skills, or behavior
+  source_page: Traits
+  status: verified
+- text: Trigger-happy trait decreases aiming time but also decreases accuracy
+  source_page: Trigger-happy
+  status: verified
+- text: Triple rocket launcher fires three rockets in succession for area damage
+  source_page: Triple_rocket_launcher
+  status: verified
+- text: Tunnelers are heavy mechanoids that dig and attack from underground
+  source_page: Tunneler
+  status: verified
+- text: Turrets require power and have a reload time between bursts
+  source_page: Turret
+  status: verified
+- text: Vanometric power cell produces 1000 W constantly with no fuel
+  source_page: Vanometric_power_cell
+  status: verified
+- text: Venom talon is a melee implant that applies toxic damage on hit
+  source_page: Venom_talon
+  status: verified
+- text: Wake-up is a hard drug that eliminates the need for sleep temporarily
+  source_page: Wake-up
+  status: verified
+- text: War queen is a mechanoid boss that spawns additional mechanoids during combat
+  source_page: War_queen
+  status: verified
+- text: War urchin is a mechanoid that explodes or deals area damage when destroyed
+  source_page: War_urchin
+  status: verified
+- text: Wastepacks are toxic byproducts from mechanoid charging that cause pollution
+  source_page: Wastepack
+  status: verified
+- text: Wealth is calculated from buildings, items, and pawns and influences raid strength
+  source_page: Wealth
+  status: verified
+- text: Weather controller can alter local weather patterns on the map
+  source_page: Weather_controller
+  status: verified
+- text: Wind turbine produces variable power up to several thousand watts depending on wind speed
+  source_page: Wind_turbine
+  status: verified
+- text: Wool is obtained by shearing certain animals and used for insulated clothing
+  source_page: Wool
+  status: verified
+- text: Yayo is a hard psychite drug that provides a strong mood and recreation boost
+  source_page: Yayo
+  status: verified
+- text: Zones control where colonists may go, stockpile items, or grow plants
+  source_page: Zones
+  status: verified

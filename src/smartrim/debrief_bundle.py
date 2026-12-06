@@ -22,66 +22,49 @@ try:
     from smartrim import config
 except ImportError:
     config = None
-    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Defined unconditionally: the fallback paths below use it only when config is
+# missing, but a conditional definition made static analysis read it as a
+# use-before-assignment.
+_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 WIKI_FACTS_PATH = (
-    config.WIKI_FACTS_FILE if config else os.path.join(BASE_DIR, "memory", "wiki_facts.yaml")
+    config.WIKI_FACTS_FILE if config else os.path.join(_BASE_DIR, "memory", "wiki_facts.yaml")
 )
-WIKI_DIR = config.WIKI_DIR if config else os.path.join(BASE_DIR, "memory", "wiki")
+WIKI_DIR = config.WIKI_DIR if config else os.path.join(_BASE_DIR, "memory", "wiki")
 
 
 def _load_wiki_facts():
-    """Load wiki facts from YAML file. Returns (verified_facts, unverified_facts)."""
+    """Load wiki facts from YAML file. Returns (verified_facts, unverified_facts).
+
+    Parsing lives in :mod:`smartrim.wiki_store` so the debrief bundle and the
+    SQLite index cannot disagree about what a fact says.
+    """
     try:
-        import yaml
+        from smartrim.wiki_store import load_facts
     except ImportError:
-        logger.warning("PyYAML not installed; using fallback empty facts")
+        logger.warning("wiki_store unavailable; using fallback empty facts")
         return [], []
 
-    if not os.path.exists(WIKI_FACTS_PATH):
-        logger.warning(f"Wiki facts file not found: {WIKI_FACTS_PATH}")
-        return [], []
-
-    try:
-        with open(WIKI_FACTS_PATH, encoding="utf-8") as f:
-            data = yaml.safe_load(f) or []
-    except (OSError, yaml.YAMLError) as e:
-        logger.error(f"Failed to load wiki facts: {e}")
-        return [], []
-
-    verified = []
-    unverified = []
-
-    for entry in data:
-        if not isinstance(entry, dict):
-            continue
-        text = entry.get("text", "")
-        source_pages = entry.get("source_page")
-        status = entry.get("status", "unverified")
-
-        # Format source pages as wiki:citation
-        if source_pages:
-            if isinstance(source_pages, str):
-                citations = f" (wiki:{source_pages})"
-            elif isinstance(source_pages, list):
-                citations = " (wiki:" + ", wiki:".join(source_pages) + ")"
-            else:
-                citations = ""
-        else:
-            citations = ""
-
-        fact_with_citation = text + citations
-
-        if status == "verified":
-            verified.append(fact_with_citation)
-        else:
-            unverified.append(text)  # Unverified facts don't get citations
-
+    facts = load_facts(WIKI_FACTS_PATH)
+    verified = [fact.citation() for fact in facts if fact.verified]
+    unverified = [fact.text for fact in facts if not fact.verified]
     return verified, unverified
 
 
 # Load facts at module init (cached for performance)
 WIKI_FACTS, UNVERIFIED = _load_wiki_facts()
+
+# The curated list is pasted into every debrief prompt. It started at a few
+# dozen facts, but a wiki-wide sweep makes it large enough to crowd out the run
+# evidence itself (the local model's context is 8192 tokens), so cap the block.
+MAX_CURATED_FACTS = 40
+
+
+def _fact_page(fact: str) -> str:
+    """Cited page of a curated fact, lowercased ('' when it has no citation)."""
+    match = re.search(r"\(wiki:([^,)]+)", fact)
+    return match.group(1).strip().lower() if match else ""
 
 OUTPUT_FIELDS = [
     "title", "cause_chain", "trigger", "recommendation", "rationale",
@@ -347,12 +330,38 @@ def _run_wiki_context(snapshots, advice_records, meta):
     return phase, threats, keywords
 
 
+def _facts_for_pages(pages, limit=MAX_CURATED_FACTS):
+    """Fact lines for the selected pages: ranked index first, YAML list as fallback.
+
+    The index (``memory/wiki_facts.sqlite``) is derived from the same YAML, so
+    both paths carry identical text; the index just narrows to the run's pages
+    without scanning the whole file.
+    """
+    try:
+        from smartrim.wiki_store import get_store
+
+        facts = get_store().retrieve(pages=pages, limit=limit)
+    except Exception:  # display-only: a broken index must not break the bundle
+        logger.debug("wiki fact index unavailable; using the YAML list", exc_info=True)
+        facts = []
+    if facts:
+        return [f"- {fact.citation()}" for fact in facts[:limit]]
+
+    # No index (or no hits for these pages): filter the in-memory list.
+    wanted = {str(page).strip().lower() for page in pages or () if page}
+    relevant = [fact for fact in WIKI_FACTS if _fact_page(fact) in wanted]
+    chosen = relevant or WIKI_FACTS
+    return [f"- {fact}" for fact in chosen[:limit]]
+
+
 def _wiki_section_lines(snapshots, advice_records, meta):
     """Section 3 body: curated facts when present, else selected wiki excerpts."""
-    if WIKI_FACTS:
-        return [f"- {fact}" for fact in WIKI_FACTS]
     phase, threats, keywords = _run_wiki_context(snapshots, advice_records, meta)
     selected = _select_wiki_pages(phase, threats, keywords)
+    if WIKI_FACTS:
+        # Prefer the facts for the pages this run's phase and threats selected,
+        # then cap: a growing fact file must not drown the run's own evidence.
+        return _facts_for_pages(selected)
 
     # Some pages are stubs with no prose (Defense is one), so fall back to the
     # next page for the same threat rather than leaving a slot empty.

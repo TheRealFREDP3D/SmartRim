@@ -42,6 +42,9 @@ from smartrim.logging_config import get_logger, setup_logging
 
 logger = get_logger(__name__)
 
+# Granularity of the stop-file check while the loop is sleeping.
+STOP_POLL_SECONDS = 0.25
+
 try:
     from smartrim import situation as _situation
 except ImportError:
@@ -637,6 +640,26 @@ def _advice_context(client, status_now, conditions, alerts):
     return snap_summary, situation, actions, linked
 
 
+def _situation_facts(situation, limit=2):
+    """One or two curated wiki facts for this situation, or [] when unavailable.
+
+    The page list comes from the same phase/threat mapping the debrief bundle
+    uses, so the in-game say and the end-of-run debrief agree on what matters.
+    """
+    if not situation or _situation is None:
+        return []
+    try:
+        from smartrim.debrief_bundle import _select_wiki_pages
+        from smartrim.wiki_store import get_store
+
+        pages = _select_wiki_pages(
+            situation.get("phase"), situation.get("threats") or [], [], limit=4)
+        return get_store().retrieve(pages=pages, limit=limit)
+    except Exception as e:  # display-only: never break the poll loop over a fact lookup
+        logger.debug("situation facts unavailable: %s", e)
+        return []
+
+
 def _say_thoughts(client, status_now, conditions, alerts, day_label):
     """Display the sidecar's reasoning + ranked actions via the in-game say.
 
@@ -682,6 +705,9 @@ def _say_thoughts(client, status_now, conditions, alerts, day_label):
         lines.append("Recommended: none")
     if linked:
         lines.append(f"Lessons: {', '.join(linked)}")
+    facts = _situation_facts(situation)
+    if facts:
+        lines.append("Wiki: " + "; ".join(fact.citation() for fact in facts))
     _say_visible(client, " | ".join(lines))
 
 
@@ -1244,7 +1270,8 @@ def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_
     signatures = _tasks.action_signatures(capability_registry.get_default())
     build_defs = _tasks.build_defs(client)
     projects = _tasks.research_projects(client)
-    gaps = _tasks.collect_gaps(summary, game_state, survey=_survey.latest_survey() if _survey is not None else None)
+    survey = _survey.latest_survey() if _survey is not None else None
+    gaps = _tasks.collect_gaps(summary, game_state, survey=survey)
     board = _tasks.load_board()
     # The advice the player was just shown, drained into this turn: a displayed
     # line the board cannot carry out is the one thing the project exists to fix.
@@ -1262,6 +1289,11 @@ def _planner_inputs(client: SmartRimClient, status_now, conditions, alerts, day_
         "research_projects": projects,
         "alert_signature": _planner_alert_signature(alerts),
         "gap_keys": _tasks.gap_keys(gaps),
+        # Re-read against *this* survey, not whatever is newest later: the
+        # day-roll survey is written off the loop and can land mid-turn, and
+        # comparing the two would discard a valid plan for evidence that did
+        # not change.
+        "survey": survey,
     }
 
 
@@ -1307,8 +1339,7 @@ def _apply_planner(client: SmartRimClient, state: "PollResult", day_label, days_
             client, status_now, conditions or {}, alerts)
         game_state = _counselor.game_state() if _counselor is not None else {}
         current_gaps = _tasks.collect_gaps(
-            current_summary, game_state,
-            survey=_survey.latest_survey() if _survey is not None else None,
+            current_summary, game_state, survey=pending.get("survey"),
         )
         if (_tasks.gap_keys(current_gaps) != set(pending.get("gap_keys") or ()) or
                 _planner_alert_signature(alerts) != pending.get("alert_signature")):
@@ -1495,6 +1526,207 @@ class PollResult:
     # Phase 1: snapshot-diff candidate generation (low-noise, cooldowned).
     last_snapshot_summary: dict[str, Any] | None = None
     candidate_cooldowns: dict[str, float] | None = None
+    # Phase 2: per-task cooldown so a flapping detector cannot re-prompt every poll.
+    verify_cooldowns: dict[str, float] | None = None
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_timestamp(value: Any) -> float | None:
+    """Best-effort epoch seconds for a snapshot's ISO timestamp."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    try:
+        return dt.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _latest_snapshot_summary() -> dict[str, Any]:
+    """Read the newest snapshot's summary (best-effort; {} when unavailable).
+
+    Snapshot filenames are not chronological: ``day-9th of Jugust`` sorts after
+    ``day-10th of Jugust``, so picking by name returns stale data after day 9.
+    Select by the snapshot's own progression (``summary.days_passed``) then its
+    timestamp, and fall back to file mtime for unparsable files.
+    """
+    try:
+        run_id = RUN_ID if RUN_ID != UNSET_RUN_ID else config.resolve_run_id()
+        snap_dir = config.snapshots_dir(run_id) if run_id else None
+        if not snap_dir or not os.path.isdir(snap_dir):
+            return {}
+        best_summary: dict[str, Any] = {}
+        best_key: tuple[float, float, float] | None = None
+        for name in os.listdir(snap_dir):
+            if not (name.startswith("day-") and name.endswith(".json")):
+                continue
+            path = os.path.join(snap_dir, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            summary = data.get("summary")
+            if not isinstance(summary, dict):
+                summary = {}
+            days = _as_float(summary.get("days_passed", summary.get("daysPassed")))
+            stamp = _as_timestamp(data.get("timestamp"))
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            key = (
+                days if days is not None else float("-inf"),
+                stamp if stamp is not None else float("-inf"),
+                mtime,
+            )
+            if best_key is None or key > best_key:
+                best_key = key
+                best_summary = summary
+        return best_summary
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return {}
+
+
+def _parse_task_ts(task: dict[str, Any]) -> datetime | None:
+    raw = task.get("acceptedAt") or task.get("accepted_at") or task.get("createdAt") or task.get("created_at")
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone().replace(tzinfo=None)
+        return dt
+    except (TypeError, ValueError):
+        return None
+
+
+def _audited_player_task_update(
+    client: SmartRimClient,
+    task_id: str,
+    patch: dict[str, Any],
+    *,
+    actor: str = "resolution_detector",
+) -> Any:
+    """Write a player task and record the attempt in the audit ledger.
+
+    The task RPCs are not part of the capability catalog yet, so this cannot go
+    through ``registry.dispatch``; it writes to the same ``actions.jsonl`` ledger
+    the registry uses so no game write is invisible (full registry routing is
+    tracked as P1-18).
+    """
+    from smartrim import action_audit
+
+    result: Any = None
+    error: str | None = None
+    try:
+        result = client.update_player_task(task_id, patch)
+        return result
+    except Exception as exc:
+        error = str(exc)
+        raise
+    finally:
+        action_audit.record_action(
+            tool="tasks.player.update",
+            arguments={"id": task_id, "patch": patch},
+            result={"error": error} if error is not None else result,
+            actor=actor,
+            policy="write",
+            executed=error is None,
+        )
+
+
+def _maybe_mark_verify_pending(
+    client: SmartRimClient,
+    conditions: dict[str, Any] | None = None,
+    state: PollResult | None = None,
+) -> None:
+    """Best-effort Phase 2 resolution detection (opt-in via RESOLUTION_DETECTOR=1)."""
+    if os.getenv("RESOLUTION_DETECTOR", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        return
+    # Observe-only must never mutate the game, even for a state-only task write.
+    if OBSERVE_ONLY:
+        return
+    try:
+        from smartrim import resolution_detector
+        list_tasks = getattr(client, "list_player_tasks", None)
+        updater = getattr(client, "update_player_task", None)
+        if list_tasks is None or updater is None:
+            return
+        payload = list_tasks("active")
+        tasks = payload.get("tasks") if isinstance(payload, dict) else None
+        if not isinstance(tasks, list) or not tasks:
+            return
+
+        # Only consider tasks that have been active long enough to avoid instant prompts.
+        min_age_s = float(os.getenv("RESOLUTION_MIN_AGE_SECONDS", "900"))
+        cooldown_s = float(os.getenv("RESOLUTION_COOLDOWN_SECONDS", "900"))
+        now = datetime.now()
+        cooldowns = state.verify_cooldowns if state is not None else None
+        if cooldowns is None:
+            cooldowns = {}
+            if state is not None:
+                state.verify_cooldowns = cooldowns
+        now_mono = time.monotonic()
+        now_epoch = now.timestamp()
+        eligible = []
+        for task in tasks:
+            if not isinstance(task, dict):
+                continue
+            task_id = str(task.get("id") or "").strip()
+            if task_id and cooldowns.get(task_id, 0.0) > now_mono:
+                continue  # still cooling down from the last prompt
+            # A snoozed task ("Later") carries a future ExpiresAt; leave it alone.
+            snoozed_until = _as_timestamp(task.get("expiresAt") or task.get("expires_at"))
+            if snoozed_until is not None and snoozed_until > now_epoch:
+                continue
+            ts = _parse_task_ts(task)
+            if ts is None:
+                continue  # conservative: no timestamp, no prompt
+            if (now - ts).total_seconds() >= min_age_s:
+                eligible.append(task)
+        if not eligible:
+            return
+
+        alerts_payload = client.call_tool("get_alerts")
+        active_alerts = alerts_payload.get("activeAlerts") if isinstance(alerts_payload, dict) else []
+        if not isinstance(active_alerts, list):
+            active_alerts = []
+
+        summary = _latest_snapshot_summary()
+        proposals = resolution_detector.detect_verify_pending(
+            eligible,
+            conditions=conditions or {},
+            alerts=active_alerts,
+            summary=summary,
+        )
+        for proposal in proposals[:10]:
+            task_id = str(proposal.get("id") or "").strip()
+            if not task_id:
+                continue
+            if cooldowns.get(task_id, 0.0) > now_mono:
+                continue
+            try:
+                _audited_player_task_update(client, task_id, {
+                    "state": "verify_pending",
+                    "evidence": proposal.get("evidence", ""),
+                })
+                cooldowns[task_id] = now_mono + cooldown_s
+            except Exception as e:
+                logger.debug("verify_pending update failed for %s: %s", task_id, e)
+    except Exception as e:
+        logger.debug("verify_pending detection failed: %s", e)
 
 
 def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
@@ -1521,8 +1753,19 @@ def _drain_task_lifecycle_events(client: SmartRimClient) -> None:
             projected_advice = False
             if advice_id and advice_id != "unknown":
                 try:
+                    rating = str(evt.get("rating") or "").strip().lower() or None
                     if state_name in {"active", "resolved", "dismissed", "expired", "verify_pending", "unrelated"}:
-                        projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
+                        if rating and hasattr(advice_log, "set_fact_check"):
+                            projected_advice = bool(advice_log.set_fact_check(
+                                advice_id,
+                                rating,
+                                task_id=evt.get("taskId") or evt.get("task_id"),
+                                state=state_name,
+                                evidence=evt.get("resolutionEvidence") or evt.get("resolution_evidence"),
+                                outcome_note=f"task_state:{state_name}",
+                            ))
+                        else:
+                            projected_advice = bool(advice_log.update_outcome(advice_id, state_name, outcome_note=f"task_state:{state_name}"))
                 except Exception:
                     projected_advice = False
             if projected_advice:
@@ -1572,6 +1815,7 @@ def poll_once(client: SmartRimClient, state: PollResult) -> PollResult:
 
         state.consecutive_errors = 0
         _drain_task_lifecycle_events(client)
+        _maybe_mark_verify_pending(client, conditions, state)
         status_now = client.call_tool("get_status")
         days_now = status_now.get("daysPassed") if isinstance(status_now, dict) else None
         if run_length_reached(days_now) and not state.run_ended:
@@ -1866,6 +2110,40 @@ def _write_run_meta(client: SmartRimClient, run_id: str) -> str | None:
     return path
 
 
+def _stop_requested() -> bool:
+    """True when the operator asked the poll loop to return."""
+    return os.path.exists(config.MONITOR_STOP_FILE)
+
+
+def _consume_stop_request() -> bool:
+    """Remove the stop file, reporting whether one was waiting."""
+    try:
+        os.remove(config.MONITOR_STOP_FILE)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        logger.warning(f"Could not remove {config.MONITOR_STOP_FILE}: {e}")
+        return True
+
+
+def _sleep_until_next_poll(seconds: float) -> bool:
+    """Sleep ``seconds`` in slices; return True once a stop is requested.
+
+    A plain ``time.sleep(POLL_INTERVAL)`` made `monitor stop` wait a whole poll
+    (or fall through to a hard kill) before the loop noticed. Slicing keeps the
+    poll cadence identical while a stop lands within a fraction of a second.
+    """
+    deadline = time.monotonic() + max(0.0, seconds)
+    while True:
+        if _stop_requested():
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(STOP_POLL_SECONDS, remaining))
+
+
 def main() -> None:
     global OBSERVE_ONLY, RUN_ID
     # Configure the root logger before anything else, otherwise every logger.info()
@@ -1876,6 +2154,11 @@ def main() -> None:
     # scan the runtime tree first can otherwise reserve the same run-NNN id.
     if not _acquire_lock():
         return
+    # A request left behind by a process that died before consuming it belongs
+    # to *that* monitor. Discard it before allocating a run, or a fresh start
+    # would shut itself down on its first poll.
+    if _consume_stop_request():
+        logger.info("Discarded a stale stop request from a previous monitor")
     try:
         if RUN_ID == UNSET_RUN_ID:
             RUN_ID = allocate_run_id("obs" if OBSERVE_ONLY else "adv")
@@ -1918,6 +2201,19 @@ def main() -> None:
             capability_registry.bootstrap(client)
         except Exception as e:  # never block the monitor on catalog discovery
             logger.warning(f"capability registry bootstrap failed: {e}")
+        # A shipped recipe that names a tool the deployed mod does not answer
+        # fails at its first missing step, after the writes before it landed.
+        # Say so at startup instead: the log names the recipe and the tool.
+        try:
+            from smartrim import recipes as _recipes
+
+            registry_now = capability_registry.get_default()
+            if registry_now is not None:
+                for recipe_id, errors in _recipes.validate_shipped(registry_now).items():
+                    for error in errors:
+                        logger.warning(f"recipe {recipe_id} cannot run: {error}")
+        except Exception as e:  # validation must never block the monitor
+            logger.debug(f"recipe validation skipped: {e}")
 
         # Record the map the run is playing on, so every snapshot's `summary.biome`
         # is populated (biome-scoped lessons can match) and the end marker carries it.
@@ -1936,6 +2232,11 @@ def main() -> None:
 
         state = PollResult(last_sig=_load_last_sig())
         while not state.run_ended:
+            # Check before polling too: a stop requested while the previous poll
+            # was running should not cost another full snapshot/LLM cycle.
+            if _consume_stop_request():
+                logger.info("Stop requested by operator; shutting down")
+                break
             state = poll_once(client, state)
             # Optional timelapse capture at configured hours
             try:
@@ -1946,7 +2247,10 @@ def main() -> None:
                     logger.info(f"Timelapse capture: {capture_result}")
             except Exception as e:
                 logger.debug(f"Timelapse capture failed: {e}")
-            time.sleep(POLL_INTERVAL)
+            if _sleep_until_next_poll(POLL_INTERVAL):
+                _consume_stop_request()
+                logger.info("Stop requested by operator; shutting down")
+                break
     finally:
         shutdown_background()
         clear_active_run(pid=os.getpid())

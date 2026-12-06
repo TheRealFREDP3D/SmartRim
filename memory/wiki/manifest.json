@@ -4,44 +4,69 @@
     "size": 84100,
     "url": "https://rimworldwiki.com/wiki/AI_Storytellers"
   },
+  "AI_persona_core": {
+    "fetched": "2026-12-05",
+    "size": 45369,
+    "url": "https://rimworldwiki.com/wiki/AI_persona_core"
+  },
+  "Agrihand": {
+    "fetched": "2026-12-05",
+    "size": 97443,
+    "url": "https://rimworldwiki.com/wiki/Agrihand"
+  },
   "Alpaca_wool": {
-    "fetched": "2026-10-18",
-    "size": 109826,
+    "fetched": "2026-12-05",
+    "size": 109107,
     "url": "https://rimworldwiki.com/wiki/Alpaca_wool"
   },
   "Ambrosia": {
-    "fetched": "2026-10-18",
-    "size": 50172,
+    "fetched": "2026-12-05",
+    "size": 49780,
     "url": "https://rimworldwiki.com/wiki/Ambrosia"
   },
   "Animals": {
-    "fetched": "2026-10-18",
-    "size": 148055,
+    "fetched": "2026-12-05",
+    "size": 147067,
     "url": "https://rimworldwiki.com/wiki/Animals"
   },
   "Animals_skill": {
-    "fetched": "2026-10-18",
-    "size": 200419,
+    "fetched": "2026-12-05",
+    "size": 197495,
     "url": "https://rimworldwiki.com/wiki/Animals_skill"
   },
   "Anomaly_(DLC)": {
-    "fetched": "2026-10-18",
-    "size": 67099,
+    "fetched": "2026-12-05",
+    "size": 66726,
     "url": "https://rimworldwiki.com/wiki/Anomaly_(DLC)"
   },
+  "Antigrain_warhead": {
+    "fetched": "2026-12-05",
+    "size": 52472,
+    "url": "https://rimworldwiki.com/wiki/Antigrain_warhead"
+  },
+  "Apocriton": {
+    "fetched": "2026-12-05",
+    "size": 105977,
+    "url": "https://rimworldwiki.com/wiki/Apocriton"
+  },
   "Archotech": {
-    "fetched": "2026-10-18",
-    "size": 40327,
+    "fetched": "2026-12-05",
+    "size": 40073,
     "url": "https://rimworldwiki.com/wiki/Archotech"
   },
   "Art": {
-    "fetched": "2026-10-18",
-    "size": 116340,
+    "fetched": "2026-12-05",
+    "size": 115625,
     "url": "https://rimworldwiki.com/wiki/Art"
   },
+  "Band_node": {
+    "fetched": "2026-12-05",
+    "size": 59111,
+    "url": "https://rimworldwiki.com/wiki/Band_node"
+  },
   "Base": {
-    "fetched": "2026-10-18",
-    "size": 33548,
+    "fetched": "2026-12-05",
+    "size": 33432,
     "url": "https://rimworldwiki.com/wiki/Base"
   },
   "Basics": {
@@ -50,104 +75,134 @@
     "url": "https://rimworldwiki.com/wiki/Basics"
   },
   "Batteries": {
-    "fetched": "2026-10-18",
-    "size": 46409,
+    "fetched": "2026-12-05",
+    "size": 46029,
     "url": "https://rimworldwiki.com/wiki/Batteries"
   },
   "Beauty": {
-    "fetched": "2026-10-18",
-    "size": 42821,
+    "fetched": "2026-12-05",
+    "size": 42548,
     "url": "https://rimworldwiki.com/wiki/Beauty"
   },
   "Bed": {
-    "fetched": "2026-10-18",
-    "size": 198436,
+    "fetched": "2026-12-05",
+    "size": 197279,
     "url": "https://rimworldwiki.com/wiki/Bed"
   },
   "Bedroom": {
-    "fetched": "2026-10-18",
-    "size": 113574,
+    "fetched": "2026-12-05",
+    "size": 112415,
     "url": "https://rimworldwiki.com/wiki/Bedroom"
   },
   "Beer": {
-    "fetched": "2026-10-18",
-    "size": 112915,
+    "fetched": "2026-12-05",
+    "size": 111792,
     "url": "https://rimworldwiki.com/wiki/Beer"
   },
   "Bionic": {
-    "fetched": "2026-10-18",
-    "size": 24148,
+    "fetched": "2026-12-05",
+    "size": 24050,
     "url": "https://rimworldwiki.com/wiki/Bionic"
   },
   "Bionic_arm": {
-    "fetched": "2026-10-18",
-    "size": 100343,
+    "fetched": "2026-12-05",
+    "size": 99772,
     "url": "https://rimworldwiki.com/wiki/Bionic_arm"
   },
   "Bionic_eye": {
-    "fetched": "2026-10-18",
-    "size": 69412,
+    "fetched": "2026-12-05",
+    "size": 69022,
     "url": "https://rimworldwiki.com/wiki/Bionic_eye"
   },
   "Bionic_heart": {
-    "fetched": "2026-10-18",
-    "size": 64908,
+    "fetched": "2026-12-05",
+    "size": 64667,
     "url": "https://rimworldwiki.com/wiki/Bionic_heart"
   },
   "Bionic_leg": {
-    "fetched": "2026-10-18",
-    "size": 68642,
+    "fetched": "2026-12-05",
+    "size": 69465,
     "url": "https://rimworldwiki.com/wiki/Bionic_leg"
   },
   "Biotech_(DLC)": {
-    "fetched": "2026-10-18",
-    "size": 58411,
+    "fetched": "2026-12-05",
+    "size": 58101,
     "url": "https://rimworldwiki.com/wiki/Biotech_(DLC)"
   },
   "Blood_loss": {
-    "fetched": "2026-10-18",
-    "size": 362142,
+    "fetched": "2026-12-05",
+    "size": 364381,
     "url": "https://rimworldwiki.com/wiki/Blood_loss"
   },
   "Bond": {
-    "fetched": "2026-10-18",
-    "size": 239896,
+    "fetched": "2026-12-05",
+    "size": 233876,
     "url": "https://rimworldwiki.com/wiki/Bond"
   },
   "Brawler": {
-    "fetched": "2026-10-18",
-    "size": 190557,
+    "fetched": "2026-12-05",
+    "size": 188728,
     "url": "https://rimworldwiki.com/wiki/Brawler"
   },
   "Caravan": {
-    "fetched": "2026-10-18",
-    "size": 148504,
+    "fetched": "2026-12-05",
+    "size": 147268,
     "url": "https://rimworldwiki.com/wiki/Caravan"
   },
   "Careful_shooter": {
-    "fetched": "2026-10-18",
-    "size": 190629,
+    "fetched": "2026-12-05",
+    "size": 188800,
     "url": "https://rimworldwiki.com/wiki/Careful_shooter"
   },
+  "Centipede": {
+    "fetched": "2026-12-05",
+    "size": 104346,
+    "url": "https://rimworldwiki.com/wiki/Centipede"
+  },
+  "Centurion": {
+    "fetched": "2026-12-05",
+    "size": 103607,
+    "url": "https://rimworldwiki.com/wiki/Centurion"
+  },
   "Charge_lance": {
-    "fetched": "2026-11-02",
+    "fetched": "2026-12-05",
     "size": 115874,
     "url": "https://rimworldwiki.com/wiki/Charge_lance"
   },
+  "Charge_rifle": {
+    "fetched": "2026-12-05",
+    "size": 123017,
+    "url": "https://rimworldwiki.com/wiki/Charge_rifle"
+  },
   "Cleaning": {
-    "fetched": "2026-10-18",
-    "size": 128759,
+    "fetched": "2026-12-05",
+    "size": 127152,
     "url": "https://rimworldwiki.com/wiki/Cleaning"
   },
+  "Cleansweeper": {
+    "fetched": "2026-12-05",
+    "size": 93110,
+    "url": "https://rimworldwiki.com/wiki/Cleansweeper"
+  },
+  "Climate_adjuster": {
+    "fetched": "2026-12-05",
+    "size": 30994,
+    "url": "https://rimworldwiki.com/wiki/Climate_adjuster"
+  },
   "Cloth": {
-    "fetched": "2026-10-18",
-    "size": 132426,
+    "fetched": "2026-12-05",
+    "size": 131615,
     "url": "https://rimworldwiki.com/wiki/Cloth"
   },
   "Construction": {
-    "fetched": "2026-10-18",
-    "size": 200441,
+    "fetched": "2026-12-05",
+    "size": 197517,
     "url": "https://rimworldwiki.com/wiki/Construction"
+  },
+  "Constructoid": {
+    "fetched": "2026-12-05",
+    "size": 92926,
+    "url": "https://rimworldwiki.com/wiki/Constructoid"
   },
   "Controls": {
     "fetched": "2026-10-24",
@@ -155,39 +210,44 @@
     "url": "https://rimworldwiki.com/wiki/Controls"
   },
   "Cooking": {
-    "fetched": "2026-10-18",
-    "size": 200395,
+    "fetched": "2026-12-05",
+    "size": 197471,
     "url": "https://rimworldwiki.com/wiki/Cooking"
   },
   "Cooler": {
-    "fetched": "2026-10-18",
-    "size": 54261,
+    "fetched": "2026-12-05",
+    "size": 53699,
     "url": "https://rimworldwiki.com/wiki/Cooler"
   },
   "Cover": {
-    "fetched": "2026-10-18",
-    "size": 203312,
+    "fetched": "2026-12-05",
+    "size": 200240,
     "url": "https://rimworldwiki.com/wiki/Cover"
   },
   "Crafting": {
-    "fetched": "2026-10-18",
-    "size": 200404,
+    "fetched": "2026-12-05",
+    "size": 197480,
     "url": "https://rimworldwiki.com/wiki/Crafting"
   },
   "Defense": {
-    "fetched": "2026-10-18",
-    "size": 22608,
+    "fetched": "2026-12-05",
+    "size": 22522,
     "url": "https://rimworldwiki.com/wiki/Defense"
   },
   "Delicate": {
-    "fetched": "2026-10-18",
-    "size": 190566,
+    "fetched": "2026-12-05",
+    "size": 188737,
     "url": "https://rimworldwiki.com/wiki/Delicate"
   },
   "Devilstrand": {
-    "fetched": "2026-10-18",
-    "size": 117235,
+    "fetched": "2026-12-05",
+    "size": 116543,
     "url": "https://rimworldwiki.com/wiki/Devilstrand"
+  },
+  "Diabolus": {
+    "fetched": "2026-12-05",
+    "size": 137824,
+    "url": "https://rimworldwiki.com/wiki/Diabolus"
   },
   "Difficulty": {
     "fetched": "2026-10-18",
@@ -195,33 +255,38 @@
     "url": "https://rimworldwiki.com/wiki/Difficulty"
   },
   "Disease": {
-    "fetched": "2026-10-18",
-    "size": 73592,
+    "fetched": "2026-12-05",
+    "size": 72397,
     "url": "https://rimworldwiki.com/wiki/Disease"
   },
   "Doctoring": {
-    "fetched": "2026-10-18",
-    "size": 104511,
+    "fetched": "2026-12-05",
+    "size": 103473,
     "url": "https://rimworldwiki.com/wiki/Doctoring"
   },
+  "Doomsday_rocket_launcher": {
+    "fetched": "2026-12-05",
+    "size": 85092,
+    "url": "https://rimworldwiki.com/wiki/Doomsday_rocket_launcher"
+  },
   "Drill_arm": {
-    "fetched": "2026-10-18",
-    "size": 97088,
+    "fetched": "2026-12-05",
+    "size": 96609,
     "url": "https://rimworldwiki.com/wiki/Drill_arm"
   },
   "Drug": {
-    "fetched": "2026-10-18",
-    "size": 110174,
+    "fetched": "2026-12-05",
+    "size": 109437,
     "url": "https://rimworldwiki.com/wiki/Drug"
   },
   "Egg": {
-    "fetched": "2026-10-18",
-    "size": 82188,
+    "fetched": "2026-12-05",
+    "size": 81404,
     "url": "https://rimworldwiki.com/wiki/Egg"
   },
   "Electricity": {
-    "fetched": "2026-10-18",
-    "size": 320376,
+    "fetched": "2026-12-05",
+    "size": 316817,
     "url": "https://rimworldwiki.com/wiki/Electricity"
   },
   "Environment": {
@@ -234,69 +299,74 @@
     "size": 9965,
     "url": "https://rimworldwiki.com/wiki/Events"
   },
+  "Fabricor": {
+    "fetched": "2026-12-05",
+    "size": 90707,
+    "url": "https://rimworldwiki.com/wiki/Fabricor"
+  },
   "Farming": {
-    "fetched": "2026-10-18",
-    "size": 77395,
+    "fetched": "2026-12-05",
+    "size": 76889,
     "url": "https://rimworldwiki.com/wiki/Farming"
   },
   "Field_hand": {
-    "fetched": "2026-10-18",
-    "size": 106366,
+    "fetched": "2026-12-05",
+    "size": 105509,
     "url": "https://rimworldwiki.com/wiki/Field_hand"
   },
   "Fine_meal": {
-    "fetched": "2026-10-18",
-    "size": 61624,
+    "fetched": "2026-12-05",
+    "size": 61250,
     "url": "https://rimworldwiki.com/wiki/Fine_meal"
   },
   "Firefighting": {
-    "fetched": "2026-10-18",
-    "size": 58151,
+    "fetched": "2026-12-05",
+    "size": 57885,
     "url": "https://rimworldwiki.com/wiki/Firefighting"
   },
   "Flake": {
-    "fetched": "2026-10-18",
-    "size": 61599,
+    "fetched": "2026-12-05",
+    "size": 61056,
     "url": "https://rimworldwiki.com/wiki/Flake"
   },
   "Flu": {
-    "fetched": "2026-10-18",
-    "size": 39066,
+    "fetched": "2026-12-05",
+    "size": 38858,
     "url": "https://rimworldwiki.com/wiki/Flu"
   },
   "Food": {
-    "fetched": "2026-10-18",
-    "size": 137056,
+    "fetched": "2026-12-05",
+    "size": 135540,
     "url": "https://rimworldwiki.com/wiki/Food"
   },
   "Frail": {
-    "fetched": "2026-10-18",
-    "size": 362097,
+    "fetched": "2026-12-05",
+    "size": 364336,
     "url": "https://rimworldwiki.com/wiki/Frail"
   },
   "Fur": {
-    "fetched": "2026-10-18",
-    "size": 22768,
+    "fetched": "2026-12-05",
+    "size": 22682,
     "url": "https://rimworldwiki.com/wiki/Fur"
   },
   "Glitterworld_medicine": {
-    "fetched": "2026-10-18",
-    "size": 47205,
+    "fetched": "2026-12-05",
+    "size": 46801,
     "url": "https://rimworldwiki.com/wiki/Glitterworld_medicine"
   },
   "Go-juice": {
-    "fetched": "2026-10-18",
-    "size": 61633,
+    "fetched": "2026-12-05",
+    "size": 61169,
     "url": "https://rimworldwiki.com/wiki/Go-juice"
   },
   "Growing": {
-    "fetched": "2026-10-18",
-    "size": 44686,
+    "fetched": "2026-12-05",
+    "size": 44425,
     "url": "https://rimworldwiki.com/wiki/Growing"
   },
   "Growing_zone": {
-    "fetched": "2026-10-18",
-    "size": 44343,
+    "fetched": "2026-12-05",
+    "size": 44083,
     "url": "https://rimworldwiki.com/wiki/Growing_zone"
   },
   "Guinea_pig": {
@@ -305,63 +375,68 @@
     "url": "https://rimworldwiki.com/wiki/Guinea_pig"
   },
   "Hand_talon": {
-    "fetched": "2026-10-18",
-    "size": 101686,
+    "fetched": "2026-12-05",
+    "size": 101262,
     "url": "https://rimworldwiki.com/wiki/Hand_talon"
   },
   "Harvest": {
-    "fetched": "2026-10-18",
-    "size": 25533,
+    "fetched": "2026-12-05",
+    "size": 25434,
     "url": "https://rimworldwiki.com/wiki/Harvest"
   },
   "Hauling": {
-    "fetched": "2026-10-18",
-    "size": 35924,
+    "fetched": "2026-12-05",
+    "size": 35820,
     "url": "https://rimworldwiki.com/wiki/Hauling"
   },
   "Hay": {
-    "fetched": "2026-10-18",
-    "size": 51336,
+    "fetched": "2026-12-05",
+    "size": 51065,
     "url": "https://rimworldwiki.com/wiki/Hay"
   },
   "Health": {
-    "fetched": "2026-10-18",
-    "size": 75796,
+    "fetched": "2026-12-05",
+    "size": 75103,
     "url": "https://rimworldwiki.com/wiki/Health"
   },
   "Heater": {
-    "fetched": "2026-10-18",
-    "size": 39407,
+    "fetched": "2026-12-05",
+    "size": 39064,
     "url": "https://rimworldwiki.com/wiki/Heater"
   },
+  "Heavy_charge_blaster": {
+    "fetched": "2026-12-05",
+    "size": 71947,
+    "url": "https://rimworldwiki.com/wiki/Heavy_charge_blaster"
+  },
   "Herbal_medicine": {
-    "fetched": "2026-10-18",
-    "size": 45312,
+    "fetched": "2026-12-05",
+    "size": 44967,
     "url": "https://rimworldwiki.com/wiki/Herbal_medicine"
   },
   "Hospital": {
-    "fetched": "2026-10-18",
-    "size": 113578,
+    "fetched": "2026-12-05",
+    "size": 112419,
     "url": "https://rimworldwiki.com/wiki/Hospital"
   },
   "Human_meat": {
-    "fetched": "2026-10-18",
-    "size": 70599,
+    "fetched": "2026-12-05",
+    "size": 70225,
     "url": "https://rimworldwiki.com/wiki/Human_meat"
   },
   "Hyperweave": {
-    "fetched": "2026-10-18",
-    "size": 113546,
+    "fetched": "2026-12-05",
+    "size": 112856,
     "url": "https://rimworldwiki.com/wiki/Hyperweave"
   },
   "Ideology_(DLC)": {
-    "fetched": "2026-10-18",
-    "size": 56044,
+    "fetched": "2026-12-05",
+    "size": 55698,
     "url": "https://rimworldwiki.com/wiki/Ideology_(DLC)"
   },
   "Impressiveness": {
-    "fetched": "2026-10-18",
-    "size": 113647,
+    "fetched": "2026-12-05",
+    "size": 112488,
     "url": "https://rimworldwiki.com/wiki/Impressiveness"
   },
   "Incapable": {
@@ -369,209 +444,284 @@
     "size": 74632,
     "url": "https://rimworldwiki.com/wiki/Incapable"
   },
+  "Incendiary_launcher": {
+    "fetched": "2026-12-05",
+    "size": 110606,
+    "url": "https://rimworldwiki.com/wiki/Incendiary_launcher"
+  },
   "Infection": {
-    "fetched": "2026-10-18",
-    "size": 51134,
+    "fetched": "2026-12-05",
+    "size": 50883,
     "url": "https://rimworldwiki.com/wiki/Infection"
   },
+  "Inferno_cannon": {
+    "fetched": "2026-12-05",
+    "size": 73508,
+    "url": "https://rimworldwiki.com/wiki/Inferno_cannon"
+  },
+  "Infinite_chemreactor": {
+    "fetched": "2026-12-05",
+    "size": 42065,
+    "url": "https://rimworldwiki.com/wiki/Infinite_chemreactor"
+  },
   "Injury": {
-    "fetched": "2026-10-18",
-    "size": 83146,
+    "fetched": "2026-12-05",
+    "size": 82651,
     "url": "https://rimworldwiki.com/wiki/Injury"
   },
   "Insect_meat": {
-    "fetched": "2026-10-18",
-    "size": 64412,
+    "fetched": "2026-12-05",
+    "size": 64045,
     "url": "https://rimworldwiki.com/wiki/Insect_meat"
   },
   "Inspiration": {
-    "fetched": "2026-10-18",
-    "size": 59177,
+    "fetched": "2026-12-05",
+    "size": 58852,
     "url": "https://rimworldwiki.com/wiki/Inspiration"
   },
   "Intellectual": {
-    "fetched": "2026-10-18",
-    "size": 200440,
+    "fetched": "2026-12-05",
+    "size": 197516,
     "url": "https://rimworldwiki.com/wiki/Intellectual"
   },
   "Joy": {
-    "fetched": "2026-10-18",
-    "size": 133852,
+    "fetched": "2026-12-05",
+    "size": 132364,
     "url": "https://rimworldwiki.com/wiki/Joy"
   },
   "Joywire": {
-    "fetched": "2026-10-18",
-    "size": 72319,
+    "fetched": "2026-12-05",
+    "size": 72585,
     "url": "https://rimworldwiki.com/wiki/Joywire"
   },
   "Kibble": {
-    "fetched": "2026-10-18",
-    "size": 58011,
+    "fetched": "2026-12-05",
+    "size": 57674,
     "url": "https://rimworldwiki.com/wiki/Kibble"
   },
+  "Lancer": {
+    "fetched": "2026-12-05",
+    "size": 98402,
+    "url": "https://rimworldwiki.com/wiki/Lancer"
+  },
   "Lavish_meal": {
-    "fetched": "2026-10-18",
-    "size": 59267,
+    "fetched": "2026-12-05",
+    "size": 58914,
     "url": "https://rimworldwiki.com/wiki/Lavish_meal"
   },
   "Leather": {
-    "fetched": "2026-10-18",
-    "size": 103931,
+    "fetched": "2026-12-05",
+    "size": 102817,
     "url": "https://rimworldwiki.com/wiki/Leather"
   },
+  "Lifter": {
+    "fetched": "2026-12-05",
+    "size": 91292,
+    "url": "https://rimworldwiki.com/wiki/Lifter"
+  },
   "Luciferium": {
-    "fetched": "2026-10-18",
-    "size": 151087,
+    "fetched": "2026-12-05",
+    "size": 150095,
     "url": "https://rimworldwiki.com/wiki/Luciferium"
   },
   "Main_Page": {
-    "fetched": "2026-10-18",
-    "size": 58414,
+    "fetched": "2026-12-05",
+    "size": 58031,
     "url": "https://rimworldwiki.com/wiki/Main_Page"
   },
   "Malaria": {
-    "fetched": "2026-10-18",
-    "size": 40364,
+    "fetched": "2026-12-05",
+    "size": 40160,
     "url": "https://rimworldwiki.com/wiki/Malaria"
   },
   "Meals": {
-    "fetched": "2026-10-18",
-    "size": 71715,
+    "fetched": "2026-12-05",
+    "size": 71282,
     "url": "https://rimworldwiki.com/wiki/Meals"
   },
   "Meat": {
-    "fetched": "2026-10-18",
-    "size": 55658,
+    "fetched": "2026-12-05",
+    "size": 55309,
     "url": "https://rimworldwiki.com/wiki/Meat"
   },
+  "Mech": {
+    "fetched": "2026-12-05",
+    "size": 77109,
+    "url": "https://rimworldwiki.com/wiki/Mech"
+  },
+  "Mechanitor": {
+    "fetched": "2026-12-05",
+    "size": 130164,
+    "url": "https://rimworldwiki.com/wiki/Mechanitor"
+  },
+  "Mechanoid": {
+    "fetched": "2026-12-05",
+    "size": 77129,
+    "url": "https://rimworldwiki.com/wiki/Mechanoid"
+  },
+  "Mechlink": {
+    "fetched": "2026-12-05",
+    "size": 63862,
+    "url": "https://rimworldwiki.com/wiki/Mechlink"
+  },
   "Medicine": {
-    "fetched": "2026-10-18",
-    "size": 45186,
+    "fetched": "2026-12-05",
+    "size": 44745,
     "url": "https://rimworldwiki.com/wiki/Medicine"
   },
   "Megasloth_wool": {
-    "fetched": "2026-10-18",
-    "size": 111245,
+    "fetched": "2026-12-05",
+    "size": 110655,
     "url": "https://rimworldwiki.com/wiki/Megasloth_wool"
   },
   "Melee": {
-    "fetched": "2026-10-18",
-    "size": 200377,
+    "fetched": "2026-12-05",
+    "size": 197453,
     "url": "https://rimworldwiki.com/wiki/Melee"
   },
   "Mental_break": {
-    "fetched": "2026-10-18",
-    "size": 152348,
+    "fetched": "2026-12-05",
+    "size": 151459,
     "url": "https://rimworldwiki.com/wiki/Mental_break"
   },
+  "Militor": {
+    "fetched": "2026-12-05",
+    "size": 92281,
+    "url": "https://rimworldwiki.com/wiki/Militor"
+  },
+  "Minigun": {
+    "fetched": "2026-12-05",
+    "size": 107245,
+    "url": "https://rimworldwiki.com/wiki/Minigun"
+  },
   "Mining": {
-    "fetched": "2026-10-18",
-    "size": 200386,
+    "fetched": "2026-12-05",
+    "size": 197463,
     "url": "https://rimworldwiki.com/wiki/Mining"
   },
   "Mood": {
-    "fetched": "2026-10-18",
-    "size": 48609,
+    "fetched": "2026-12-05",
+    "size": 48264,
     "url": "https://rimworldwiki.com/wiki/Mood"
   },
   "Muffalo_wool": {
-    "fetched": "2026-10-18",
-    "size": 109832,
+    "fetched": "2026-12-05",
+    "size": 109249,
     "url": "https://rimworldwiki.com/wiki/Muffalo_wool"
   },
   "Neutroamine": {
-    "fetched": "2026-10-18",
-    "size": 59743,
+    "fetched": "2026-12-05",
+    "size": 59151,
     "url": "https://rimworldwiki.com/wiki/Neutroamine"
   },
   "Nimble": {
-    "fetched": "2026-10-18",
-    "size": 190548,
+    "fetched": "2026-12-05",
+    "size": 188719,
     "url": "https://rimworldwiki.com/wiki/Nimble"
   },
   "Nutrient_paste": {
-    "fetched": "2026-10-18",
-    "size": 68736,
+    "fetched": "2026-12-05",
+    "size": 68314,
     "url": "https://rimworldwiki.com/wiki/Nutrient_paste"
   },
   "Nutrition": {
-    "fetched": "2026-10-18",
-    "size": 116646,
+    "fetched": "2026-12-05",
+    "size": 115525,
     "url": "https://rimworldwiki.com/wiki/Nutrition"
   },
+  "Orbital_power_beam_targeter": {
+    "fetched": "2026-12-05",
+    "size": 50348,
+    "url": "https://rimworldwiki.com/wiki/Orbital_power_beam_targeter"
+  },
   "Packaged_survival_meal": {
-    "fetched": "2026-10-18",
-    "size": 74634,
+    "fetched": "2026-12-05",
+    "size": 74195,
     "url": "https://rimworldwiki.com/wiki/Packaged_survival_meal"
   },
   "Pain": {
-    "fetched": "2026-10-18",
-    "size": 96981,
+    "fetched": "2026-12-05",
+    "size": 96650,
     "url": "https://rimworldwiki.com/wiki/Pain"
   },
+  "Paramedic": {
+    "fetched": "2026-12-05",
+    "size": 104686,
+    "url": "https://rimworldwiki.com/wiki/Paramedic"
+  },
   "Peg_leg": {
-    "fetched": "2026-10-18",
-    "size": 68274,
+    "fetched": "2026-12-05",
+    "size": 67900,
     "url": "https://rimworldwiki.com/wiki/Peg_leg"
   },
   "Penoxycyline": {
-    "fetched": "2026-10-18",
-    "size": 49618,
+    "fetched": "2026-12-05",
+    "size": 48954,
     "url": "https://rimworldwiki.com/wiki/Penoxycyline"
   },
+  "Pikeman": {
+    "fetched": "2026-12-05",
+    "size": 100010,
+    "url": "https://rimworldwiki.com/wiki/Pikeman"
+  },
   "Plague": {
-    "fetched": "2026-10-18",
-    "size": 40503,
+    "fetched": "2026-12-05",
+    "size": 40285,
     "url": "https://rimworldwiki.com/wiki/Plague"
   },
+  "Pollution": {
+    "fetched": "2026-12-05",
+    "size": 63224,
+    "url": "https://rimworldwiki.com/wiki/Pollution"
+  },
   "Power": {
-    "fetched": "2026-10-18",
-    "size": 82087,
+    "fetched": "2026-12-05",
+    "size": 81503,
     "url": "https://rimworldwiki.com/wiki/Power"
   },
   "Power_claw": {
-    "fetched": "2026-10-18",
-    "size": 108720,
+    "fetched": "2026-12-05",
+    "size": 108267,
     "url": "https://rimworldwiki.com/wiki/Power_claw"
   },
   "Prisoner": {
-    "fetched": "2026-10-18",
-    "size": 103358,
+    "fetched": "2026-12-05",
+    "size": 105934,
     "url": "https://rimworldwiki.com/wiki/Prisoner"
   },
   "Prosthetic": {
-    "fetched": "2026-10-18",
-    "size": 23880,
+    "fetched": "2026-12-05",
+    "size": 23785,
     "url": "https://rimworldwiki.com/wiki/Prosthetic"
   },
   "Psychic_animal_pulser": {
-    "fetched": "2026-10-18",
-    "size": 35894,
+    "fetched": "2026-12-05",
+    "size": 35709,
     "url": "https://rimworldwiki.com/wiki/Psychic_animal_pulser"
   },
   "Psychic_drone": {
-    "fetched": "2026-10-18",
-    "size": 239413,
+    "fetched": "2026-12-05",
+    "size": 236873,
     "url": "https://rimworldwiki.com/wiki/Psychic_drone"
   },
   "Psychic_emanator": {
-    "fetched": "2026-10-18",
-    "size": 49636,
+    "fetched": "2026-12-05",
+    "size": 49259,
     "url": "https://rimworldwiki.com/wiki/Psychic_emanator"
   },
   "Psychic_ship": {
-    "fetched": "2026-10-18",
-    "size": 39899,
+    "fetched": "2026-12-05",
+    "size": 40083,
     "url": "https://rimworldwiki.com/wiki/Psychic_ship"
   },
   "Psychic_soothe_pulser": {
-    "fetched": "2026-10-18",
-    "size": 33107,
+    "fetched": "2026-12-05",
+    "size": 32930,
     "url": "https://rimworldwiki.com/wiki/Psychic_soothe_pulser"
   },
   "Psychite": {
-    "fetched": "2026-10-18",
-    "size": 23306,
+    "fetched": "2026-12-05",
+    "size": 23215,
     "url": "https://rimworldwiki.com/wiki/Psychite"
   },
   "Pyromaniac": {
@@ -580,8 +730,8 @@
     "url": "https://rimworldwiki.com/wiki/Pyromaniac"
   },
   "Quests": {
-    "fetched": "2026-10-18",
-    "size": 209976,
+    "fetched": "2026-12-05",
+    "size": 209956,
     "url": "https://rimworldwiki.com/wiki/Quests"
   },
   "Quickstart_Guides": {
@@ -590,28 +740,28 @@
     "url": "https://rimworldwiki.com/wiki/Quickstart_Guides"
   },
   "Raid": {
-    "fetched": "2026-10-18",
-    "size": 1092182,
+    "fetched": "2026-12-05",
+    "size": 1086662,
     "url": "https://rimworldwiki.com/wiki/Raid"
   },
   "Raid_points": {
-    "fetched": "2026-10-18",
-    "size": 60472,
+    "fetched": "2026-12-05",
+    "size": 59989,
     "url": "https://rimworldwiki.com/wiki/Raid_points"
   },
   "Raw_food": {
-    "fetched": "2026-10-18",
-    "size": 31641,
+    "fetched": "2026-12-05",
+    "size": 31422,
     "url": "https://rimworldwiki.com/wiki/Raw_food"
   },
   "Recreation": {
-    "fetched": "2026-10-18",
-    "size": 133527,
+    "fetched": "2026-12-05",
+    "size": 132041,
     "url": "https://rimworldwiki.com/wiki/Recreation"
   },
   "Research": {
-    "fetched": "2026-10-18",
-    "size": 319966,
+    "fetched": "2026-12-05",
+    "size": 316409,
     "url": "https://rimworldwiki.com/wiki/Research"
   },
   "Rice": {
@@ -620,28 +770,28 @@
     "url": "https://rimworldwiki.com/wiki/Rice"
   },
   "Robust": {
-    "fetched": "2026-10-18",
-    "size": 530127,
+    "fetched": "2026-12-05",
+    "size": 525371,
     "url": "https://rimworldwiki.com/wiki/Robust"
   },
   "Room": {
-    "fetched": "2026-10-18",
-    "size": 113533,
+    "fetched": "2026-12-05",
+    "size": 112374,
     "url": "https://rimworldwiki.com/wiki/Room"
   },
   "Room_roles": {
-    "fetched": "2026-10-18",
-    "size": 113586,
+    "fetched": "2026-12-05",
+    "size": 112427,
     "url": "https://rimworldwiki.com/wiki/Room_roles"
   },
   "Royalty_(DLC)": {
-    "fetched": "2026-10-18",
-    "size": 67979,
+    "fetched": "2026-12-05",
+    "size": 67747,
     "url": "https://rimworldwiki.com/wiki/Royalty_(DLC)"
   },
   "Sandbags": {
-    "fetched": "2026-10-18",
-    "size": 107452,
+    "fetched": "2026-12-05",
+    "size": 106940,
     "url": "https://rimworldwiki.com/wiki/Sandbags"
   },
   "Schedule": {
@@ -649,154 +799,219 @@
     "size": 9965,
     "url": "https://rimworldwiki.com/wiki/Schedule"
   },
+  "Scorcher": {
+    "fetched": "2026-12-05",
+    "size": 96788,
+    "url": "https://rimworldwiki.com/wiki/Scorcher"
+  },
+  "Scyther": {
+    "fetched": "2026-12-05",
+    "size": 101595,
+    "url": "https://rimworldwiki.com/wiki/Scyther"
+  },
   "Scyther_blade": {
-    "fetched": "2026-10-18",
-    "size": 54529,
+    "fetched": "2026-12-05",
+    "size": 54244,
     "url": "https://rimworldwiki.com/wiki/Scyther_blade"
   },
   "Shooting": {
-    "fetched": "2026-10-18",
-    "size": 200404,
+    "fetched": "2026-12-05",
+    "size": 197480,
     "url": "https://rimworldwiki.com/wiki/Shooting"
   },
   "Sickly": {
-    "fetched": "2026-10-18",
-    "size": 190548,
+    "fetched": "2026-12-05",
+    "size": 188719,
     "url": "https://rimworldwiki.com/wiki/Sickly"
   },
   "Simple_meal": {
-    "fetched": "2026-10-18",
-    "size": 60747,
+    "fetched": "2026-12-05",
+    "size": 60364,
     "url": "https://rimworldwiki.com/wiki/Simple_meal"
   },
   "Skills": {
-    "fetched": "2026-10-18",
-    "size": 200029,
+    "fetched": "2026-12-05",
+    "size": 197103,
     "url": "https://rimworldwiki.com/wiki/Skills"
   },
   "Slaughter": {
-    "fetched": "2026-10-18",
-    "size": 74114,
+    "fetched": "2026-12-05",
+    "size": 73707,
     "url": "https://rimworldwiki.com/wiki/Slaughter"
   },
+  "Smoke_launcher": {
+    "fetched": "2026-12-05",
+    "size": 71306,
+    "url": "https://rimworldwiki.com/wiki/Smoke_launcher"
+  },
   "Smokeleaf": {
-    "fetched": "2026-10-18",
-    "size": 63622,
+    "fetched": "2026-12-05",
+    "size": 63143,
     "url": "https://rimworldwiki.com/wiki/Smokeleaf"
   },
   "Social": {
-    "fetched": "2026-10-18",
-    "size": 121790,
+    "fetched": "2026-12-05",
+    "size": 120147,
     "url": "https://rimworldwiki.com/wiki/Social"
   },
   "Solar_panel": {
-    "fetched": "2026-10-18",
-    "size": 49350,
+    "fetched": "2026-12-05",
+    "size": 48801,
     "url": "https://rimworldwiki.com/wiki/Solar_panel"
   },
   "Sowing": {
-    "fetched": "2026-10-18",
-    "size": 44682,
+    "fetched": "2026-12-05",
+    "size": 44421,
     "url": "https://rimworldwiki.com/wiki/Sowing"
   },
   "Stockpile": {
-    "fetched": "2026-10-18",
-    "size": 36790,
+    "fetched": "2026-12-05",
+    "size": 36531,
     "url": "https://rimworldwiki.com/wiki/Stockpile"
   },
   "Stockpile_zone": {
-    "fetched": "2026-10-18",
-    "size": 36435,
+    "fetched": "2026-12-05",
+    "size": 36177,
     "url": "https://rimworldwiki.com/wiki/Stockpile_zone"
   },
   "Surgery": {
-    "fetched": "2026-10-18",
-    "size": 104902,
+    "fetched": "2026-12-05",
+    "size": 103863,
     "url": "https://rimworldwiki.com/wiki/Surgery"
   },
   "Synthread": {
-    "fetched": "2026-10-18",
-    "size": 109919,
+    "fetched": "2026-12-05",
+    "size": 109246,
     "url": "https://rimworldwiki.com/wiki/Synthread"
   },
   "Taming": {
-    "fetched": "2026-10-18",
-    "size": 239899,
+    "fetched": "2026-12-05",
+    "size": 233879,
     "url": "https://rimworldwiki.com/wiki/Taming"
   },
+  "Techprof_subpersona_core": {
+    "fetched": "2026-12-05",
+    "size": 39788,
+    "url": "https://rimworldwiki.com/wiki/Techprof_subpersona_core"
+  },
   "Temperature": {
-    "fetched": "2026-10-18",
-    "size": 91003,
+    "fetched": "2026-12-05",
+    "size": 106677,
     "url": "https://rimworldwiki.com/wiki/Temperature"
   },
+  "Termite": {
+    "fetched": "2026-12-05",
+    "size": 69764,
+    "url": "https://rimworldwiki.com/wiki/Termite"
+  },
   "Thoughts": {
-    "fetched": "2026-10-18",
-    "size": 393982,
+    "fetched": "2026-12-05",
+    "size": 385490,
     "url": "https://rimworldwiki.com/wiki/Thoughts"
   },
+  "Tornado_generator": {
+    "fetched": "2026-12-05",
+    "size": 51709,
+    "url": "https://rimworldwiki.com/wiki/Tornado_generator"
+  },
   "Tough": {
-    "fetched": "2026-10-18",
-    "size": 190539,
+    "fetched": "2026-12-05",
+    "size": 188710,
     "url": "https://rimworldwiki.com/wiki/Tough"
   },
   "Trade": {
-    "fetched": "2026-10-18",
-    "size": 234478,
+    "fetched": "2026-12-05",
+    "size": 838961,
     "url": "https://rimworldwiki.com/wiki/Trade"
   },
   "Training": {
-    "fetched": "2026-10-18",
-    "size": 102107,
+    "fetched": "2026-12-05",
+    "size": 101485,
     "url": "https://rimworldwiki.com/wiki/Training"
   },
   "Traits": {
-    "fetched": "2026-10-18",
-    "size": 190187,
+    "fetched": "2026-12-05",
+    "size": 188359,
     "url": "https://rimworldwiki.com/wiki/Traits"
   },
   "Trigger-happy": {
-    "fetched": "2026-10-18",
-    "size": 190611,
+    "fetched": "2026-12-05",
+    "size": 188782,
     "url": "https://rimworldwiki.com/wiki/Trigger-happy"
   },
+  "Triple_rocket_launcher": {
+    "fetched": "2026-12-05",
+    "size": 81294,
+    "url": "https://rimworldwiki.com/wiki/Triple_rocket_launcher"
+  },
+  "Tunneler": {
+    "fetched": "2026-12-05",
+    "size": 113329,
+    "url": "https://rimworldwiki.com/wiki/Tunneler"
+  },
   "Turret": {
-    "fetched": "2026-10-18",
-    "size": 36404,
+    "fetched": "2026-12-05",
+    "size": 36275,
     "url": "https://rimworldwiki.com/wiki/Turret"
   },
+  "Vanometric_power_cell": {
+    "fetched": "2026-12-05",
+    "size": 46333,
+    "url": "https://rimworldwiki.com/wiki/Vanometric_power_cell"
+  },
   "Venom_talon": {
-    "fetched": "2026-10-18",
-    "size": 93719,
+    "fetched": "2026-12-05",
+    "size": 93270,
     "url": "https://rimworldwiki.com/wiki/Venom_talon"
   },
   "Wake-up": {
-    "fetched": "2026-10-18",
-    "size": 59612,
+    "fetched": "2026-12-05",
+    "size": 59157,
     "url": "https://rimworldwiki.com/wiki/Wake-up"
   },
+  "War_queen": {
+    "fetched": "2026-12-05",
+    "size": 117890,
+    "url": "https://rimworldwiki.com/wiki/War_queen"
+  },
+  "War_urchin": {
+    "fetched": "2026-12-05",
+    "size": 86744,
+    "url": "https://rimworldwiki.com/wiki/War_urchin"
+  },
+  "Wastepack": {
+    "fetched": "2026-12-05",
+    "size": 69222,
+    "url": "https://rimworldwiki.com/wiki/Wastepack"
+  },
   "Wealth": {
-    "fetched": "2026-10-18",
-    "size": 48609,
+    "fetched": "2026-12-05",
+    "size": 48279,
     "url": "https://rimworldwiki.com/wiki/Wealth"
   },
+  "Weather_controller": {
+    "fetched": "2026-12-05",
+    "size": 36266,
+    "url": "https://rimworldwiki.com/wiki/Weather_controller"
+  },
   "Wind_turbine": {
-    "fetched": "2026-10-18",
-    "size": 80254,
+    "fetched": "2026-12-05",
+    "size": 79678,
     "url": "https://rimworldwiki.com/wiki/Wind_turbine"
   },
   "Wool": {
-    "fetched": "2026-10-18",
-    "size": 55151,
+    "fetched": "2026-12-05",
+    "size": 54731,
     "url": "https://rimworldwiki.com/wiki/Wool"
   },
   "Yayo": {
-    "fetched": "2026-10-18",
-    "size": 63966,
+    "fetched": "2026-12-05",
+    "size": 63428,
     "url": "https://rimworldwiki.com/wiki/Yayo"
   },
   "Zones": {
-    "fetched": "2026-10-18",
-    "size": 52015,
+    "fetched": "2026-12-05",
+    "size": 51687,
     "url": "https://rimworldwiki.com/wiki/Zones"
   }
 }

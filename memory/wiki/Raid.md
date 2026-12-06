@@ -356,12 +356,12 @@ HP: 50~180%
 Avg. Quality: Poor
 
 Budget: 180~350
-Available: Headwrap,&#32; Broadwrap,&#32; Kid parka,&#32; Kid tribalwear
+Available: Broadwrap,&#32; Headwrap,&#32; Kid parka,&#32; Kid tribalwear
 
 Budget: 0
 
 Budget: 50~50
-3% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+3% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 51x 
 
@@ -386,7 +386,7 @@ Available:
  Knife,&#32; Club
 
 Budget: 50~50
-15% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+15% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 0 Nutrition
 
@@ -411,7 +411,7 @@ Available:
  Short bow
 
 Budget: 50~50
-3% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+3% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 51x 
 
@@ -666,7 +666,7 @@ Avg. Quality: Poor
 
 Budget: 90~280
 Allow Headgear Chance: 20%
-Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Parka,&#32; Pants,&#32; T-shirt,&#32; Button-down shirt
+Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Parka,&#32; Button-down shirt,&#32; Pants,&#32; T-shirt
 
 Budget: 60~200
 Biocoded Chance: 10%
@@ -674,7 +674,7 @@ Available:
  Knife,&#32; Club
 
 Budget: 50~50
-15% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+15% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 0 Nutrition
 10% chance for: 1x Herbal medicine
@@ -695,15 +695,15 @@ Avg. Quality: Poor
 
 Budget: 300~500
 Allow Headgear Chance: 40%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants,&#32; T-shirt
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt,&#32; Button-down shirt
 
 Budget: 200~300
 Biocoded Chance: 10%
 Available: 
- Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Bolt-action rifle,&#32; Pump shotgun,&#32; Unique bolt-action rifle... further results
+ Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Pump shotgun,&#32; Bolt-action rifle,&#32; Unique bolt-action rifle... further results
 
 Budget: 50~50
-4% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+4% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 2.55 Nutrition
 5% chance for: Medicine
@@ -724,15 +724,15 @@ Avg. Quality: Poor
 
 Budget: 300~800
 Allow Headgear Chance: 40%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants,&#32; T-shirt
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt,&#32; Button-down shirt
 
 Budget: 100~160
 Biocoded Chance: 10%
 Available: 
- Axe,&#32; Knife,&#32; Gladius,&#32; Mace,&#32; Warhammer,&#32; Club
+ Axe,&#32; Knife,&#32; Mace,&#32; Gladius,&#32; Warhammer,&#32; Club
 
 Budget: 50~50
-4% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+4% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 2.55 Nutrition
 5% chance for: Medicine
@@ -753,15 +753,15 @@ HP: 70~230%
 
 Budget: 400~1000
 Allow Headgear Chance: 70%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants... further results
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt... further results
 
 Budget: 250~345
 Biocoded Chance: 20%
 Available: 
- Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Pump shotgun,&#32; Bolt-action rifle,&#32; Unique bolt-action rifle,&#32; Incendiary launcher... further results
+ Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Bolt-action rifle,&#32; Pump shotgun,&#32; Unique bolt-action rifle,&#32; Incendiary launcher... further results
 
 Budget: 50~800
-4% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
+4% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
 
 2.55 Nutrition
 10% chance of: 1x Medicine
@@ -799,14 +799,14 @@ Avg. Quality: Poor
 
 Budget: 200~400
 Allow Headgear Chance: 40%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Kid parka,&#32; Kid pants,&#32; Kid shirt,&#32; Kid romper
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Kid parka,&#32; Kid romper,&#32; Kid pants,&#32; Kid shirt
 
 Budget: 0
 Available: 
  Knife
 
 Budget: 50~600
-6% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
+6% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
 
 2.55 Nutrition
 
@@ -827,14 +827,14 @@ Avg. Quality: Poor
 
 Budget: 200~400
 Allow Headgear Chance: 40%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants,&#32; T-shirt
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt,&#32; Button-down shirt
 
 Budget: 65~250
 Available: 
  Knife,&#32; Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol
 
 Budget: 50~600
-6% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
+6% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
 
 2.55 Nutrition
 
@@ -854,14 +854,14 @@ HP: 60~200%
 
 Budget: 400~600
 Allow Headgear Chance: 40%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Simple helmet,&#32; Psychic foil helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka... further results
 
 Budget: 250~400
 Available: 
- Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Pump shotgun,&#32; Bolt-action rifle,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
+ Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Bolt-action rifle,&#32; Pump shotgun,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
 
 Budget: 200~700
-4% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
+4% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand,&#32; Aesthetic nose
 
 2.55 Nutrition
 
@@ -882,14 +882,14 @@ Avg. Quality: Normal
 
 Budget: 400~600
 Required: Bowler hat
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Flak helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka... further results
 
 Budget: 200~200
 Available: 
  Revolver,&#32; Unique revolver,&#32; Autopistol
 
 Budget: 600~1500
-15% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant... further results
+15% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant... further results
 
 2.55 Nutrition
 
@@ -912,14 +912,14 @@ Avg. Quality: Good
 
 Budget: 700~1200
 Required: Bowler hat
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Pants... further results
 
 Budget: 200~200
 Available: 
  Revolver,&#32; Unique revolver,&#32; Autopistol
 
 Budget: 600~1500
-15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
 
@@ -956,7 +956,7 @@ Avg. Quality: Normal
 
 Budget: 400~700
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Simple helmet,&#32; Psychic foil helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka... further results
 
 Budget: 500~500
 Biocoded Chance: 10%
@@ -964,7 +964,7 @@ Available:
  Molotov cocktails,&#32; Frag grenades
 
 Budget: 500~500
-5% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand
+5% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -989,7 +989,7 @@ Avg. Quality: Normal
 
 Budget: 400~700
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Simple helmet,&#32; Psychic foil helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka... further results
 
 Budget: 500~500
 Biocoded Chance: 10%
@@ -997,7 +997,7 @@ Available:
  EMP grenades
 
 Budget: 500~500
-5% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand
+5% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1020,7 +1020,7 @@ Avg. Quality: Normal
 
 Budget: 400~700
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Simple helmet,&#32; Psychic foil helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka... further results
 
 Budget: 400~400
 Biocoded Chance: 10%
@@ -1028,7 +1028,7 @@ Available:
  Smoke launcher
 
 Budget: 500~500
-5% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic leg,&#32; Prosthetic arm,&#32; Drill arm,&#32; Field hand
+5% chance to have one of the following: Denture,&#32; Wooden hand,&#32; Wooden foot,&#32; Peg leg,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Drill arm,&#32; Field hand
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1051,15 +1051,15 @@ Avg. Quality: Normal
 
 Budget: 1000~1500
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket... further results
 
 Budget: 330~650
 Biocoded Chance: 20%
 Available: 
- Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Pump shotgun,&#32; Bolt-action rifle,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
+ Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Bolt-action rifle,&#32; Pump shotgun,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
 
 Budget: 700~1200
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  5% chance for: 0~2x Go juice or Yayo
@@ -1083,16 +1083,16 @@ Avg. Quality: Normal
 
 Budget: 1000~1500
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket... further results
 
 Budget: 330~650
 Biocoded Chance: 20%
 Available: 
- Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Pump shotgun,&#32; Bolt-action rifle,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
+ Revolver,&#32; Unique revolver,&#32; Autopistol,&#32; Machine pistol,&#32; Bolt-action rifle,&#32; Pump shotgun,&#32; Unique bolt-action rifle,&#32; Incendiary launcher,&#32; Heavy SMG,&#32; Unique heavy SMG... further results
 
 Budget: 700~1200
 Required: Death acidifier
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  5% chance for: 0~2x Go juice or Yayo
@@ -1116,7 +1116,7 @@ Avg. Quality: Normal
 
 Budget: 1000~1500
 Allow Headgear Chance: 50%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants... further results
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt... further results
 
 Budget: 600~600
 Biocoded Chance: 20%
@@ -1124,7 +1124,7 @@ Available:
  Sniper rifle,&#32; Unique sniper rifle
 
 Budget: 700~1200
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1148,7 +1148,7 @@ Avg. Quality: Normal
 
 Budget: 1000~1500
 Allow Headgear Chance: 50%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants... further results
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt... further results
 
 Budget: 600~600
 Biocoded Chance: 20%
@@ -1157,7 +1157,7 @@ Available:
 
 Budget: 700~1200
 Required: Death acidifier
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1182,15 +1182,15 @@ Avg. Quality: Normal
 Budget: 300~1400
 Required: Shield belt
 Allow Headgear Chance: 0%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants... further results
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt... further results
 
 Budget: 200~500
 Biocoded Chance: 20%
 Available: 
- Axe,&#32; Longsword,&#32; Spear,&#32; Mace,&#32; Gladius,&#32; Warhammer
+ Axe,&#32; Longsword,&#32; Spear,&#32; Gladius,&#32; Mace,&#32; Warhammer
 
 Budget: 700~1200
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1215,16 +1215,16 @@ Avg. Quality: Normal
 Budget: 300~1400
 Required: Shield belt
 Allow Headgear Chance: 0%
-Available: Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket,&#32; Parka,&#32; Button-down shirt,&#32; Pants... further results
+Available: Bowler hat,&#32; Tuque,&#32; Cowboy hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket,&#32; Parka,&#32; Pants,&#32; T-shirt... further results
 
 Budget: 200~500
 Biocoded Chance: 20%
 Available: 
- Axe,&#32; Longsword,&#32; Spear,&#32; Mace,&#32; Gladius,&#32; Warhammer
+ Axe,&#32; Longsword,&#32; Spear,&#32; Gladius,&#32; Mace,&#32; Warhammer
 
 Budget: 700~1200
 Required: Death acidifier
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1248,15 +1248,15 @@ Avg. Quality: Normal
 
 Budget: 200~350
 Allow Headgear Chance: 50%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Flak jacket,&#32; Duster,&#32; Jacket... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Flak vest,&#32; Duster,&#32; Jacket,&#32; Flak jacket... further results
 
 Budget: 1200~1200
 Biocoded Chance: 20%
 Available: 
- Incinerator,&#32; Doomsday rocket launcher,&#32; Triple rocket launcher,&#32; Minigun,&#32; Unique minigun
+ Incinerator,&#32; Triple rocket launcher,&#32; Doomsday rocket launcher,&#32; Minigun,&#32; Unique minigun
 
 Budget: 700~1200
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator... further results
 
 2.55 Nutrition
  15% chance for: 0~2x Go juice or Yayo
@@ -1278,15 +1278,15 @@ Avg. Quality: Normal
 
 Budget: 2500~3500
 Allow Headgear Chance: 90%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Marine armor... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Recon armor... further results
 
 Budget: 500~1400
 Biocoded Chance: 30%
 Available: 
- Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Unique hellcat rifle,&#32; Hellcat rifle,&#32; Unique assault rifle... further results
+ Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Hellcat rifle,&#32; Unique hellcat rifle... further results
 
 Budget: 1000~1200
-35% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+35% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
  80% chance for: 1~2x Go juice or Yayo
@@ -1310,15 +1310,15 @@ Avg. Quality: Normal
 
 Budget: 2500~3500
 Allow Headgear Chance: 90%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Marine armor... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Recon armor... further results
 
 Budget: 500~1400
 Biocoded Chance: 30%
 Available: 
- Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Unique hellcat rifle,&#32; Hellcat rifle,&#32; Unique assault rifle... further results
+ Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Hellcat rifle,&#32; Unique hellcat rifle... further results
 
 Budget: 1000~1200
-35% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+35% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
  80% chance for: 1~2x Go juice or Yayo
@@ -1342,16 +1342,16 @@ Avg. Quality: Normal
 
 Budget: 2500~3500
 Allow Headgear Chance: 90%
-Available: Firefoam pop pack,&#32; Smokepop pack,&#32; Low-shield pack,&#32; Cowboy hat,&#32; Bowler hat,&#32; Tuque,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Marine armor... further results
+Available: Smokepop pack,&#32; Firefoam pop pack,&#32; Low-shield pack,&#32; Tuque,&#32; Cowboy hat,&#32; Bowler hat,&#32; Gas mask,&#32; Vacsuit helmet,&#32; Flak helmet,&#32; Psychic foil helmet,&#32; Simple helmet,&#32; Marine helmet,&#32; Recon helmet,&#32; Flak vest,&#32; Recon armor... further results
 
 Budget: 500~1400
 Biocoded Chance: 30%
 Available: 
- Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Unique hellcat rifle,&#32; Hellcat rifle,&#32; Unique assault rifle... further results
+ Heavy SMG,&#32; Unique heavy SMG,&#32; Chain shotgun,&#32; Unique chain shotgun,&#32; LMG,&#32; Unique LMG,&#32; Assault rifle,&#32; Hellcat rifle,&#32; Unique hellcat rifle... further results
 
 Budget: 1000~1200
 Required: Death acidifier
-35% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+35% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
  80% chance for: 1~2x Go juice or Yayo
@@ -1462,14 +1462,14 @@ Avg. Quality: Poor
 
 Budget: 0~350
 Allow Headgear Chance: 0%
-Available: Parka,&#32; T-shirt,&#32; Pants,&#32; Button-down shirt
+Available: Parka,&#32; Button-down shirt,&#32; T-shirt,&#32; Pants
 Ignore Seasons
 Ignore Pollution
 
 -
 
 Budget: 50~800
-3% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand
+3% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot
 
 20x Pemmican
 
@@ -1495,9 +1495,9 @@ Available: Tuque,
  Gas mask,
  Vacsuit helmet,
  Parka,
- T-shirt,
  Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Button-down shirt,
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Colors: 
 , 
 , 
@@ -1514,7 +1514,7 @@ Colors:
 -
 
 Budget: 50~800
-8% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg
+8% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg
 
 -
 
@@ -1532,24 +1532,24 @@ Imperial trader
 Avg. Quality: Normal
 
 Budget: 1250~2500
-Required: Top hat,
- Beret,
- Ladies hat, Torso, Legs
+Required: Ladies hat,
+ Top hat,
+ Beret, Torso, Legs
 Available: Tuque,
  Gas mask,
  Vacsuit helmet,
- Psychic foil helmet,
  Flak helmet,
+ Psychic foil helmet,
  Simple helmet,
  Flak vest,
+ Flak jacket,
  Duster,
  Jacket,
- Flak jacket,
  Parka,
+ T-shirt,
  Pants,
  Button-down shirt,
- T-shirt,
- Flak pants... further results; Disallowed: Cowboy hat,&#32; Bowler hat
+ Flak pants... further results; Disallowed: Bowler hat,&#32; Cowboy hat
 Colors: 
 , 
 , 
@@ -1567,7 +1567,7 @@ Budget: 1100~3500
  Revolver,&#32; Unique revolver,&#32; Autopistol
 
 Budget: 1000~1800
-15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
 15% Go juice or Yayo, 30% 30~100x 
@@ -1592,9 +1592,9 @@ Available: Tuque,
  Gas mask,
  Vacsuit helmet,
  Parka,
- T-shirt,
  Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Button-down shirt,
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 , 
@@ -1612,7 +1612,7 @@ Colors:
 -
 
 Budget: 50~800
-8% chance to have one of the following: Denture,&#32; Wooden foot,&#32; Peg leg,&#32; Wooden hand,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg
+8% chance to have one of the following: Denture,&#32; Peg leg,&#32; Wooden hand,&#32; Wooden foot,&#32; Cochlear implant,&#32; Prosthetic heart,&#32; Prosthetic arm,&#32; Prosthetic leg
 
 -
 
@@ -1639,25 +1639,25 @@ Available: Tuque,
  Psychic foil helmet,
  Simple helmet,
  Button-down shirt,
- T-shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
 Budget: 1100~2500
 Biocoded: 15%
+ Chain shotgun,
  LMG,
  Assault rifle,
  Heavy SMG,
- Chain shotgun,
  Unique hellcat rifle,
  Hellcat rifle,
- Unique chain shotgun,
- Unique heavy SMG,
  Unique LMG,
- Unique assault rifle... further results
+ Unique assault rifle,
+ Unique chain shotgun,
+ Unique heavy SMG... further results
 
 Budget: 1000~1500
-Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant,&#32; Sterilizing stomach,&#32; Healing enhancer,&#32; Nuclear stomach,&#32; Love enhancer... further results
+Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Nuclear stomach,&#32; Love enhancer,&#32; Circadian assistant,&#32; Immunoenhancer,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1685,7 +1685,7 @@ Available: Tuque,
  Psychic foil helmet,
  Simple helmet,
  Button-down shirt,
- T-shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
@@ -1694,7 +1694,7 @@ Biocoded: 15%
  Frag grenades
 
 Budget: 1000~1500
-Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant,&#32; Sterilizing stomach,&#32; Healing enhancer,&#32; Nuclear stomach,&#32; Love enhancer... further results
+Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Nuclear stomach,&#32; Love enhancer,&#32; Circadian assistant,&#32; Immunoenhancer,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1721,27 +1721,27 @@ Available: Tuque,
  Flak helmet,
  Psychic foil helmet,
  Simple helmet,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
 Budget: 1550~2700
 Biocoded: 15%
+ Chain shotgun,
  LMG,
  Assault rifle,
  Heavy SMG,
- Chain shotgun,
  Unique hellcat rifle,
  Hellcat rifle,
- Unique chain shotgun,
- Unique heavy SMG,
  Unique LMG,
- Unique assault rifle... further results
+ Unique assault rifle,
+ Unique chain shotgun,
+ Unique heavy SMG... further results
 
 Budget: 1000~1500
-Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant,&#32; Sterilizing stomach,&#32; Healing enhancer,&#32; Nuclear stomach,&#32; Love enhancer... further results
+Required: Death acidifier; 30% chance to have one of the following: Drill arm,&#32; Field hand,&#32; Aesthetic nose,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Nuclear stomach,&#32; Love enhancer,&#32; Circadian assistant,&#32; Immunoenhancer,&#32; Reprocessor stomach,&#32; Neurocalculator,&#32; Circadian half-cycler,&#32; Learning assistant... further results
 
 2.55 Nutrition; 15% 0~2x Go juice or Yayo
 
@@ -1767,26 +1767,26 @@ Available: Tuque,
  Flak helmet,
  Psychic foil helmet,
  Simple helmet,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
 Budget: 1100~2500
 Biocoded: 15%
- Spear,
  Longsword,
- Mace,
+ Spear,
  Gladius,
- Axe,
+ Mace,
  Warhammer,
+ Axe,
  Zeushammer,
  Monosword,
  Plasmasword
 
 Budget: 1000~1500
-Required: Death acidifier; 30% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+Required: Death acidifier; 30% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1813,9 +1813,9 @@ Available: Tuque,
  Flak helmet,
  Psychic foil helmet,
  Simple helmet,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
@@ -1832,7 +1832,7 @@ Biocoded: 15%
 
 Budget: 1000~4000
 Required: Death acidifier, Armorskin gland
-30% chance to have at most 4 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+30% chance to have at most 4 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1861,9 +1861,9 @@ Available: Tuque,
  Flak helmet,
  Psychic foil helmet,
  Simple helmet,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
@@ -1873,7 +1873,7 @@ Biocoded: 15%
 
 Budget: 1000~4000
 Required: Death acidifier, 2x Bionic eyes, Stoneskin gland; Disallowed: Mindscrew
-30% chance to have at most 4 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+30% chance to have at most 4 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1902,20 +1902,20 @@ Available: Tuque,
  Flak helmet,
  Psychic foil helmet,
  Simple helmet,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Soldier, Weight 1, Factor 1
 Colors: 
 
 Budget: 3000~3500
 Biocoded: 15%
+ Persona monosword,
  Persona zeushammer,
- Persona plasmasword,
- Persona monosword
+ Persona plasmasword
 
 Budget: 1000~4000
-Required: Death acidifier, 2x Bionic eyes, Stoneskin gland; Disallowed: Mindscrew; 30% chance to have at most 4 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+Required: Death acidifier, 2x Bionic eyes, Stoneskin gland; Disallowed: Mindscrew; 30% chance to have at most 4 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 2.55 Nutrition
 15% 0~2x Go juice or Yayo
@@ -1936,11 +1936,11 @@ Noble (wimp)
 Avg. Quality: Excellent
 
 Budget: 1000~1500
-50% Headgear; Required: , (M) or (F), , , Torso, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt, 50% 
-Available: T-shirt,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+50% Headgear; Required: , (M) or (F), , , Torso, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest, 50% 
+Available: Button-down shirt,
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
@@ -1966,16 +1966,16 @@ Yeoman
 Avg. Quality: Excellent
 
 Budget: 1000~1500
-50% Headgear; 8% Eltex robe,
- Eltex vest,
- Eltex shirt, 30% 
+50% Headgear; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest, 30% 
 Available: Tuque,
  Gas mask,
  Vacsuit helmet,
  Parka,
- T-shirt,
  Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Button-down shirt,
+ T-shirt; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 Colors: 
 , 
@@ -2014,22 +2014,22 @@ Avg. Quality: Excellent
 
 Budget: 1000~1500
 50% Headgear; Required: 
- or 10% Eltex skullcap,
- Eltex helmet, , 30% , 
- Torso, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
+ or 10% Eltex helmet,
+ Eltex skullcap, , 30% , 
+ Torso, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
 Available: Parka,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 300~800
-15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear; Disallowed: Mindscrew
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic ear,&#32; Bionic stomach; Disallowed: Mindscrew
 
 -
 
@@ -2048,14 +2048,14 @@ Knight / Dame
 Avg. Quality: Excellent
 
 Budget: 1000~1500
-50% Headgear; or 30% Eltex skullcap,
- Eltex helmet; Required: Torso, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
+50% Headgear; or 30% Eltex helmet,
+ Eltex skullcap; Required: Torso, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
 Available: Parka,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 Colors: 
 
@@ -2063,7 +2063,7 @@ Budget: 2600~3100
 None
 
 Budget: 500~1000
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic ear,&#32; Bionic stomach,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2083,22 +2083,22 @@ Avg. Quality: Excellent
 
 Budget: 1000~1500
 50% Headgear; 
- or 50% Eltex skullcap,
- Eltex helmet; Required: , 
- Torso 30% , UpperHead, Torso, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
+ or 50% Eltex helmet,
+ Eltex skullcap; Required: , 
+ Torso 30% , UpperHead, Torso, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
 Available: Parka,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 1000~1500
-15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2119,20 +2119,20 @@ Avg. Quality: Excellent
 Budget: 1000~1500
 50% Headgear; , (M) or (F), , 
  Torso, 
- or 50% ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt; Torso, 
+ or 50% ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest; Torso, 
 Available: Parka,
+ Button-down shirt,
  T-shirt,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 1000~1500
-15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2154,20 +2154,20 @@ Budget: 9999999
 50% Headgear; , 
  (M) or (F), 
 , 
- or 50% ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt; Torso, 
-Available: T-shirt,
+ or 50% ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest; Torso, 
+Available: Button-down shirt,
+ T-shirt,
  Parka,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 1000~2000
-15% chance to have one of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+15% chance to have one of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2189,20 +2189,20 @@ Budget: 9999999
 50% Headgear; , 
  (M) or (F), 
 , 
- or 50% ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt; Torso, 
-Available: T-shirt,
+ or 50% ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest; Torso, 
+Available: Button-down shirt,
+ T-shirt,
  Parka,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 1000~2500
-25% chance to have at most 2 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+25% chance to have at most 2 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2224,20 +2224,20 @@ Budget: 9999999
 50% Headgear; , 
  (M) or (F), 
 , 
- or 50% , Torso, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
-Available: T-shirt,
+ or 50% , Torso, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
+Available: Button-down shirt,
+ T-shirt,
  Parka,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 2000~2500
-25% chance to have at most 2 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+25% chance to have at most 2 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2259,20 +2259,20 @@ Budget: 9999999
 50% Headgear; , 
  (F) or (M), 
 , 
-, ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
-Available: T-shirt,
+, ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
+Available: Button-down shirt,
+ T-shirt,
  Parka,
- Pants,
- Button-down shirt; Disallowed: Cowboy hat,&#32; Bowler hat
+ Pants; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 
 Budget: 2600~3100
 None
 
 Budget: 3000~4000
-100% chance to have at most 3 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results; Disallowed: Mindscrew
+100% chance to have at most 3 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results; Disallowed: Mindscrew
 
 -
 
@@ -2291,10 +2291,10 @@ Bestower
 Avg. Quality: Excellent
 
 Budget: 1000~1500
-50% Headgear; , , , ; 8% Eltex robe,
- Eltex vest,
- Eltex shirt
-Available: None; Disallowed: Cowboy hat,&#32; Bowler hat
+50% Headgear; , , , ; 8% Eltex shirt,
+ Eltex robe,
+ Eltex vest
+Available: None; Disallowed: Bowler hat,&#32; Cowboy hat
 Style Item Tags: Royalty, Weight 1, Factor 1; Ignore Seasons
 Colors: 
 
@@ -2303,7 +2303,7 @@ Budget: 99999
 
 Budget: 1000~4000
 Disallowed: Mindscrew
-15% chance to have at most 3 of the following: Painstopper,&#32; Joywire,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Gastro-analyzer,&#32; Aesthetic shaper,&#32; Coagulator... further results
+15% chance to have at most 3 of the following: Joywire,&#32; Painstopper,&#32; Power claw,&#32; Drill arm,&#32; Field hand,&#32; Bionic tongue,&#32; Pilot assistant,&#32; Aesthetic nose,&#32; Bionic stomach,&#32; Bionic ear,&#32; Coagulator,&#32; Gastro-analyzer,&#32; Aesthetic shaper... further results
 
 -
 
@@ -2354,7 +2354,7 @@ Style Item Tags: Cultist; Weight 5, Factor 1
 
 Budget: 100~160
 Available: 
- Axe,&#32; Knife,&#32; Mace,&#32; Gladius,&#32; Warhammer,&#32; Club
+ Axe,&#32; Knife,&#32; Gladius,&#32; Mace,&#32; Warhammer,&#32; Club
 
 Starting Hediffs: Inhumanized
 15% chance for: Flesh tentacle
